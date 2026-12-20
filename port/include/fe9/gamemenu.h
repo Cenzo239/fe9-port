@@ -50,11 +50,14 @@ void fe9_rows_mods(GRows& r);
 void fe9_rows_battle_models(GRows& r);
 void fe9_rows_tempo(GRows& r);
 void fe9_rows_text(GRows& r);
-void fe9_rows_map(GRows& r);
 void fe9_rows_rules(GRows& r);
 void fe9_rows_rewind(GRows& r);
 void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);
+void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */
+void fe9_saves_menu(void);           /* savetransfer.cpp: the Advanced View part */
+void fe9_saves_frame(int frame);     /* savetransfer.cpp: game thread, from fe9_mods_frame */
+std::string fe9_input_binding_text(const char* action);   /* input.cpp: "V key or L1 / LB / L button" */
 
 /* replacement PNG for a texture key "tex1_..." in the enabled mods (mods.cpp), honouring the
    texture category switches; "" = none */
@@ -70,6 +73,10 @@ void fe9_overlay_composite(const std::shared_ptr<void>& cmds, uint8_t* rgba, uns
 extern "C" {
 #endif
 void fe9_gamemenu_frame(int drawUi);    /* game thread, from fe9_mods_frame (input, sounds, draw) */
+uint32_t fe9_gamemenu_pad_actions(void);   /* menu pad bits: up down left right confirm cancel */
+void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
+                         const char* help, const char* confirm);   /* a list in the menu's style (rewind) */
+void fe9_gamemenu_select(const char* label);   /* the next frame selects the row with this label (a string literal) */
 void fe9_gamemenu_opened(int how);      /* the menu is being opened (0 key/pad, 1 map menu entry) */
 int fe9_gamemenu_classic(void);         /* 1: the Dear ImGui window (Advanced View) instead */
 void fe9_gamemenu_set_classic(int on);

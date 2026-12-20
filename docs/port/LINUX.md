@@ -112,9 +112,10 @@ the host_link markers, not this layer's `fe9os` section) and `rsp` (the thread's
 - Dialogs (`app_mac.cpp`, first start): zenity, else kdialog; message boxes through SDL. The disc
   image is read in place (NKit .iso too), nothing is extracted.
 - SHA-1 of main.dol: `fe9/sha1.h` (no crypto library).
-- Folders: `$XDG_DATA_HOME/Path of Radiance` (default `~/.local/share/Path of Radiance`): settings.ini,
-  input.ini, card_a/ (memory card), mods/, fe9.log; portable mode with a folder
-  `Path of Radiance Data` next to the AppImage / executable; `FE9_USER_DIR` wins.
+- Folders: `Path of Radiance Data` next to the AppImage / executable (settings.ini, input.ini, mods/,
+  cache/, fe9.log); the AppImage makes it at the first start. Not writable, or settings.ini of an
+  earlier version there: `$XDG_DATA_HOME/Path of Radiance` (default `~/.local/share/Path of
+  Radiance`). The memory card (card_a/) is always in the XDG folder. `FE9_USER_DIR` wins.
 - App mode: started through `AppRun` (`FE9_APP=1`): window, sound, log file, disc dialog.
 - Fullscreen: F11 or Alt+Return (Escape leaves it); the macOS Cmd keys stay.
 

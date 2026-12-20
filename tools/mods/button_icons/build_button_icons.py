@@ -214,6 +214,12 @@ def main():
             cim.save(os.path.join(tex, ckey + ".png"), optimize=True)
             print(f"{style}: {CTRL}[{idx}] -> {ckey}.png (base {ckind})")
         previews.append((style, im.crop((168 * SCALE, CELL * SCALE, 624 * SCALE, 2 * CELL * SCALE))))
+        # buttons the game has no glyph for (GameCube: no Select), for the port's own prompts
+        # (the title screen's mod menu hint, gamemenu.cpp): fe9menu_<role>.png, found by name
+        for role in ("back", "start"):
+            g = fit_glyph(r, args.kenney, style, styles[role][style], CELL * SCALE, CELL * SCALE, ring)
+            g.save(os.path.join(tex, f"fe9menu_{role}.png"), optimize=True)
+            print(f"{style}: fe9menu_{role}.png")
 
     with open(os.path.join(args.out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("[mod]\nname = Button Icons\n"

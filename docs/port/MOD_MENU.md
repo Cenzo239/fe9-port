@@ -19,7 +19,8 @@ rows next to their settings (`fe9_rows_*` in `mods.cpp` and `input.cpp`, row typ
 | Where | How |
 |---|---|
 | map menu (player phase, free cursor, **Z**) | entry **Mods** between Rewind and End |
-| anywhere (title, map, talks, movies) | **F1**, the controller's Back / View / Select button or the Guide button (input.ini `menu = F1, back, guide`); again to close |
+| anywhere (title, map, talks, movies) | **F1**, the controller's Back / View / Select button (input.ini `menu = F1, back`), or **Start held 1 s** on the controller (a short Start reaches the game on release); again to close. No Guide / Share: on Windows they open the Xbox Game Bar (2026-12-20) |
+| title screen's file menu (main list) | a line at the bottom right, "Mod Settings: Press Select or hold Start (F1) anywhere"; a click on it opens the menu (`fe9_title_menu_tick` from `fn_801D3D3C`, drawn by `gamemenu.cpp` `titleHint`; not in scripted runs unless `FE9_TITLE_HINT=1`). The file list has room for 6 entries only, so no real entry (Enzo, 2026-12-20) |
 | FE9_PAD_CTL | `modmenu` (toggles, like F1) |
 
 - **Name "Mods", not "Mod Settings"**: the map menu window has a fixed width (window style 0 of
@@ -70,10 +71,11 @@ the menu the same way, so it can be tested and screenshotted without a window.
 
 ## Pages and navigation
 
-Main page "Mod Settings": Graphics, Textures, Mods (with Battle Models when that mod is on),
-Speed (turbo + scene speeds), Text and Battles, Map, Rewind (with "Rewind now" during the
+Main page "Mod Settings": Graphics, Textures (categories, Load HD Textures, sharp font, button
+icons), Mods (Battle Models Settings, Generate / Regenerate Battle Models, Build Mods from Disc),
+Speed (turbo + scene speeds), Text and Battles (text, danger zone), Rewind (with "Rewind now" during the
 player phase), Game Rules, Controls (bindings of input.ini, read only; "Reload input.ini";
-Nintendo layout by label), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
+Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).
 
@@ -95,6 +97,10 @@ View and the rewind window keep the ImGui mouse (`fe9_mods_gamemenu_mouse` is 0 
 
 Test switches: `FE9_TRACE_MENU=1` (page / row changes, the art's keys and whether HD or disc,
 the rows of every page once), `FE9_MENU_PAGE=<title>` (open on a page).
+
+Page changes draw the new page in the same frame (`fe9_gamemenu_frame` runs `drawAndHandle`
+a second time without input): before, the frame of an open / back had no draw commands and the
+whole menu vanished for one frame, a visible flicker on every page change.
 
 ## Regression programs
 

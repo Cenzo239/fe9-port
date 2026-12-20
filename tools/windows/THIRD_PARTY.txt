@@ -2,9 +2,10 @@ Fire Emblem: Path of Radiance (Windows x64 port) - third-party components
 =======================================================================
 
 This package contains no Nintendo or Intelligent Systems game data. It reads the game files from
-the player's own copy of Fire Emblem: Path of Radiance (GameCube, US, GFEE01). The game executable
-contains tables generated at build time from that copy's main.dol, so a built package is for
-the builder's own use only.
+the player's own copy of Fire Emblem: Path of Radiance (GameCube, US, GFEE01). A release package
+(fepor-windows-x64.zip, tools/windows/package.ps1 -Release) reads the game's data tables from the
+player's main.dol at start (docs/port/RELEASE.md); a local build made with FE9_DATA_EMBED=1 or
+with -Mods holds data from the builder's own copy and is for their own use only.
 
 Bundled or linked components and their licenses:
 
@@ -22,6 +23,12 @@ Bundled or linked components and their licenses:
   ZPL 2.1 / MIT / public domain parts.
 - Microsoft Visual C++ runtime (vcruntime140*.dll, msvcp140.dll), copied from the builder's
   system by tools/windows/package.ps1 - Microsoft Visual C++ Redistributable license.
+- Release packages: the mod builder in modbuilder ("Mods from your disc"): CPython 3.13
+  (embeddable package from python.org, PSF License; python/LICENSE.txt, with the licenses of its
+  bundled libraries), Pillow (MIT-CMU) and numpy (BSD-3-Clause) wheels from PyPI (licenses in
+  python/Lib/site-packages/*.dist-info); button glyphs from "Input Prompts" by Kenney
+  (www.kenney.nl, CC0, glyphs/LICENSE.txt); fonts: TeX Gyre Pagella (GUST Font License,
+  fonts/latin-LICENSE.txt) and Noto Sans JP (SIL Open Font License 1.1, fonts/jp-LICENSE.txt).
 - Mods bundled with -Mods (battle models, button icons, sharp font; tools/mods) are made from
   the player's own game files: own use only, like the HD texture pack in the user's mods folder.
 

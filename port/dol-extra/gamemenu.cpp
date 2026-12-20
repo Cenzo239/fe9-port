@@ -447,6 +447,15 @@ std::vector<std::string> wrapText(const std::string& g, float sc, float w) {
         } else {
             cur = trial;
         }
+        /* a word wider than the line (a long path): cut it, after a / or \ where one fits */
+        while (textW(cur, sc) > w && cur.size() > 1) {
+            size_t n = 1;
+            while (n < cur.size() && textW(cur.substr(0, n + 1), sc) <= w) n++;
+            size_t sep = cur.find_last_of("/\\", n - 1);
+            if (sep != std::string::npos && sep + 1 >= n / 2) n = sep + 1;
+            lines.push_back(cur.substr(0, n));
+            cur = cur.substr(n);
+        }
         i = j + 1;
     }
     if (!cur.empty()) lines.push_back(cur);
@@ -473,6 +482,7 @@ struct Frame {
     float picW = 448.f * 4.f / 3.f, picH = 448.f;
     std::vector<Cmd> cmds;
 };
+std::atomic<const char*> gSelectLabel{nullptr};   /* fe9_gamemenu_select */
 std::shared_ptr<Frame> gRec;    /* being recorded */
 std::shared_ptr<Frame> gLast;   /* the last complete frame while the menu is drawn */
 
@@ -650,6 +660,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
 struct Art {
     bool loaded = false;
     Tex top, bottom, side, fill, barEnd, barMid, hand, icons;
+    Tex padBack, padStart;   /* button-icons mod: fe9menu_back / fe9menu_start (no GameCube glyph for Select) */
     std::string sig;   /* texture switches the art was loaded with */
 };
 Art gArt;
@@ -674,6 +685,10 @@ void loadArt() {
     gArt.barMid = loadTpl("window/xinfo.tpl", 68, true);
     gArt.hand = loadTpl("window/route.tpl", 19, false);
     gArt.icons = loadTpl("window/icon.tpl", 0, false);
+    for (auto [t, key] : {std::pair<Tex*, const char*>{&gArt.padBack, "fe9menu_back"}, {&gArt.padStart, "fe9menu_start"}}) {
+        std::string p = fe9_mods_find_texture(key);
+        if (!p.empty() && (t->img = loadPng(p))) t->w = t->h = 24, t->hd = true;
+    }
     loadFont();
     gArt.loaded = true;
     fprintf(stderr, "fe9-menu: window art %s%s%s%s, font %s, icons %s\n", gArt.top ? (gArt.top.hd ? "HD" : "disc") : "missing",
@@ -801,11 +816,11 @@ const Page kPages[] = {
     {"Mods", fe9_rows_mods},
     {"Speed", rowsSpeed},
     {"Text and Battles", fe9_rows_text},
-    {"Map", fe9_rows_map},
     {"Rewind", fe9_rows_rewind},
     {"Game Rules", fe9_rows_rules},
     {"Controls", fe9_rows_controls},
-    {"Battle Models", fe9_rows_battle_models},
+    {"Battle Models Settings", fe9_rows_battle_models},
+    {"Saves", fe9_rows_saves},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
 enum { P_MAIN = 0 };
@@ -839,14 +854,14 @@ void go(int page) {
 void rowsMain(GRows& r) {
     auto sec = [&](int p, const char* help) { r.push_back(grow_section(kPages[p].title, kPages[p].title, help)); };
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync.");
-    sec(2, "HD textures per category and the button icons.");
-    sec(3, "Installed mods (HD pack, sharp font, battle models ...).");
-    sec(4, "Turbo key and the speed of the map, battles, enemy phases and windows.");
-    sec(5, "Battle animations, instant text, auto-advance, skipping read dialogue.");
-    sec(6, "The danger zone of the enemies.");
-    sec(7, "Undo your last actions on the map.");
-    sec(8, "How level-ups decide stat gains.");
-    sec(9, "Keys and controller buttons.");
+    sec(2, "HD textures, your own HD texture folder, the sharp font and the button icons.");
+    sec(3, "Installed mods, battle models, building mods from your disc.");
+    sec(4, "Turbo key and the speed of battles, enemy phases and the EXP / level-up windows.");
+    sec(5, "Instant text, auto-advance and the danger zone of the enemies.");
+    sec(6, "Undo your last actions on the map.");
+    sec(7, "How level-ups decide stat gains.");
+    sec(8, "Keys and controller buttons.");
+    sec(10, "Export your saves, import saves from a file or from Dolphin.");
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
         sound("SFX_SYS_SELECT1");
@@ -939,22 +954,26 @@ const uint32_t kWhite = IM_COL32(255, 255, 255, 255), kGrey = IM_COL32(160, 150,
                kDim = IM_COL32(215, 205, 200, 255), kLine = IM_COL32(190, 190, 200, 110),
                kBar = IM_COL32(255, 222, 200, 64);
 
-void drawAndHandle(bool ui) {
+/* input = false: draw only (the second pass of a frame that changed the page) */
+void drawAndHandle(bool ui, bool input = true) {
     GRows rows;
     kPages[gPage].build(rows);
     if (rows.empty()) rows.push_back(grow_info("(nothing here)"));
     int& sel = gSel[gPage];
+    if (const char* want = gSelectLabel.exchange(nullptr))
+        for (int i = 0; i < (int)rows.size(); i++)
+            if (selectable(rows[i]) && rows[i].label == want) sel = i;
     if (sel < 0 || sel >= (int)rows.size() || !selectable(rows[sel])) sel = firstSel(rows);
 
     /* ---- input: controller with auto-repeat for the directions ---- */
-    uint32_t now = gPadNow.load() | gPadSeen.exchange(0);
+    uint32_t now = input ? gPadNow.load() | gPadSeen.exchange(0) : gPrev;
     if (gAnim == 0) gPrev = now;   /* whatever opened the menu is not a press inside it */
     float mU, mV, mCU, mCV;
     int mMoved, mClick, mRClick, mWheel;
     fe9_mouse_take_menu(&mU, &mV, &mMoved, &mClick, &mCU, &mCV, &mRClick, &mWheel);
-    if (gAnim == 0) mMoved = mClick = mRClick = mWheel = 0;   /* a resting pointer selects nothing */
+    if (gAnim == 0 || !input) mMoved = mClick = mRClick = mWheel = 0;   /* a resting pointer selects nothing */
     int dir = 0;
-    {
+    if (input) {
         static const int kDirs[4] = {A_UP, A_DOWN, A_LEFT, A_RIGHT};
         int held = -1;
         for (int a : kDirs)
@@ -978,7 +997,7 @@ void drawAndHandle(bool ui) {
     else if (edge(now, A_CONFIRM)) activate(rows[sel]);
     if (sel != oldSel) sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
     gPrev = now;
-    if (gPage != oldPage || !fe9_mods_settings_open() || gClassic) return;   /* drawn next frame */
+    if (gPage != oldPage || !fe9_mods_settings_open() || gClassic) return;   /* the caller draws the new page */
 
     /* ---- layout (picture units, 448 high) ---- */
     View v = ui ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
@@ -991,7 +1010,10 @@ void drawAndHandle(bool ui) {
     float titleY = y0 + 18;
     float rowTop = titleY + gFont.lineH * 1.15f + 12;
     float helpSc = 0.85f;
-    const int helpLines = 2;
+    int helpLines = 2;   /* as many as the page's longest help needs (up to 4), the same for all its rows */
+    for (const GRow& r : rows)
+        helpLines = std::max(helpLines, (int)wrapText(toGame(r.help), helpSc, x1 - x0 - 64).size());
+    helpLines = std::min(helpLines, 4);
     float hintY = y1 - 22 - 20;
     float helpY = hintY - 8 - helpLines * gFont.lineH * helpSc;
     float rowBot = helpY - 8;
@@ -1253,10 +1275,14 @@ extern "C" {
 int fe9_gamemenu_classic(void) { return gClassic ? 1 : 0; }
 void fe9_gamemenu_set_classic(int on) { gClassic = on != 0; }
 void fe9_gamemenu_opened(int how) { gOpenHow = how; }
+void fe9_gamemenu_select(const char* label) { gSelectLabel = label; }
 
 /* PADRead (game thread): the controller -> the menu's actions; blank for the game while a menu
    is open and after it closed until every button is up */
 static bool sAfter;   /* the menu closed, buttons still held: the game gets nothing yet */
+/* the controller as the menus read it: bits 0 up, 1 down, 2 left, 3 right, 4 confirm, 5 cancel
+   (held now, plus presses since the last call); for the rewind window (mods.cpp) */
+uint32_t fe9_gamemenu_pad_actions(void) { return gPadNow.load() | gPadSeen.exchange(0); }
 int fe9_gamemenu_blocking(void) { return fe9_mods_menu_open() || sAfter ? 1 : 0; }
 
 int fe9_gamemenu_pad(void* status) {
@@ -1287,6 +1313,153 @@ int fe9_gamemenu_pad(void* status) {
     }
     sAfter = false;
     return 0;
+}
+
+/* the title screen's file menu (fn_801D3D3C, main list shown): a line at the bottom says how to
+   open the mod menu, and a click on it opens it (Enzo, 2026-12-20). Picture units (448 high);
+   the file menu's 2D space is the frame buffer (608 x 448). */
+static std::atomic<int> gTitleTick{0};   /* fe9_title_menu_tick calls; read by the frame */
+static int gTitleSeenAt = -100, gFrames;
+static const float kHintSc = 0.8f;
+/* "Mod Settings: Press [Select] or hold [Start] (F1) anywhere" with the controller's glyphs
+   (button-icons mod; without it: GameCube Start from the icon sheet, Select as a word). Returns
+   the width; draws at (x, y) when draw is set. */
+static float titleHintRun(float x, float y, bool draw) {
+    float lh = gFont.lineH * kHintSc, isz = lh + 4, x0 = x;
+    auto word = [&](const char* t) {
+        std::string g = toGame(t);
+        if (draw) text(x, y, kHintSc, g, kGold);
+        x += textW(g, kHintSc);
+    };
+    auto glyph = [&](const Tex& t, int sheetCol, const char* fallback) {
+        float iy = y + (lh - isz) * 0.5f;
+        if (t) {
+            if (draw) img(t, x, iy, x + isz, iy + isz, 0, 0, 24, 24);
+        } else if (sheetCol >= 0 && gArt.icons) {
+            if (draw) icon(sheetCol, x, iy, isz);
+        } else {
+            word(fallback);
+            return;
+        }
+        x += isz;
+    };
+    word("Mod Settings: Press ");
+    glyph(gArt.padBack, -1, "Select");
+    word(" or hold ");
+    glyph(gArt.padStart, 18, "Start");   /* sheet row 1, col 18: Start */
+    word(" (F1) anywhere");
+    return x - x0;
+}
+static void titleHintRect(float picW, float* x0, float* y0, float* x1, float* y1) {
+    float w = titleHintRun(0, 0, false) + 28, h = gFont.lineH * kHintSc + 10;
+    *x1 = picW - 14, *x0 = *x1 - w, *y1 = 448.f - 10, *y0 = *y1 - h;
+}
+static bool titleHintOn();
+extern "C" void fe9_title_menu_tick(int shown) {
+    if (!shown || !titleHintOn()) return;
+    gTitleTick++;
+    if (fe9_mods_settings_open() || !gFont.lineH) return;
+    float x, y;
+    if (fe9_mouse_peek(&x, &y) != 2) return;
+    float picW = 448.f * 4.f / 3.f, hx0, hy0, hx1, hy1;
+    titleHintRect(picW, &hx0, &hy0, &hx1, &hy1);
+    float u = x / 608.f * picW;
+    if (u >= hx0 && u < hx1 && y >= hy0 && y < hy1) {
+        fe9_mouse_take();
+        fprintf(stderr, "fe9-menu: title hint clicked\n");
+        gOpenHow = 0;
+        fe9_mods_menu_toggle();
+    }
+}
+extern "C" int fe9_app_automated(void);   /* app_mac.cpp */
+static bool titleHintOn() {   /* not in scripted runs (their screenshots), unless FE9_TITLE_HINT=1 */
+    static int on = getenv("FE9_TITLE_HINT") ? atoi(getenv("FE9_TITLE_HINT")) : !fe9_app_automated();
+    return on != 0;
+}
+static void titleHint(int drawUi) {
+    gFrames++;
+    if (!titleHintOn()) return;
+    if (gTitleTick.exchange(0)) gTitleSeenAt = gFrames;
+    if (gFrames - gTitleSeenAt > 2 || fe9_mods_settings_open()) return;
+    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
+    gRec = std::make_shared<Frame>();
+    View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
+    gRec->picW = v.picW;
+    float x0, y0, x1, y1;
+    titleHintRect(v.picW, &x0, &y0, &x1, &y1);
+    cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
+    titleHintRun(x0 + 14, y0 + 5, true);
+    if (drawUi) emitImGui(*gRec);
+    gLast = gRec;   /* screenshots */
+    gRec = nullptr;
+}
+
+/* a small list in the mod menu's style (the rewind window, mods.cpp): the game's window, title,
+   rows with the selection bar and the gauntlet, a grey note row, help line and button hints.
+   Input stays with the caller. */
+void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
+                         const char* help, const char* confirm) {
+    static int lastFrame = -100, anim;
+    anim = gFrames - lastFrame > 2 ? 0 : anim + 1;   /* fade in again after a pause */
+    lastFrame = gFrames;
+    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
+    gRec = std::make_shared<Frame>();
+    View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
+    gRec->picW = v.picW;
+    float picW = v.picW, picH = 448.f, sc = 1.f, rowH = gFont.lineH * sc + 5, helpSc = 0.85f;
+    const int kVis = 8;
+    int vis = std::min(n, kVis), first = std::clamp(sel - kVis / 2, 0, std::max(0, n - kVis));
+    float wU = std::min(picW - 60.f, 400.f);
+    std::vector<std::string> hl = wrapText(toGame(help ? help : ""), helpSc, wU - 64);
+    if (hl.size() > 3) hl.resize(3);
+    float hU = 18 + gFont.lineH * 1.15f + 12 + vis * rowH + (n > vis ? 8 : 0) + (note ? rowH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
+    float x0 = (picW - wU) * 0.5f, x1 = x0 + wU, y0 = (picH - hU) * 0.5f, y1 = y0 + hU;
+    float fade = std::min(1.f, (anim + 1) / 8.f), slide = (1.f - fade) * 10;
+    cmdRect(0, 0, picW, picH, IM_COL32(0, 0, 0, (int)(110 * fade)));
+    y0 += slide, y1 += slide;
+    frame(x0, y0, x1, y1);
+    float titleY = y0 + 18, rowTop = titleY + gFont.lineH * 1.15f + 12, labelX = x0 + 46;
+    std::string t = toGame(title);
+    text((x0 + x1) * 0.5f - textW(t, 1.1f) * 0.5f, titleY, 1.1f, t, kGold);
+    cmdLine(x0 + 26, rowTop - 6, x1 - 26, rowTop - 6, kLine, 0.8f);
+    float y = rowTop;
+    for (int i = first; i < first + vis; i++, y += rowH) {
+        bool on = i == sel;
+        if (on) bar(x0 + 22, y, x1 - 12, y + rowH, kBar);
+        text(labelX, y + (rowH - gFont.lineH * sc) * 0.5f, sc, ellipsize(toGame(items[i]), sc, x1 - 28 - labelX), on ? kWhite : kDim);
+        if (on && gArt.hand) {
+            float hs = 40, bob = std::sin(anim * 0.16f) * 2.5f, hx = x0 - 14 + bob, hy = y + rowH * 0.5f - hs * 0.45f;
+            img(gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
+        }
+    }
+    if (first > 0) cmdTri((x0 + x1) * 0.5f, rowTop - 6, (x0 + x1) * 0.5f - 6, rowTop, (x0 + x1) * 0.5f + 6, rowTop, kGold);
+    if (first + vis < n) {   /* below the last row, in its own gap (not over the text) */
+        float cx = (x0 + x1) * 0.5f, by = rowTop + vis * rowH + 2;
+        cmdTri(cx, by + 6, cx - 6, by, cx + 6, by, kGold);
+        y += 8;
+    }
+    if (note) {
+        text(labelX, y + (rowH - gFont.lineH * 0.9f) * 0.5f, 0.9f, ellipsize(toGame(note), 0.9f, x1 - 28 - labelX), kGrey);
+        y += rowH;
+    }
+    float helpY = y + 10;
+    cmdLine(x0 + 26, helpY - 5, x1 - 26, helpY - 5, kLine, 0.8f);
+    for (size_t k = 0; k < hl.size(); k++) text(x0 + 32, helpY + k * gFont.lineH * helpSc, helpSc, hl[k], kDim);
+    {
+        float isz = 20, hsc = 0.85f, hy = y1 - 22 - 20;
+        struct H { int ic; const char* t; } hs[] = {{IC_STICK_V, "Select"}, {IC_B, "Back"}, {IC_A, confirm ? confirm : "Confirm"}};
+        float tw = 0;
+        for (auto& h : hs) tw += isz + 3 + textW(h.t, hsc) + 12;
+        float x = (x0 + x1) * 0.5f - tw * 0.5f;
+        for (auto& h : hs) {
+            x += icon(h.ic, x, hy, isz) + 3;
+            text(x, hy + (isz - gFont.lineH * hsc) * 0.5f, hsc, h.t, kWhite);
+            x += textW(h.t, hsc) + 12;
+        }
+    }
+    if (drawUi) emitImGui(*gRec);
+    gLast = gRec;   /* screenshots */
+    gRec = nullptr;
 }
 
 void fe9_gamemenu_frame(int drawUi) {
@@ -1323,11 +1496,18 @@ void fe9_gamemenu_frame(int drawUi) {
     gWasOpen = open;
     if (!open || gClassic) {
         gLast = nullptr;
+        if (!open) titleHint(drawUi);
         return;
     }
     if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
     gRec = std::make_shared<Frame>();
+    int page = gPage;
     drawAndHandle(drawUi != 0);
+    /* a page change (open / back) leaves the frame empty: draw the new page in the same frame,
+       or the whole menu vanishes for one frame (the flicker on every page change) */
+    if (gPage != page && fe9_mods_settings_open() && !gClassic && gRec->cmds.empty()) drawAndHandle(drawUi != 0, false);
+    if (traceMenu() && fe9_mods_settings_open() && !gClassic && gRec->cmds.empty())
+        fprintf(stderr, "fe9-menu: frame %d drew nothing (flicker)\n", gAnim);
     if (fe9_mods_settings_open() && !gClassic && !gRec->cmds.empty()) {
         if (drawUi) emitImGui(*gRec);
         gLast = gRec;

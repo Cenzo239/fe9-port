@@ -1176,6 +1176,13 @@ s32 fn_800BE2F4(void) {
     void *flags;
 
     flags = (u8 *)lbl_80330708 + 0xB4;
+#if TARGET_PC
+    {   /* mod "rewind" (port/dol-extra/rewind.cpp): a Game Over goes back to the newest point */
+        s32 fe9_rewind_gameover(void);
+        void fn_800BDBC8(void *, void *);
+        if (fn_800BDD08(flags, lbl_8026FC78 + 0xF9) != 0 && fe9_rewind_gameover()) fn_800BDBC8(flags, lbl_8026FC78 + 0xF9);
+    }
+#endif
     if (fn_800BDD08(flags, lbl_8026FC78 + 0xF9) != 0) {
         fn_8002D780(3);
     }

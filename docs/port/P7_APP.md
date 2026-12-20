@@ -54,7 +54,7 @@ Outside a bundle nothing changes: `fe9_host [FILES_DIR | DISC_IMAGE]`, default
 
 | file | |
 |---|---|
-| `settings.ini` | `disc = …`, `fullscreen = 1` (start in fullscreen) |
+| `settings.ini` | `disc = …`, `fullscreen = 0` (start in a window; default fullscreen) |
 | `input.ini` | controls (below), written with the defaults when missing |
 | `card_a/` | memory card A, GCI folder (P6_CARD.md; Dolphin saves can be copied in) |
 | `fe9.log` | the app's console output (`FE9_LOG=stderr` keeps it on the terminal) |
@@ -70,8 +70,9 @@ App defaults: `FE9_GFX=metal` (window), CoreAudio output (`FE9_AUDIO` as before)
 * Aspect: `VILockAspectRatio(4, 3)` + `AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT)`: the content
   framebuffer stays 4:3 and is letterboxed in any window or display shape (checked: a 1280x720
   surface gives a 960x720 picture, not a stretched one).
-* Fullscreen: Cmd+F, Cmd+Return or F11 toggle; Escape leaves fullscreen; `settings.ini
-  fullscreen = 1` starts in it. Closing the window quits.
+* Fullscreen is the default (2026-12-20); Cmd+F, Cmd+Return or F11 toggle and `settings.ini
+  fullscreen` keeps the choice; Escape leaves fullscreen. Closing the window quits. The setup
+  pages of the first start are never fullscreen (RELEASE.md).
 * Title "Fire Emblem: Path of Radiance" (`(fe9_host)` outside the app).
 
 ## Input (`port/dol-extra/input.cpp`, `pad_dol.cpp`)
@@ -153,8 +154,10 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   - *direct pointing* (`fe9_mouse_at_win` + `fe9_mouse_grid` + `fe9_mouse_pick`): unit / item
     grids of the base and preparations (`fn_80139E88`: Outfit, Award Exp, Support, Items units)
     set their cursor straight to the cell under the mouse (window matrix from `fn_8013F3D0`).
-  - *steering* (`fe9_mouse_at` + `fe9_mouse_steer`): the file menu's lists and save slots
-    (`fn_801D3D3C`), Configuration (`fn_801AA228`: rows; a click on a value steps the cursor to
+  - *steering* (`fe9_mouse_at` + `fe9_mouse_steer`): the file menu's lists, save slots and
+    questions with choices side by side (difficulty, random / fixed growth, the chapter choice;
+    `fn_801D3D3C`; an entry is its whole frame, also when New Game is the only one, 2026-12-20),
+    Configuration (`fn_801AA228`: rows; a click on a value steps the cursor to
     that value, left / right as needed; the three volume bars are set to the clicked point).
 * **Status screen** (`fn_800888A4` / help `fn_80088300`): a click left / right at the picture
   edge turns the page, the wheel shows the previous / next unit, a click on an entry (stat, item,

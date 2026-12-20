@@ -37,18 +37,21 @@ int fe9_input_turbo(void);                  /* 1 while turbo is on */
 void fe9_input_set_scene_speed(float f);    /* game thread: tempo factor of the current scene */
 void fe9_input_menu(void);                  /* ImGui page "Controls" */
 void fe9_input_speed_menu(void);            /* ImGui rows: turbo factor / mode */
+void fe9_input_save_fullscreen(void);       /* game thread: F11 to settings.ini */
 unsigned fe9_input_take_presses(void);      /* game thread: GC buttons pressed since the last call */
 
 /* rewind.cpp (the overlay is in mods.cpp) */
 void fe9_rewind_frame(void);
 void fe9_rewind_cursor(void);
 int fe9_rewind_enabled(void);
+int fe9_rewind_gameover(void);   /* the map found gf_gameover: 1 = caught, flag to be cleared */
 int fe9_rewind_ready(void);
 int fe9_rewind_count(void);
 int fe9_rewind_uses_left(void);
 void fe9_rewind_label(int i, char* buf, int n);
 void fe9_rewind_request(int i);
 int fe9_rewind_back(int n);
+void fe9_mods_danger_key(void);             /* mods.cpp: danger-zone key pressed (input thread) */
 void fe9_mods_rewind_key(void);             /* mods.cpp: rewind action pressed (input thread) */
 
 /* gameplay.cpp (game hooks; each returns the original behaviour when its switch is off) */

@@ -161,7 +161,7 @@ uint32_t nowSeconds() {   /* seconds since 2000-01-01 00:00 local time, as OSGet
 #endif
 }
 
-extern "C" __attribute__((weak)) const char* fe9_user_dir(void);
+extern "C" __attribute__((weak)) const char* fe9_save_dir(void);
 void setDir() {   /* at start and at every mount (FE9_CARD_DIR may change: tests) */
     if (const char* d = getenv("FE9_CARD_DIR"); d && *d) gCard.dir = d;
     else if (const char* u = getenv("FE9_USER_DIR"); u && *u) gCard.dir = std::string(u) + "/card_a";   /* P7 */
@@ -169,7 +169,7 @@ void setDir() {   /* at start and at every mount (FE9_CARD_DIR may change: tests
     else gCard.dir = std::string(getenv("HOME") ? getenv("HOME") : ".") +
                      "/Library/Application Support/FE9Port/card_a";
 #else
-    else if (fe9_user_dir) gCard.dir = std::string(fe9_user_dir()) + "/card_a";   /* app_mac.cpp: XDG / portable */
+    else if (fe9_save_dir) gCard.dir = fe9_save_dir();   /* app_mac.cpp: %APPDATA% / XDG, never portable */
     else gCard.dir = std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share/Path of Radiance/card_a";
 #endif
 }
@@ -725,6 +725,12 @@ int32_t formatCommon(int32_t chan, CardCb cb, bool async) {
     return put(r);
 }
 }  // namespace
+
+/* the memory card folder (crashreport.cpp copies it into a report; the mod menu's Saves page) */
+extern "C" const char* fe9_card_dir(void) {
+    if (gCard.dir.empty()) setDir();
+    return gCard.dir.c_str();
+}
 
 extern "C" {
 void CARDInit(void) {

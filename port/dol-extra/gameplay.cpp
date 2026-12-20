@@ -22,6 +22,7 @@
    map.danger_color = yellow | green | pink | white | original   colour of marked areas while
                                                   the zone is on (fn_80049E24)
    rules.levelups = original | fixed | max        level-up gains (fn_80034130; caps stay)
+   speed.map, battle.anims and text.skip_read are no longer read (removed from the menu).
 
    The clock factors apply only while no conversation runs; the turbo key wins over them.
    Part of fe9_host_rt (headless builds too); the input side lives in the Aurora build, so
@@ -65,13 +66,14 @@ float factor(const char* key, float max) {
 }
 void refresh() {
     Cfg c;
-    c.mapFast = strcmp(fe9_setting_str("speed.map", "original"), "fast") == 0;
-    const char* a = fe9_setting_str("battle.anims", "game");
-    c.anims = !strcmp(a, "on") ? 1 : !strcmp(a, "map") ? 2 : 0;
+    /* speed.map, battle.anims and text.skip_read left the mod menu (Enzo, 2026-12-20): an old
+       value in settings.ini no longer counts, the game's own options decide */
+    c.mapFast = 0;
+    c.anims = 0;
     c.instant = fe9_setting_bool("text.instant", 0);
     const char* m = fe9_setting_str("text.auto", "off");
     c.autoMode = !strcmp(m, "slow") ? 1 : !strcmp(m, "normal") ? 2 : !strcmp(m, "fast") ? 3 : 0;
-    c.skipRead = fe9_setting_bool("text.skip_read", 0);
+    c.skipRead = 0;
     c.danger = fe9_setting_bool("map.danger_zone", 0);
     const char* dc = fe9_setting_str("map.danger_color", "yellow");
     c.dangerRgb = !strcmp(dc, "yellow") ? 0xFFE000u : !strcmp(dc, "green") ? 0x30FF50u

@@ -25,7 +25,8 @@
  * Mouse buttons no line names get their default (a: Mouse Left, b: Mouse Right, y: Mouse Middle
  * (status / help), x: Mouse Back (next unit), z: Mouse Forward (map menu), start: Mouse Hold
  * Right (skip)): mouse-only play.
- * Port keys: Cmd+F, Cmd+Return or the `fullscreen` binding toggle fullscreen; Escape leaves it.
+ * Port keys: Cmd+F, Cmd+Return or the `fullscreen` binding (F11) toggle fullscreen, and settings.ini
+ * keeps the choice (fullscreen = 1 / 0); Escape leaves fullscreen for this session only.
  *
  * Test hook: FE9_INPUT_SIM="F:NAME[:N];..." holds input NAME (binding syntax, e.g. Return,
  * south, leftx+) from PADRead F for N reads (default 6), as a real device would.
@@ -38,6 +39,7 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_video.h>
 #include <aurora/aurora.h>
@@ -76,23 +78,30 @@ enum Ctl {
     C_DUP, C_DDOWN, C_DLEFT, C_DRIGHT,
     C_SUP, C_SDOWN, C_SLEFT, C_SRIGHT,
     C_CUP, C_CDOWN, C_CLEFT, C_CRIGHT,
-    C_FULLSCREEN, C_TURBO, C_MENU, C_REWIND, C_COUNT
+    C_FULLSCREEN, C_TURBO, C_MENU, C_REWIND, C_DANGER, C_COUNT
 };
 const char* const kCtlName[C_COUNT] = {
     "a", "b", "x", "y", "z", "l", "r", "start",
     "dpad_up", "dpad_down", "dpad_left", "dpad_right",
     "stick_up", "stick_down", "stick_left", "stick_right",
-    "c_up", "c_down", "c_left", "c_right", "fullscreen", "turbo", "menu", "rewind"};
+    "c_up", "c_down", "c_left", "c_right", "fullscreen", "turbo", "menu", "rewind", "danger"};
 const uint16_t kCtlBit[C_COUNT] = {0x0100, 0x0200, 0x0400, 0x0800, 0x0010, 0x0040, 0x0020, 0x1000,
                                    0x0008, 0x0004, 0x0001, 0x0002};
 /* defaults: keyboard as Dolphin's GameCube defaults (+ Space / Backspace), controller by letter */
 const char* const kDefault[C_COUNT] = {
     "X, Space, south, Mouse Left", "Z, Backspace, east, Mouse Right", "C, west, Mouse Back", "S, north, Mouse Middle",
-    "D, leftshoulder, rightshoulder, Mouse Forward", "Q, lefttrigger", "W, righttrigger", "Return, start, Mouse Hold Right",
+    "D, rightshoulder, Mouse Forward", "Q, lefttrigger", "W, righttrigger", "Return, start, Mouse Hold Right",
     "T, dpup", "G, dpdown", "F, dpleft", "H, dpright",
     "Up, lefty-", "Down, lefty+", "Left, leftx-", "Right, leftx+",
     "I, righty-", "K, righty+", "J, rightx-", "L, rightx+",
-    "F11", "Tab, rightstick", "F1, back, guide", "R, leftstick"};
+    "F11", "Tab, rightstick", "F1, back", "R, leftstick", "V, leftshoulder"};
+/* Z before the danger key had L1 too (Enzo, 2026-12-20: L1 = danger zone) */
+const char* const kOldZ = "D, leftshoulder, rightshoulder, Mouse Forward";
+/* the mod menu before 2026-12-20 also had the Guide button, which opens the Xbox Game Bar /
+   Steam on Windows (Enzo: Select, or Start held 1 s) */
+const char* const kOldMenu = "F1, back, guide";
+/* the danger zone before 2026-12-20 also had the touchpad / Share button (Enzo: L1 / LB / L only) */
+const char* const kOldDanger[] = {"V, leftshoulder, touchpad, misc1", "V, leftshoulder, touchpad"};
 
 struct In {
     enum Kind { Key, Btn, Axis, Mouse } kind = Key;
@@ -163,6 +172,7 @@ bool gByLabel = true;
 bool gLoaded;
 std::map<SDL_JoystickID, SDL_Gamepad*> gPads;
 std::atomic<bool> gWantFullscreen{false}, gWantWindowed{false};
+std::atomic<int> gSaveFullscreen{-1};   /* for settings.ini, written by the game thread */
 std::atomic<uint32_t> gReads{0};
 
 /* FE9_VPAD / FE9_VPAD_PRESS (main thread) */
@@ -261,6 +271,7 @@ void loadBindings() {
         return;
     }
     char line[1024];
+    bool sawDanger = false, oldZ = false;
     while (fgets(line, sizeof line, f)) {
         std::string l = line;
         if (size_t h = l.find('#'); h != std::string::npos) l = l.substr(0, h);
@@ -272,11 +283,21 @@ void loadBindings() {
         else {
             int c = 0;
             while (c < C_COUNT && k != kCtlName[c]) c++;
-            if (c < C_COUNT) setBinding(c, v);
+            if (c < C_COUNT) {
+                setBinding(c, v);
+                if (c == C_DANGER) sawDanger = true;
+                if (c == C_Z) oldZ = lower(v) == lower(kOldZ);
+                if (c == C_MENU && lower(v) == lower(kOldMenu)) setBinding(c, kDefault[C_MENU]);
+                if (c == C_DANGER)
+                    for (const char* o : kOldDanger)
+                        if (lower(v) == lower(o)) setBinding(c, kDefault[C_DANGER]);
+            }
             else fprintf(stderr, "fe9-input: %s: unknown control \"%s\"\n", path.c_str(), k.c_str());
         }
     }
     fclose(f);
+    /* a file written before the danger key: L1 leaves Z for the danger zone, as in the defaults */
+    if (!sawDanger && oldZ) setBinding(C_Z, kDefault[C_Z]);
     /* mouse buttons the file does not name (one from before the mouse, or before the extra
        buttons): their default control, so the game can be played with the mouse alone */
     static const int kMouseDef[7] = {-1, C_A, C_Y, C_B, C_X, C_Z, C_START};
@@ -322,6 +343,38 @@ float ctl(const Raw& r, int c) {
     float m = 0.f;
     for (const In& in : gBind[c]) m = std::fmax(m, value(r, in));
     return m;
+}
+/* Start: the controller's buttons of the Start control are held back until they are released
+   (a short press reaches the game as a tap on release); held for kStartHoldMs they open or
+   close the mod menu instead and never reach the game (Enzo, 2026-12-20). Keys and the mouse
+   stay immediate. */
+constexpr uint64_t kStartHoldMs = 1000, kStartTapMs = 100;
+uint64_t gStartTapUntil;
+float ctlNoPad(const Raw& r, int c) {
+    float m = 0.f;
+    for (const In& in : gBind[c])
+        if (in.kind != In::Btn) m = std::fmax(m, value(r, in));
+    return m;
+}
+bool padHeld(const Raw& r, int c) {
+    for (const In& in : gBind[c])
+        if (in.kind == In::Btn && value(r, in) > 0.5f) return true;
+    return false;
+}
+/* game thread, every pad read (FE9_INPUT_SIM included): tap on release, or the mod menu */
+void startHold(const Raw& r) {
+    static bool held, fired;
+    static uint64_t since;
+    bool st = padHeld(r, C_START);
+    uint64_t now = SDL_GetTicks();
+    if (st && !held) since = now, fired = false;
+    if (st && !fired && now - since >= kStartHoldMs) {
+        fired = true;
+        fprintf(stderr, "fe9-input: Start held %.1f s: mod menu\n", kStartHoldMs / 1000.0);
+        fe9_mods_menu_toggle();
+    }
+    if (!st && held && !fired) gStartTapUntil = now + kStartTapMs;
+    held = st;
 }
 
 /* FE9_INPUT_SIM */
@@ -375,7 +428,7 @@ bool gMenuHeld;
 void loadTurboSettings() {
     gTurboFactor = fe9_setting_float("speed.turbo_factor", 3.f);
     if (gTurboFactor < 1.f) gTurboFactor = 1.f;
-    gTurboToggleMode = strcmp(fe9_setting_str("speed.turbo_mode", "hold"), "toggle") == 0;
+    gTurboToggleMode = strcmp(fe9_setting_str("speed.turbo_mode", "toggle"), "toggle") == 0;
 }
 /* gMtx held */
 void applyTurbo() {
@@ -427,6 +480,10 @@ void evaluateActions(const Raw& r) {
     bool rw = ctl(r, C_REWIND) > 0.5f;
     if (rw && !rewindHeld) fe9_mods_rewind_key();
     rewindHeld = rw;
+    static bool dangerHeld;
+    bool dz = ctl(r, C_DANGER) > 0.5f;
+    if (dz && !dangerHeld) fe9_mods_danger_key();
+    dangerHeld = dz;
     bool menu = fe9_mods_menu_open();
     static bool turboHeld;
     bool t = ctl(r, C_TURBO) > 0.5f;
@@ -516,12 +573,21 @@ void fe9_input_main_tick(void) {
     prevToggle = toggle, prevEsc = esc;
     if (SDL_Window* w = aurora_get_window()) {
         bool fs = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
-        if (gWantFullscreen.exchange(false)) SDL_SetWindowFullscreen(w, !fs);
-        else if (gWantWindowed.exchange(false) && fs) SDL_SetWindowFullscreen(w, false);
+        if (gWantFullscreen.exchange(false)) {
+            if (SDL_SetWindowFullscreen(w, !fs)) gSaveFullscreen = !fs;
+        } else if (gWantWindowed.exchange(false) && fs) SDL_SetWindowFullscreen(w, false);
     }
     std::lock_guard lk{gMtx};
     gRaw = r;
     evaluateActions(r);
+}
+
+/* game thread, every frame (mods.cpp): remember a switch between fullscreen and window */
+void fe9_input_save_fullscreen(void) {
+    int f = gSaveFullscreen.exchange(-1);
+    if (f < 0) return;
+    fprintf(stderr, "fe9-input: fullscreen %s\n", f ? "on" : "off");
+    fe9_setting_set("fullscreen", f ? "1" : "0");
 }
 
 /* process main thread: an SDL event of the window (gx_aurora.cpp fe9_gfx_pump): the mouse */
@@ -624,7 +690,7 @@ void fe9_input_speed_menu(void) {
         if (i) ImGui::SameLine();
         if (ImGui::RadioButton(kFN[i], cur == kF[i])) fe9_setting_set("speed.turbo_factor", kF[i]);
     }
-    bool toggle = strcmp(fe9_setting_str("speed.turbo_mode", "hold"), "toggle") == 0;
+    bool toggle = strcmp(fe9_setting_str("speed.turbo_mode", "toggle"), "toggle") == 0;
     ImGui::TextUnformatted("Turbo key");
     ImGui::SameLine(190);
     if (ImGui::RadioButton("Hold", !toggle)) fe9_setting_set("speed.turbo_mode", "hold");
@@ -648,9 +714,44 @@ void fe9_input_reload_settings(void) {
 void fe9_rows_turbo(GRows& r) {
     r.push_back(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4"}, {"1.5x", "2x", "3x", "4x"},
                             "How much faster the game runs while turbo is on.", "3"));
-    r.push_back(grow_choice("Turbo key", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
-                            "Hold: turbo while the key is held. Toggle: each press switches it on or off.", "hold"));
-    r.push_back(grow_info("Turbo: Tab or the right stick button; it pauses while a game button is held."));
+    std::string key = fe9_input_binding_text("turbo");
+    r.push_back(grow_choice("Turbo key", "speed.turbo_mode", {"toggle", "hold"}, {"Toggle", "Hold"},
+                            "Turbo: " + key + ". Toggle: each press switches it on or off. Hold: only while held.", "toggle"));
+    r.push_back(grow_info("Turbo pauses while a game button is held."));
+}
+
+/* the bindings of a port action as words for the menu's help texts: "V key or
+   L1 / LB / L button" */
+std::string fe9_input_binding_text(const char* action) {
+    static const std::map<int, const char*> kPad = {
+        {SDL_GAMEPAD_BUTTON_SOUTH, "A"}, {SDL_GAMEPAD_BUTTON_EAST, "B"}, {SDL_GAMEPAD_BUTTON_WEST, "X"},
+        {SDL_GAMEPAD_BUTTON_NORTH, "Y"}, {SDL_GAMEPAD_BUTTON_BACK, "Back"}, {SDL_GAMEPAD_BUTTON_GUIDE, "Guide"},
+        {SDL_GAMEPAD_BUTTON_START, "Start"}, {SDL_GAMEPAD_BUTTON_LEFT_STICK, "left stick (L3)"},
+        {SDL_GAMEPAD_BUTTON_RIGHT_STICK, "right stick (R3)"}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "L1 / LB / L"},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "R1 / RB / R"}, {SDL_GAMEPAD_BUTTON_DPAD_UP, "d-pad up"},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, "d-pad down"}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, "d-pad left"},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "d-pad right"}, {SDL_GAMEPAD_BUTTON_MISC1, "Share"},
+        {SDL_GAMEPAD_BUTTON_TOUCHPAD, "touchpad"}, {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, "paddle"},
+        {SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, "paddle"}, {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, "paddle"},
+        {SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, "paddle"}};
+    int c = 0;
+    while (c < C_COUNT && strcmp(kCtlName[c], action) != 0) c++;
+    if (c == C_COUNT) return "";
+    std::lock_guard lk{gMtx};
+    loadBindings();
+    std::string keys, pads;
+    for (const In& in : gBind[c]) {
+        if (in.kind == In::Key) keys += std::string(keys.empty() ? "" : " / ") + SDL_GetScancodeName((SDL_Scancode)in.code);
+        else if (in.kind == In::Btn) {
+            auto it = kPad.find(in.code);
+            std::string n = it != kPad.end() ? it->second : "?";
+            if (pads.find(n) == std::string::npos) pads += (pads.empty() ? "" : " / ") + n;
+        }
+    }
+    std::string t;
+    if (!keys.empty()) t = keys + (keys.find('/') == std::string::npos ? " key" : " keys");
+    if (!pads.empty()) t += (t.empty() ? "" : " or ") + pads + " button";
+    return t.empty() ? "its key (input.ini \"" + std::string(action) + "\")" : t;
 }
 
 /* game-styled menu, page Controls: the bindings of input.ini (read only) */
@@ -676,7 +777,7 @@ void fe9_rows_controls(GRows& r) {
     }, "Reads the bindings file again after you edited it."));
     static const char* kShow[] = {"A", "B", "X", "Y", "Z", "L", "R", "Start", "D-pad up", "D-pad down", "D-pad left",
                                   "D-pad right", "Stick up", "Stick down", "Stick left", "Stick right", "C up", "C down",
-                                  "C left", "C right", "Fullscreen", "Turbo", "Mod menu", "Rewind"};
+                                  "C left", "C right", "Fullscreen", "Turbo", "Mod menu", "Rewind", "Danger zone"};
     std::lock_guard lk{gMtx};
     for (int c = 0; c < C_COUNT; c++) {
         std::string l;
@@ -759,9 +860,11 @@ int fe9_input_pad(uint32_t n, void* status) {
     PADStatus* st = (PADStatus*)status;
     /* while the mod menu is open the controller goes to the menu, not to the game; that is
        decided in PADRead after the scripted presses are added (fe9_gamemenu_pad, gamemenu.cpp) */
+    startHold(r);
     uint16_t b = 0;
     for (int c = C_A; c <= C_DRIGHT; c++)
-        if (ctl(r, c) > 0.5f) b |= kCtlBit[c];
+        if ((c == C_START ? ctlNoPad(r, c) : ctl(r, c)) > 0.5f) b |= kCtlBit[c];
+    if (SDL_GetTicks() < gStartTapUntil) b |= kCtlBit[C_START];   /* a short press of the controller's Start */
     if (!fe9_gamemenu_blocking()) b |= fe9_mouse_pad();   /* wheel, edge clicks, the gauntlet chase: d-pad steps */
     float l = ctl(r, C_L), rr = ctl(r, C_R);
     /* GameCube L/R: analog travel, the digital click at the end */

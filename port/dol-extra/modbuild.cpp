@@ -2,12 +2,15 @@
  * the game; this window builds them from the player's own disc with the bundled Python and
  * tools/mods/build_all.py, and lets the player point the game at an HD texture pack folder.
  *
- * Shown once on the first start of the app (settings.ini mods.setup = done afterwards) and from
- * the mod menu ("Build Mods from Disc…"). While it is open the game waits (fe9_mods_menu_open).
+ * Shown as a page before the game on the first start of the app (setup.cpp; settings.ini
+ * mods.setup = done afterwards; the game then starts with the new mods) and as a window from the
+ * mod menu ("Build Mods from Disc…"), where the game waits (fe9_mods_menu_open) and new mods are
+ * used after a restart.
  *
  * Where the builder is:
  *   FE9_MODBUILDER     build_all.py      default: app bundle Contents/Resources/modbuilder/,
  *   FE9_MODBUILDER_PY  its Python                 AppImage $APPDIR/usr/share/fe9/modbuilder/,
+ *                                                 Windows modbuilder\ next to fe9_host.exe,
  *                                                 else tools/mods/build_all.py of the checkout
  *   The package also carries the button glyphs (modbuilder/glyphs, Kenney Input Prompts, CC0)
  *   and, outside macOS, the vector fonts for the sharp font (modbuilder/fonts).
@@ -17,8 +20,10 @@
 #include <imgui.h>
 
 #include "fe9/mods.h"
+#include "fe9/setup.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,7 +33,12 @@
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <io.h>
+#else
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -70,19 +80,40 @@ std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
 std::mutex gLock;                    /* gSteps progress, gDiscStep, gLog */
 int gDiscDone, gDiscTotal;
 std::string gLast;                   /* the builder's last line (log) */
-#ifndef _WIN32
+#ifdef _WIN32
+std::mutex gJobLock;
+HANDLE gJob;                         /* the running builder and its children (gJobLock) */
+#else
 std::atomic<pid_t> gPid{0};
 #endif
 std::atomic<bool> gChoosing{false};
 std::string gChosen;                 /* folder from the chooser thread (gLock) */
 std::atomic<bool> gChosenReady{false};
 
+#ifdef _WIN32
+std::wstring wide(const std::string& s) {
+    int k = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+    if (k <= 0) return L"";
+    std::wstring w((size_t)k, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], k);
+    w.resize((size_t)k - 1);
+    return w;
+}
+std::wstring exePathW() {
+    wchar_t w[4096];
+    DWORD n = GetModuleFileNameW(nullptr, w, 4096);
+    return n && n < 4096 ? std::wstring(w, n) : L"";
+}
+#endif
+
 std::string exeDir() {
-#if defined(__APPLE__)
+#if defined(_WIN32)
+    if (std::wstring w = exePathW(); !w.empty()) return fs::path(w).parent_path().string();
+#elif defined(__APPLE__)
     char p[4096];
     uint32_t n = sizeof p;
     if (_NSGetExecutablePath(p, &n) == 0) return fs::path(p).parent_path().string();
-#elif !defined(_WIN32)
+#else
     std::error_code ec;
     auto p = fs::read_symlink("/proc/self/exe", ec);
     if (!ec) return p.parent_path().string();
@@ -111,7 +142,7 @@ Builder findBuilder() {
             b.dir = fs::weakly_canonical(d, ec).string();
             if (b.script.empty()) b.script = (fs::path(b.dir) / "tools" / "mods" / "build_all.py").string();
             if (b.py.empty())
-                for (const char* rel : {"python/bin/python3", "../python/bin/python3"})
+                for (const char* rel : {"python/bin/python3", "../python/bin/python3", "python/python.exe"})
                     if (fs::exists(fs::path(b.dir) / rel, ec)) {
                         b.py = (fs::path(b.dir) / rel).string();
                         break;
@@ -120,7 +151,11 @@ Builder findBuilder() {
         }
     if (b.script.empty() && fs::is_regular_file("tools/mods/build_all.py", ec))
         b.script = fs::absolute("tools/mods/build_all.py", ec).string();   /* a checkout (development) */
+#ifdef _WIN32
+    if (b.py.empty()) b.py = "python.exe";
+#else
     if (b.py.empty()) b.py = "python3";
+#endif
     return b;
 }
 
@@ -151,7 +186,174 @@ void handleLine(const std::string& l) {
     }
 }
 
-#ifndef _WIN32
+/* the builder's output so far: whole lines to the log and the window */
+void takeLines(std::string& buf) {
+    size_t nl;
+    while ((nl = buf.find('\n')) != std::string::npos) {
+        std::string l = buf.substr(0, nl);
+        buf.erase(0, nl + 1);
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        fprintf(stderr, "fe9-modbuild: %s\n", l.c_str());
+        handleLine(l);
+    }
+}
+/* the builder has ended: steps it did not finish have failed */
+void builderEnded() {
+    {
+        std::lock_guard<std::mutex> g(gLock);
+        for (auto& s : gSteps)
+            if (s.want && s.state < 2) s.state = 3, s.msg = s.msg.empty() ? "stopped" : s.msg;
+    }
+    gPhase = 2;
+}
+void builderNotStarted(const std::string& py) {
+    {
+        std::lock_guard<std::mutex> g(gLock);
+        for (auto& s : gSteps)
+            if (s.want) s.state = 3, s.msg = "the mod builder could not be started (" + py + ")";
+    }
+    gPhase = 2;
+}
+
+#ifdef _WIN32
+/* one argument quoted for CommandLineToArgvW / the C runtime */
+std::wstring quoted(const std::wstring& a) {
+    std::wstring o = L"\"";
+    size_t bs = 0;
+    for (wchar_t c : a) {
+        if (c == L'\\') {
+            bs++;
+            continue;
+        }
+        o.append(c == L'"' ? 2 * bs + 1 : bs, L'\\');
+        bs = 0;
+        o += c;
+    }
+    o.append(2 * bs, L'\\');
+    return o + L"\"";
+}
+
+/* a folder this build wrote to; the processes of a cancelled build may need a moment to let go */
+void removeTree(const fs::path& p) {
+    std::error_code ec;
+    for (int k = 0; k < 50; k++) {
+        fs::remove_all(p, ec);
+        if (!ec) return;
+        Sleep(100);
+    }
+    fprintf(stderr, "fe9-modbuild: %s not removed\n", p.string().c_str());
+}
+
+/* starts the builder without a console window, stdout into a pipe, stderr into the log. It runs
+   in a job with the scripts it starts: Cancel and the end of the game stop all of them. */
+bool spawnBuilder(const std::vector<std::string>& args, HANDLE& out, HANDLE& process) {
+    std::wstring cmd;
+    for (auto& a : args) cmd += (cmd.empty() ? L"" : L" ") + quoted(wide(a));
+    SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr, err = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) return false;
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                             OPEN_EXISTING, 0, nullptr);
+    int fd = _fileno(stderr);
+    HANDLE log = fd >= 0 ? (HANDLE)_get_osfhandle(fd) : INVALID_HANDLE_VALUE;
+    if (log == INVALID_HANDLE_VALUE || log == (HANDLE)-2 ||
+        !DuplicateHandle(GetCurrentProcess(), log, GetCurrentProcess(), &err, 0, TRUE, DUPLICATE_SAME_ACCESS))
+        err = nullptr;
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {};
+    li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (job) SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
+
+    /* only these handles go to the child (not the game's files) */
+    HANDLE inherit[3] = {wr, nul, err};
+    SIZE_T n = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &n);
+    std::vector<char> mem(n);
+    auto* al = (LPPROC_THREAD_ATTRIBUTE_LIST)mem.data();
+    STARTUPINFOEXW si = {};
+    si.StartupInfo.cb = sizeof si;
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = nul;
+    si.StartupInfo.hStdOutput = wr;
+    si.StartupInfo.hStdError = err ? err : nul;
+    PROCESS_INFORMATION pi = {};
+    bool ok = false;
+    if (job && nul != INVALID_HANDLE_VALUE && InitializeProcThreadAttributeList(al, 1, 0, &n)) {
+        si.lpAttributeList = al;
+        ok = UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
+                                       (err ? 3 : 2) * sizeof(HANDLE), nullptr, nullptr) &&
+             CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, TRUE,
+                            CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                            &si.StartupInfo, &pi);
+        DeleteProcThreadAttributeList(al);
+    }
+    if (ok && !AssignProcessToJobObject(job, pi.hProcess)) {
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        ok = false;
+    }
+    if (!ok) fprintf(stderr, "fe9-modbuild: cannot start %s (error %lu)\n", args[0].c_str(), GetLastError());
+    CloseHandle(wr);
+    if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+    if (err) CloseHandle(err);
+    if (!ok) {
+        CloseHandle(rd);
+        if (job) CloseHandle(job);
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> g(gJobLock);
+        gJob = job;
+    }
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    out = rd;
+    process = pi.hProcess;
+    return true;
+}
+
+void cancelBuilder() {
+    std::lock_guard<std::mutex> g(gJobLock);
+    if (gJob) TerminateJobObject(gJob, 1);
+}
+
+void runBuilder(std::vector<std::string> args) {
+    /* the disc files of a build (1.3 GB): a fixed folder, so that a stopped build (Cancel, the
+       game closed) leaves nothing behind for good */
+    fs::path user = fe9_user_dir(), work = user / "modbuild-work";
+    removeTree(work);
+    args.insert(args.end(), {"--work", work.string()});
+    HANDLE out, process;
+    if (!spawnBuilder(args, out, process)) {
+        builderNotStarted(args[0]);
+        return;
+    }
+    std::string buf;
+    char tmp[4096];
+    DWORD n;
+    while (ReadFile(out, tmp, sizeof tmp, &n, nullptr) && n) {
+        buf.append(tmp, n);
+        takeLines(buf);
+    }
+    CloseHandle(out);
+    WaitForSingleObject(process, INFINITE);
+    CloseHandle(process);
+    {
+        std::lock_guard<std::mutex> g(gJobLock);
+        CloseHandle(gJob);
+        gJob = nullptr;
+    }
+    removeTree(work);
+    removeTree(user / "mods" / ".building");
+    builderEnded();
+}
+#else
+void cancelBuilder() {
+    if (gPid.load() > 0) kill(gPid.load(), SIGTERM);
+}
+
 void runBuilder(std::vector<std::string> args) {
     std::vector<char*> av;
     for (auto& s : args) av.push_back(const_cast<char*>(s.c_str()));
@@ -172,9 +374,7 @@ void runBuilder(std::vector<std::string> args) {
     close(pfd[1]);
     if (rc != 0) {
         close(pfd[0]);
-        for (auto& s : gSteps)
-            if (s.want) s.state = 3, s.msg = "the mod builder could not be started (" + args[0] + ")";
-        gPhase = 2;
+        builderNotStarted(args[0]);
         return;
     }
     gPid = pid;
@@ -183,24 +383,13 @@ void runBuilder(std::vector<std::string> args) {
     ssize_t n;
     while ((n = read(pfd[0], tmp, sizeof tmp)) > 0) {
         buf.append(tmp, (size_t)n);
-        size_t nl;
-        while ((nl = buf.find('\n')) != std::string::npos) {
-            std::string l = buf.substr(0, nl);
-            buf.erase(0, nl + 1);
-            fprintf(stderr, "fe9-modbuild: %s\n", l.c_str());
-            handleLine(l);
-        }
+        takeLines(buf);
     }
     close(pfd[0]);
     int st = 0;
     waitpid(pid, &st, 0);
     gPid = 0;
-    {
-        std::lock_guard<std::mutex> g(gLock);
-        for (auto& s : gSteps)
-            if (s.want && s.state < 2) s.state = 3, s.msg = s.msg.empty() ? "stopped" : s.msg;
-    }
-    gPhase = 2;
+    builderEnded();
 }
 #endif
 
@@ -213,13 +402,10 @@ void start() {
         s.msg.clear();
         if (s.want) only += (only.empty() ? "" : ",") + std::string(s.id);
     }
-    if (only.empty()) {
-        gOpen = false;
-        return;
-    }
+    if (only.empty()) return;
     gDiscDone = gDiscTotal = 0;
     /* -B: no .pyc files written into the (signed, maybe read-only) app package */
-    std::vector<std::string> a = {b.py, "-B", "-I", b.script, "--disc", fe9_disc_path(), "--mods",
+    std::vector<std::string> a = {b.py, "-B", "-I", "-X", "utf8", b.script, "--disc", fe9_disc_path(), "--mods",
                                   (fs::path(fe9_user_dir()) / "mods").string(), "--only", only};
     if (!b.dir.empty()) {
         std::error_code ec;
@@ -232,17 +418,26 @@ void start() {
     if (const char* hd = fe9_setting("mods.hd_folder"); hd && *hd) a.insert(a.end(), {"--hd", hd});
     if (const char* g = getenv("FE9_MODBUILDER_GLYPHS"); g && *g) a.insert(a.end(), {"--glyphs", g});
     gPhase = 1;
-#ifndef _WIN32
     std::thread(runBuilder, a).detach();
-#else
-    for (auto& s : gSteps)
-        if (s.want) s.state = 3, s.msg = "not available on Windows yet";
-    gPhase = 2;
-#endif
 }
 
 void restart() {
-#ifndef _WIN32
+#ifdef _WIN32
+    /* the same command line and environment again, then this process ends */
+    std::wstring exe = exePathW(), cmd = GetCommandLineW();
+    if (exe.empty()) return;
+    fflush(nullptr);
+    STARTUPINFOW si = {};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, fe9_app_mode() ? CREATE_NO_WINDOW : 0, nullptr,
+                        nullptr, &si, &pi)) {
+        fprintf(stderr, "fe9-modbuild: restart: error %lu\n", GetLastError());
+        return;
+    }
+    AllowSetForegroundWindow(pi.dwProcessId);
+    _exit(0);
+#else
 #if defined(__APPLE__)
     char p[4096];
     uint32_t n = sizeof p;
@@ -261,149 +456,211 @@ void restart() {
 #endif
 }
 
+std::string gHdError;   /* why the folder chosen last was not taken; under gLock */
+
+/* is there a Dolphin texture file in this folder or below? */
+bool hasTextures(const fs::path& dir) {
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied |
+                                                             fs::directory_options::follow_directory_symlink, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        if (it->path().filename().native().compare(0, 5, fs::path("tex1_").native()) == 0) return true;
+    return false;
+}
+
 void chooseHd() {
     if (gChoosing.exchange(true)) return;
     std::thread([] {
         char buf[4096];
         if (fe9_choose_folder("Choose the folder of your HD texture pack (Dolphin format, tex1_ files)", buf, sizeof buf)) {
+            const bool ok = hasTextures(buf);
             std::lock_guard<std::mutex> g(gLock);
-            gChosen = buf;
-            gChosenReady = true;
+            gHdError = ok ? "" : "That folder has no texture files (tex1_...) in it or its subfolders.";
+            if (ok) {
+                gChosen = buf;
+                gChosenReady = true;
+            }
         }
         gChoosing = false;
     }).detach();
 }
 
-void hdRow() {
-    if (gChosenReady.exchange(false)) {
-        std::string c;
-        {
-            std::lock_guard<std::mutex> g(gLock);
-            c = gChosen;
-        }
-        fe9_setting_set("mods.hd_folder", c.c_str());
-        fe9_mods_hd_folder_changed();
+/* game thread: a folder the chooser returned becomes mods.hd_folder */
+void takeChosen() {
+    if (!gChosenReady.exchange(false)) return;
+    std::string c;
+    {
+        std::lock_guard<std::mutex> g(gLock);
+        c = gChosen;
     }
+    fe9_setting_set("mods.hd_folder", c.c_str());
+    fe9_mods_hd_folder_changed();
+    fprintf(stderr, "fe9-modbuild: HD texture folder %s\n", c.c_str());
+}
+
+void hdRow() {
+    takeChosen();
     const char* hd = fe9_setting("mods.hd_folder");
-    ImGui::TextUnformatted("HD textures (your own pack)");
-    ImGui::TextDisabled("A folder with Dolphin-style tex1_... files, e.g. Dolphin's Load/Textures/GFEE01");
-    ImGui::TextDisabled("or one you upscaled yourself. Used in place, not copied.");
-    ImGui::TextWrapped("%s", hd && *hd ? hd : "No folder chosen.");
+    const bool have = hd && *hd;
+    fe9ui::heading("HD textures (your own pack)");
+    fe9ui::hint("Choose the unpacked folder of your pack, for example hd-textures. Any name works: the game looks for "
+                "Dolphin texture files (tex1_...) in it and its subfolders. It is used in place, not copied.");
+    if (have) fe9ui::text(hd);
     ImGui::BeginDisabled(gChoosing.load());
-    if (ImGui::Button("Choose Folder...")) chooseHd();
+    if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
     ImGui::EndDisabled();
-    if (hd && *hd) {
+    if (have) {
         ImGui::SameLine();
-        if (ImGui::Button("Remove")) {
+        if (fe9ui::button("Remove", fe9ui::Secondary)) {
             fe9_setting_set("mods.hd_folder", "");
             fe9_mods_hd_folder_changed();
         }
     }
-}
-
-/* test hook (no mouse needed): FE9_MODBUILD_AUTO=build[,restart] presses "Build Mods" and,
-   when the build is done, "Restart Now", each after FE9_MODBUILD_AUTO_DELAY frames (default
-   300) in that state, so a screenshot can be taken first */
-bool autoPress(const char* what) {
-    static int last = -1, frames = 0;
-    const char* e = getenv("FE9_MODBUILD_AUTO");
-    if (!e || !strstr(e, what)) return false;
-    int phase = gPhase.load();
-    if (phase != last) last = phase, frames = 0;
-    const char* d = getenv("FE9_MODBUILD_AUTO_DELAY");
-    if (++frames < (d && *d ? atoi(d) : 300)) return false;
-    fprintf(stderr, "fe9-modbuild: FE9_MODBUILD_AUTO presses %s\n", what);
-    frames = 0;
-    return true;
-}
-
-void window() {
-    ImGuiIO& io = ImGui::GetIO();
-    ImVec2 ds = io.DisplaySize;
-    float w = ds.x * 0.7f > 620.f ? 620.f : ds.x * 0.7f;
-    ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    ImGuiWindowFlags fl = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
-                          ImGuiWindowFlags_NoSavedSettings;
-    if (!ImGui::Begin("Mods from your disc", nullptr, fl)) {
-        ImGui::End();
-        return;
+    std::string e = fe9_choose_error();
+    if (e.empty()) {
+        std::lock_guard<std::mutex> g(gLock);
+        e = gHdError;
     }
-    int phase = gPhase.load();
+    if (!e.empty()) fe9ui::error(e.c_str());
+}
+
+/* the page / window; setup = before the game starts (setup.cpp): no restart needed afterwards.
+   true = leave it */
+bool draw(bool setup) {
+    const int phase = gPhase.load();
+    bool leave = false;
     if (phase == 0) {
-        ImGui::TextWrapped("These extras are made from your own copy of the game and saved only in your user folder. "
-                           "You can switch each one on or off in the mod menu later.");
-        ImGui::Spacing();
+        fe9ui::beginPanel("Mods from your disc", setup);
+        fe9ui::text("These extras are made from your own copy of the game and saved only on this computer. "
+                    "You can switch each one on or off in the mod menu (F1) later.");
+        fe9ui::gap(4);
+        bool any = false;
         for (auto& s : gSteps) {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * fe9ui::scale(), 3 * fe9ui::scale()));
             ImGui::Checkbox(s.title, &s.want);
+            ImGui::PopStyleVar();
             ImGui::Indent();
-            ImGui::TextDisabled("%s", s.about);
+            fe9ui::hint(s.about);
             ImGui::Unindent();
+            any |= s.want;
         }
-        ImGui::Separator();
+        fe9ui::gap(6);
         hdRow();
-        ImGui::Separator();
-        if (ImGui::Button("Later")) {
-            fe9_setting_set("mods.setup", "done");
-            gOpen = false;
+        fe9ui::beginFooter();
+        if (any) {
+            if (fe9ui::footerButton("Build Mods", fe9ui::Primary) || fe9ui::autoPress("build")) start();
+            if (fe9ui::footerButton(setup ? "Skip" : "Later", fe9ui::Secondary) || fe9ui::autoPress("skip")) leave = true;
+        } else if (fe9ui::footerButton(setup ? "Start Game" : "Close", fe9ui::Primary)) {
+            leave = true;
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Build Mods") || autoPress("build")) {
-            fe9_setting_set("mods.setup", "done");
-            start();
+        fe9ui::endPanel();
+        return leave;
+    }
+
+    std::lock_guard<std::mutex> g(gLock);
+    bool anyOk = false, allOk = true;
+    for (auto& s : gSteps)
+        if (s.state != 4) anyOk |= s.state == 2, allOk &= s.state == 2;
+    fe9ui::beginPanel(phase == 1 ? "Building your mods" : allOk ? "Your mods are ready" : "Some mods were not built", setup);
+    if (phase == 1)
+        fe9ui::text(setup ? "This takes a few minutes. The game starts as soon as they are ready."
+                          : "This takes a few minutes. The game waits.");
+    else if (setup)
+        fe9ui::text(allOk ? "Starting the game..." : "You can start the game anyway and try again later from the mod menu (F1).");
+    else
+        fe9ui::text(anyOk ? "The new mods are used after a restart of the game." : "You can try again from the mod menu (F1).");
+    fe9ui::gap(8);
+    const float disc = gDiscTotal ? (float)gDiscDone / (float)gDiscTotal : 0.f;
+    fe9ui::progress("Reading your disc", disc, disc >= 1.f ? "Done" : phase == 1 ? "Working..." : "Stopped", false);
+    for (auto& s : gSteps) {
+        if (s.state == 4) continue;
+        const float f = s.state == 2 ? 1.f : s.total ? (float)s.done / (float)s.total : 0.f;
+        fe9ui::progress(s.title, f, s.state == 2 ? "Done" : s.state == 3 ? "Failed" : s.state == 1 ? "Working..." : "Waiting",
+                        s.state == 3);
+        if (s.state == 3 && !s.msg.empty()) {
+            ImGui::PushID(s.id);
+            fe9ui::error(s.msg.c_str());
+            ImGui::PopID();
+        }
+    }
+    fe9ui::gap(4);
+    fe9ui::hint(("Saved to " + (fs::path(fe9_user_dir()) / "mods").make_preferred().string()).c_str());
+    fe9ui::beginFooter();
+    static int readyFrames;
+    if (phase == 1) {
+        readyFrames = 0;
+        if (fe9ui::footerButton("Cancel", fe9ui::Secondary) || fe9ui::autoPress("cancel")) cancelBuilder();
+    } else if (setup) {
+        if (allOk) {
+            leave = ++readyFrames > 90;   /* long enough to read it */
+        } else {
+            if (fe9ui::footerButton("Start Game", fe9ui::Primary) || fe9ui::autoPress("go")) leave = true;
+            if (fe9ui::footerButton("Back", fe9ui::Secondary)) gPhase = 0;
         }
     } else {
-        std::lock_guard<std::mutex> g(gLock);
-        ImGui::TextUnformatted(phase == 1 ? "Building mods..." : "Finished");
-        ImGui::Spacing();
-        float disc = gDiscTotal ? (float)gDiscDone / (float)gDiscTotal : 0.f;
-        ImGui::TextUnformatted("Reading your disc");
-        ImGui::ProgressBar(disc, ImVec2(-1, 0), disc >= 1.f ? "Done" : "");
-        bool anyOk = false;
-        for (auto& s : gSteps) {
-            if (s.state == 4) continue;
-            ImGui::TextUnformatted(s.title);
-            float f = s.state == 2 ? 1.f : s.total ? (float)s.done / (float)s.total : 0.f;
-            const char* lab = s.state == 2 ? "Done" : s.state == 3 ? "Failed" : s.state == 1 ? "" : "Waiting";
-            ImGui::ProgressBar(f, ImVec2(-1, 0), lab);
-            if (s.state == 3 && !s.msg.empty()) ImGui::TextColored(ImVec4(1.f, 0.6f, 0.4f, 1.f), "%s", s.msg.c_str());
-            anyOk |= s.state == 2;
-        }
-        ImGui::TextDisabled("Saved to %s", (fs::path(fe9_user_dir()) / "mods").string().c_str());
-        ImGui::Separator();
-        if (phase == 1) {
-#ifndef _WIN32
-            if (ImGui::Button("Cancel") && gPid.load() > 0) kill(gPid.load(), SIGTERM);
-#endif
-        } else {
-            if (anyOk) {
-                ImGui::TextWrapped("The new mods are used after a restart of the game.");
-                if (ImGui::Button("Restart Now") || autoPress("restart")) restart();
-                ImGui::SameLine();
-            }
-            if (ImGui::Button(anyOk ? "Later" : "Close")) {
-                gOpen = false;
-                gPhase = 0;
-            }
-        }
+        if (anyOk && (fe9ui::footerButton("Restart Now", fe9ui::Primary) || fe9ui::autoPress("again"))) restart();
+        if (fe9ui::footerButton(anyOk ? "Later" : "Close", fe9ui::Secondary)) leave = true;
     }
-    ImGui::End();
+    fe9ui::endPanel();
+    if (leave) gPhase = 0;
+    return leave;
 }
 
 }  // namespace
 
+/* setup.cpp: before the game starts */
+bool fe9_modbuild_setup_page(void) {
+    if (!draw(true)) return false;
+    fe9_setting_set("mods.setup", "done");   /* only now: a start broken off here asks again */
+    return true;
+}
+void fe9_modbuild_stop(void) {
+    if (gPhase.load() != 1) return;
+    cancelBuilder();
+    for (int k = 0; k < 100 && gPhase.load() == 1; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+}
+/* a font of the package for the setup pages, when the system has none */
+std::string fe9_modbuild_font(void) {
+    std::error_code ec;
+    Builder b = findBuilder();
+    fs::path f = fs::path(b.dir) / "fonts" / "jp.otf";
+    return !b.dir.empty() && fs::is_regular_file(f, ec) ? f.string() : "";
+}
+
 /* game thread, inside an ImGui frame (mods.cpp fe9_mods_frame) */
 void fe9_modbuild_frame(int frame) {
-    static bool asked;
-    if (!asked && frame > 60) {   /* first start of the app: ask once */
-        asked = true;
-        const char* s = fe9_setting("mods.setup");
-        if (fe9_app_mode() && !(s && *s) && !getenv("FE9_NO_MODS_SETUP")) gOpen = true;
-    }
-    if (gOpen.load()) window();
+    static const char* test = getenv("FE9_MODBUILD_AUTO");   /* "open": the window without the menu */
+    if (test && frame == 600 && strstr(test, "open")) gOpen = true;
+    takeChosen();   /* the mod menu's "Load HD Textures" (fe9_modbuild_choose_hd) */
+    if (!gOpen.load()) return;
+    fe9ui::Look look;
+    if (draw(false)) gOpen = false;
 }
 int fe9_modbuild_open(void) { return gOpen.load(); }
 void fe9_modbuild_show(void) {
     if (gPhase.load() == 2) gPhase = 0;
+    if (gPhase.load() == 0)
+        for (auto& s : gSteps) s.want = true;
     gOpen = true;
 }
+/* the mod menu's "Generate / Regenerate Battle Models": the window, building only these steps
+   (comma-separated ids of gSteps) at once */
+void fe9_modbuild_build(const char* only) {
+    if (gPhase.load() == 1) {   /* a build is running: just show it */
+        gOpen = true;
+        return;
+    }
+    std::string o = std::string(",") + only + ",";
+    for (auto& s : gSteps) s.want = o.find(std::string(",") + s.id + ",") != std::string::npos;
+    gPhase = 0;
+    gOpen = true;
+    start();
+}
+/* the mod menu's "Load HD Textures": the folder chooser alone (the result is taken by
+   fe9_modbuild_frame) */
+void fe9_modbuild_choose_hd(void) { chooseHd(); }
+int fe9_modbuild_choosing(void) { return gChoosing.load() ? 1 : 0;
+}
+/* the game started again with the same command line (savetransfer.cpp after an import);
+   returns only when that failed */
+void fe9_restart_game(void) { restart(); }

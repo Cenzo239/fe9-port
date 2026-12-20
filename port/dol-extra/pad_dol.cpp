@@ -55,7 +55,8 @@ static void ctlMouse(int kind, int b, float u, float v, int d) {
     else if (kind == 3) fe9_mouse_wheel(d);
     else fe9_mouse_button(b, kind == 1, u, v);
 }
-extern "C" __attribute__((weak)) void fe9_mods_menu_toggle(void);  /* mods.cpp (Aurora build) */
+extern "C" __attribute__((weak)) void fe9_mods_menu_toggle(void);
+extern "C" __attribute__((weak)) void fe9_mods_danger_key(void);   /* mods.cpp (Aurora build) */  /* mods.cpp (Aurora build) */
 extern "C" __attribute__((weak)) int fe9_gamemenu_pad(void* status);   /* gamemenu.cpp (Aurora build) */
 
 namespace {
@@ -161,6 +162,7 @@ void clampTrigger(uint8_t* t, int min, int max) {
  *   rewind N                mod "rewind": N points back on the next free map cursor
  *                           (rewind.cpp; needs rewind.enabled = on)
  *   rewind-open             the rewind key: opens the rewind window (Aurora build)
+ *   danger                  the danger-zone key (V): switches map.danger_zone (Aurora build)
  *   modmenu                 the mod menu key (F1): opens / closes the mod menu (Aurora build);
  *                           while it is open the presses go to the menu, not to the game
  * Map commands (state-tied play on the battle map; a FAIL logs "fe9-ctl: read R FAIL ..." and
@@ -433,6 +435,7 @@ void ctlParse(const std::string& line) {
     }
     if (cmd == "rewind-open") { gCtl.push_back({0, 0, 0, "", 'o'}); return; }
     if (cmd == "modmenu") { gCtl.push_back({0, 0, 0, "", 'Y'}); return; }
+    if (cmd == "danger") { gCtl.push_back({0, 0, 0, "", 'Z'}); return; }
     if (cmd == "rewind") { gCtl.push_back({(uint32_t)atoi(rest), 0, 0, "", 'R'}); return; }
     if (cmd == "debug-weaken") { gCtl.push_back({0, 0, 0, "", 'k'}); return; }
     if (cmd == "debug-shield") { gCtl.push_back({0, 0, 0, "", 'K'}); return; }
@@ -734,6 +737,10 @@ uint16_t padCtlRun(uint32_t n) {
         else if (s.kind == 'b') {
             int ok = fe9_bm_gallery_cmd ? fe9_bm_gallery_cmd(s.text.c_str()) : 0;
             fprintf(stderr, "fe9-ctl: read %u %s%s\n", n, s.text.c_str(), ok ? "" : " (unknown)");
+        }
+        else if (s.kind == 'Z') {
+            if (fe9_mods_danger_key) fe9_mods_danger_key();
+            fprintf(stderr, "fe9-ctl: read %u danger\n", n);
         }
         else if (s.kind == 'Y') {   /* not 'M' (mouse) */
             if (fe9_mods_menu_toggle) fe9_mods_menu_toggle();

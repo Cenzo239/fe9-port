@@ -21,20 +21,24 @@ The script runs `host_tu.py check`, `host_sources.py` (with the Win64 ABI copies
 next to the executable: `SDL3.dll`, `webgpu_dawn.dll`, `dxcompiler.dll` + `dxil.dll` (Dawn's
 D3D12 shader compiler; without them Dawn falls back to Vulkan), `libpng16.dll`, `libzlib1.dll`
 and the LLVM-MinGW runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`).
+It also makes `build/c_coverage.json` and tells `win64_abi.py` where Aurora is (without it a new
+build folder crashed in the GX calls).
 `-SkipTu` skips the TU check when only host code changed. `sources.cmake` must be regenerated
 after any game source change (the Win64 ABI copies are made from the TUs).
 
 Run: `build\port-gfx\fe9_host.exe orig/GFEE01/files` (or the ISO). Without a console (Explorer)
-it starts in app mode, with the folder / ISO dialog; `FE9_APP=0|1` forces either mode.
-User folder: `Path of Radiance Data` next to the executable if it exists (portable), else
-`%APPDATA%\Path of Radiance`.
+it starts in app mode, with the setup pages (`RELEASE.md`, "First start"); `FE9_APP=0|1` forces either mode.
+User folder: `Path of Radiance Data` next to the executable if it exists and can be written to
+(portable; the release zip ships it), else `%APPDATA%\Path of Radiance`. The saves (`card_a\`)
+are always in `%APPDATA%\Path of Radiance`, so that deleting the game never deletes them. In app mode Aurora's
+files are in it too (`imgui.ini`, shader caches in `cache\`).
 
 ## Packaging
 
 `tools\windows\package.ps1 [-Mods DIR] [-Zip]` puts `fe9_host.exe` (debug info stripped), its DLLs,
 the app-local VC++ runtime, LICENSE, THIRD_PARTY.txt and a README into `dist\Path of Radiance`;
-`-Mods` bundles every mod folder of DIR except `hd-textures`. The executable holds tables
-generated from the builder's own main.dol: the package is for the builder's own use only.
+`-Mods` bundles every mod folder of DIR except `hd-textures`; such a package is for the builder's
+own use only. `-Release` makes the public zip without game data and mods: `RELEASE.md`.
 
 ## Platform layer
 

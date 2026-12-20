@@ -74,7 +74,11 @@ def rot(m):
 
 
 def mul(a, b):
-    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    # written out (speed); 0.0 + keeps the sign of zeros as sum() had it
+    b0, b1, b2 = b[0], b[1], b[2]
+    return [[0.0 + r[0] * b0[0] + r[1] * b1[0] + r[2] * b2[0],
+             0.0 + r[0] * b0[1] + r[1] * b1[1] + r[2] * b2[1],
+             0.0 + r[0] * b0[2] + r[1] * b1[2] + r[2] * b2[2]] for r in (a[0], a[1], a[2])]
 
 
 def tr(a):

@@ -42,13 +42,40 @@ Any other run fails the check. Results 2026-12-20 (Mac, arm64): data-from-disc b
 runs (190 text, 18 sequences, 34 library-table runs); FE9_DATA_EMBED=1 build 3,014 binary runs.
 
 Not in a release: the mods made from the player's disc (sharp font, button icons, battle
-models; HD texture pack). The app builds them from the player's disc: the window "Mods from
-your disc" (port/dol-extra/modbuild.cpp) opens once on the first start (settings.ini
-`mods.setup`) and from the mod menu (Mods > Build Mods from Disc… / HD Texture Folder…). It runs
-tools/mods/build_all.py with the Python the package bundles and shows its progress; "Restart
-Now" starts the game again with the new mods. The HD texture folder (settings.ini
-`mods.hd_folder`) is any Dolphin-format pack, read in place, subfolders included.
-FE9_MODBUILD_AUTO=build[,restart] presses the window's buttons (tests, screenshots).
+models; HD texture pack). The app builds them from the player's disc: the page "Mods from your
+disc" (port/dol-extra/modbuild.cpp). It runs tools/mods/build_all.py with the Python the package
+bundles and shows its progress. The HD texture folder (settings.ini `mods.hd_folder`) is any
+Dolphin-format pack, read in place, subfolders included.
+
+## First start
+
+`port/dol-extra/setup.cpp`, before any game code runs, in the app's own window (960x640, never
+fullscreen), on every platform:
+
+1. "Your game disc", when no usable disc is stored: disc image or extracted folder (the system's
+   file dialog, off the main thread), checked as before (GFEE01, SHA-1 of main.dol); what is wrong
+   with a choice is shown on the page. Stored as settings.ini `disc`.
+2. "Mods from your disc", when settings.ini `mods.setup` is unset: builds the mods, then the game
+   starts with them, without a restart. Skip starts the game without them. Closing the window
+   during a build stops the builder, and the page comes again at the next start.
+
+Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
+Alt+Return, Cmd+F on the Mac) switches and the choice is kept; Escape leaves fullscreen for this
+session. Later starts go straight to the game. The mod menu opens page 2 as a window in the game
+(Mods > Build Mods from Disc... or Generate Battle Models; Textures > Load HD Textures opens only
+the folder chooser), with "Restart Now" afterwards.
+
+Automated runs (FE9_RUN_SECONDS, FE9_QUIT_FRAME, FE9_PAD_SCRIPT, FE9_INPUT_SIM, FE9_SHOT) show no
+pages (exit code 2 without a disc) and stay in a window. FE9_NO_MODS_SETUP=1 leaves page 2 out.
+FE9_MODBUILD_AUTO presses buttons for tests and screenshots (words in port/include/fe9/setup.h),
+FE9_MODBUILD_AUTO_DELAY says after how many frames.
+
+A crash shows an alert with the reason and a report folder in the user directory instead of
+the window just vanishing (docs/port/CRASH.md); the mod menu's Saves page exports and imports
+the memory card save (docs/port/SAVE_TRANSFER.md).
+
+The text uses a system font (Arial on the Mac and Windows, Liberation Sans, Noto Sans or DejaVu Sans on Linux), else the package's
+fonts/jp.otf.
 
 ## macOS package
 
@@ -113,3 +140,34 @@ mods window on the first start, all three mods built with the bundled Python, Re
 (the AppImage again, 3 mods active), an HD folder (7,334 textures) loaded, both mod menu
 entries open the window; regression cases boot_nomovies, newgame_ui, save_status, late_enemy,
 base_buy pass with the AppImage (FE9_REGRESS_BIN, FE9_NO_MODS_SETUP=1, the disc image).
+
+## Windows package
+
+```powershell
+$env:FE9_RELEASE_KENNEY = "<kenney_input-prompts_1.5 folder>"
+powershell -ExecutionPolicy Bypass -File tools\windows\package.ps1 -Release
+```
+
+`-Release` refuses a build with embedded data and `-Mods`, and bundles `modbuilder\` next to
+fe9_host.exe: the embeddable CPython 3.13.17 from python.org (3.11 has no embeddable package after
+3.11.9) with the wheels Pillow 13.0.0 and numpy 2.4.6, the builder scripts, lz10.dll and xxh64.dll
+prebuilt, the button glyphs rendered from Kenney's Input Prompts (resvg) and the fonts of the Linux
+package. Every download has a pinned SHA-256. Then check_release.py and check_paths.py (no paths of
+the build machine) run over the folder, and dist\fepor-windows-x64.zip is written with one top
+folder "Path of Radiance".
+
+The zip ships the empty folder "Path of Radiance Data" next to fe9_host.exe: portable is the
+default on Windows and Linux (Enzo, 2026-12-20), the Mac keeps ~/Library/Application Support.
+Settings, mods, log and shader cache stay in it. The saves do not: `card_a` is always in the
+user's profile (%APPDATA%\Path of Radiance, Linux: XDG; `fe9_save_dir`, app_mac.cpp), so that
+deleting or replacing the game's folder never takes them along; saves from an earlier portable
+start are moved there once, never over existing ones. If the folder cannot be written to (say, under
+Program Files) the game uses %APPDATA%\Path of Radiance (Linux: XDG). An AppImage is a single file:
+it makes the folder next to itself at the first start, unless `settings.ini` of an earlier version
+is in the XDG folder (then everything stays there).
+
+The builder runs without a console window in a job object, so Cancel and the end of the game stop
+all its processes. fe9_host.exe has a manifest (UTF-8 code page, long paths): folders with
+umlauts work. The game's fixed addresses are reserved first thing in main(), before a file dialog
+loads DLLs there. release_allow.txt got 9 more runs, all reviewed: float literals that the
+decompiled C spells out (text_8002FC64.c, text_8012B488.c) and the MusyX hall delay lengths.

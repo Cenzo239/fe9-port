@@ -20,6 +20,8 @@ if (-not $Llvm) { throw 'LLVM-MinGW folder: -Llvm DIR or FE9_LLVM_MINGW (the fol
 if (-not $Python) { $Python = (Get-Command python -ErrorAction Stop).Source }
 $env:Path = "$Llvm\bin;" + $env:Path
 $B = 'build/port-gfx'
+# for win64_abi.py (source list): in a new build folder there is no CMakeCache.txt to read it from
+$env:FE9_AURORA_DIR = "$Root\deps\aurora" -replace '\\', '/'
 New-Item -ItemType Directory -Force $B | Out-Null
 
 function Invoke-Step($what, [scriptblock]$cmd) {
@@ -28,6 +30,8 @@ function Invoke-Step($what, [scriptblock]$cmd) {
     if ($LASTEXITCODE) { throw "$what failed ($LASTEXITCODE)" }
 }
 
+# which C file holds a non-exact function (host_link.py, win64_abi.py); without it they pick others
+Invoke-Step 'C coverage' { & $Python -I tools/c_coverage.py }
 if (-not $SkipTu) {
     Invoke-Step 'host TUs' { & $Python -I tools/port/host_tu.py check -j $Jobs }
 }

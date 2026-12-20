@@ -74,3 +74,14 @@ f8ed0df1e2fd28387686640459ace1d6e1a6fc37  MusyX pan table and small index tables
 # table of Abseil's time code without a symbol of its own, right after CallOnceImpl<...>::trans.
 0c2d4cf733c69bf0d163514cec45dd468d5fda8c  Abseil time: days before each month (Linux build, unnamed .rodata after _ZZN4absl13base_internal12CallOnceImplIRFvvE...E5trans)
 5fba9fc4c66b8e6482b4903ebee7588543f4e29b  Abseil time: days before each month (Linux build, unnamed .rodata after _ZZN4absl13base_internal12CallOnceImplIRFvvE...E5trans)
+# Windows build (clang, COFF), reviewed by hand 2026-12-20: the compiler puts the float literals of
+# one source next to each other in the order of their use, as the original compiler did
+2f93474f3cdcbe1acdafba3d73349016b3781c84  float literals in the decompiled C (text_8002FC64.c: 6.283184f, -10.0f, 149.0f, 108.0f, 186.0f, 133.0f, 44.0f, 81.0f)
+5e9a217acde897efc5f086ca03779e552a577e57  float literals in the decompiled C (text_8012B488.c: 16.0f, 100.0f, 40.0f, 64.0f, 10.0f, 144.0f, 72.0f, 352.0f)
+93f3579bda6f6f701ec4ff4f380500d8569c96ae  MusyX reverb (hall) delay lengths in the decompiled C (musyx_fx.cpp lens, read two bytes before the table)
+9a32a7dee95661010bcb41518024631e1162eed7  float literals in the decompiled C (text_8012B488.c: the same list read 2 bytes later, up to 608.0f, 480.0f, 8.0f)
+bbc93d54bd0af97a68af6ac0bd52f63bd96c5480  float literals in the decompiled C (text_8012B488.c: the same list read 4 bytes later, up to 608.0f, 480.0f, 8.0f)
+6d6aceb6e99340a2eca3551d89b8531e90f907c8  float literals in the decompiled C (text_8012B488.c: the same list read 6 bytes later, up to 608.0f, 480.0f, 8.0f)
+5e8c91f263bc31b17d43612145f3c59c791b76cc  float literals in the decompiled C (text_8012B488.c: the same list read 8 bytes later, up to 608.0f, 480.0f, 8.0f)
+5440c63932f0d21b04c8fe67689490574d92c449  float literals in the decompiled C (text_8012B488.c: the same list read 10 bytes later, up to 608.0f, 480.0f, 8.0f)
+9e8f5e208c1e5a282eaa7abfcfa4b19752f1e47b  float literals in the decompiled C (text_8012B488.c: the same list read 12 bytes later, up to 608.0f, 480.0f, 8.0f)

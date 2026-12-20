@@ -102,7 +102,7 @@ def xxh64_py(b, seed=0):
 def _xxh_lib():
     """the C helper: prebuilt next to this file in a package (the app's mod builder), else built
     from Aurora's vendored xxhash.h; None: use xxh64_py"""
-    name = "libxxh64.dylib" if sys.platform == "darwin" else "libxxh64.so"
+    name = "xxh64.dll" if sys.platform == "win32" else "libxxh64.dylib" if sys.platform == "darwin" else "libxxh64.so"
     out = os.path.join(HERE, name)
     if not os.path.exists(out):
         out = os.path.join(ROOT, "build", "mods", name)
@@ -219,7 +219,7 @@ def _iter_fonts(files):
         dns.sort()
         for fn in sorted(fns):
             p = os.path.join(dp, fn)
-            rel = os.path.relpath(p, files)
+            rel = os.path.relpath(p, files).replace(os.sep, "/")
             if not (rel.startswith("Fonts/") or fn.endswith(".cmp")):
                 continue
             with open(p, "rb") as fh:
@@ -249,7 +249,7 @@ def main(argv):
     tpls = []
     rels = []
     for label, raw in _iter_tpls(files):
-        rel = os.path.relpath(label, files)
+        rel = os.path.relpath(label, files).replace(os.sep, "/")
         rels.append(rel)
         if prefixes and not rel.startswith(tuple(prefixes)):
             continue

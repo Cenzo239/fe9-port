@@ -852,6 +852,16 @@ __attribute__((weak)) int fe9_gfx_init(int, char**) { return 0; }
 __attribute__((weak)) int fe9_gfx_active(void) { return 0; }
 __attribute__((weak)) int fe9_gfx_pump(void) { return 1; }
 __attribute__((weak)) void fe9_gfx_frame(void) {}
+/* the setup pages before the game (setup.cpp); without the Aurora build there are none */
+__attribute__((weak)) int fe9_setup_needed(int) { return 0; }
+__attribute__((weak)) const char* fe9_setup_disc(void) { return nullptr; }
+__attribute__((weak)) void fe9_setup_mods(void) {}
+__attribute__((weak)) void fe9_gfx_setup_window(void) {}
+__attribute__((weak)) void fe9_gfx_game_window(void) {}
+__attribute__((weak)) void* fe9_gfx_hwnd(void) { return nullptr; }
+
+/* modbuild.cpp: a mod build still running when the window is closed */
+__attribute__((weak)) void fe9_modbuild_stop(void) {}
 
 /* Runs `fn` as the default OS thread (priority 16, a window stack: stack addresses are
    32-bit representable) and waits forever. */
@@ -888,6 +898,7 @@ void fe9_os_run_main(int (*fn)(void)) {
         for (;;) {
             if (!fe9_gfx_pump()) {
                 fprintf(stderr, "fe9: window closed\n");
+                fe9_modbuild_stop();
                 fflush(NULL);
                 _exit(0);
             }

@@ -595,6 +595,9 @@ def host_prototypes():
     decls = {}
     hdrs = []
     ad = aurora_dir()
+    if not ad and sys.platform == 'win32':
+        # without its prototypes the calls of Aurora's functions stay wrong (GXProject crashes)
+        sys.exit('win64_abi: no Aurora checkout (set FE9_AURORA_DIR; tools/windows/build.ps1 does)')
     if ad:
         for dp, _dn, fns in os.walk(os.path.join(ad, 'include', 'dolphin')):
             hdrs += [os.path.join(dp, f) for f in sorted(fns) if f.endswith('.h')]

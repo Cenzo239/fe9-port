@@ -33,15 +33,21 @@ units.txt lines (tab separated):
 usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2]
 Game data: keep the output out of the repository (e.g. build/mods/).
 """
+import multiprocessing
 import os
 import shutil
 import re
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "formats"))
 sys.path.insert(0, os.path.join(HERE, ".."))
+# retarget_map.py (map poses and motions) sits next to this script: python -I (the apps' mod
+# builder, build_all.py) leaves the script's folder off sys.path, so add it
+sys.path.insert(0, HERE)
 from lz10 import compress, load  # noqa: E402
 from pack import Pack  # noqa: E402
 from pack_replace import build  # noqa: E402
@@ -228,6 +234,108 @@ def kind_of(graw, jids, cats):
     return "foot"
 
 
+def build_model(job):
+    """one model's folder (its own process): (model, its units.txt lines, size or None, log)"""
+    files, out, m, im, folders = job
+    retarget_map = import_retarget()
+    lines, log, size = [], [], None
+    zdir, graw, motions, tex, kind = im["zdir"], im["graw"], im["motions"], im["tex"], im["kind"]
+    gname = im["gname"]
+    dst = os.path.join(out, "files", "ymu", "bm_" + m)
+    os.makedirs(dst, exist_ok=True)
+    for n, d in motions.items():
+        with open(os.path.join(dst, n + ".ga"), "wb") as f:
+            f.write(d)
+    lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
+    for i, t in enumerate(tex):
+        with open(os.path.join(zdir, t + ".tpl"), "rb") as f:
+            d = f.read()
+        with open(os.path.join(dst, "tex_%d.tpl" % i), "wb") as f:
+            f.write(d)
+    with open(os.path.join(dst, "pack.cmp"), "wb") as f:
+        f.write(compress(build([("skeleton.g", graw), ("body.gs", im["gs"])])))
+    log.append("bm_%s: %s, %d motions, %d textures, %s%s" % (m, gname, len(motions), len(tex), kind,
+          ", run of " + im["borrowed"] if im.get("borrowed") else ""))
+    if retarget_map:
+        bs = retarget_map.gmodel.GScene(graw)
+        base = retarget_map.battle_base(files, m)
+        if retarget_map.mount_prefix(bs):
+            hips = next((n.index for n in bs.nodes if n.name == "Hips"), None)
+            if hips is not None:
+                lines.append("S\t%s\t%s" % (m, "\t".join(
+                    bs.nodes[i].name for i in [hips] + sorted(retarget_map._subtree(bs, hips) - {hips}))))
+                for n, par, L in retarget_map.arm_locals(bs, base):
+                    lines.append("A\t%s\t%s\t%s\t%s" % (m, n, par, "\t".join("%.5f" % v for v in L)))
+                for root, sub in retarget_map.cloth_roots(bs):
+                    lines.append("C\t%s\t%s" % (m, "\t".join(
+                        bs.nodes[i].name for i in [root] + sorted(sub - {root}))))
+        for f in folders:
+            try:
+                got, why = retarget_map.retarget_folder(
+                    files, f, bs, base, laguz=kind if kind in ("beast", "bird", "dragon") else None,
+                    body=im["gs"], model=m)
+            except Exception as e:  # noqa: BLE001
+                got, why = {}, "failed: %s" % e
+            for n, d in got.items():
+                os.makedirs(os.path.join(dst, f), exist_ok=True)
+                with open(os.path.join(dst, f, n), "wb") as fo:
+                    fo.write(d)
+            if got:
+                lines.append("F\t%s\t%s" % (m, f))
+                if kind in ("beast", "bird", "dragon") and size is None:
+                    # laguz forms: as big as the map beast (hip heights)
+                    hs = retarget_map.retarget_folder.hscale
+                    sz = max(0.8, min(2.5, 1.0 / hs)) if hs > 0 else SIZE[kind]
+                    size = sz
+            log.append("    %s: %s" % (f, why if got else "battle motions (%s)" % why))
+        # a map folder without a shield takes a sibling's (round 5, Enzo: the generic soldier,
+        # whose map model has none, as the halberdier's soldier2 has)
+        for f, src in SHIELD_BORROW.get(m, {}).items():
+            sp, dp = os.path.join(dst, src, "shield.cmp"), os.path.join(dst, f, "shield.cmp")
+            if os.path.exists(sp) and os.path.isdir(os.path.dirname(dp)) and not os.path.exists(dp):
+                borrow_shield(files, sp, dp, f, src)
+    return m, lines, size, log
+
+
+def import_retarget():
+    """retarget_map.py with the FE10 port's battle_retarget.py copied here; None = not there"""
+    try:
+        import retarget_map
+        return retarget_map
+    except ImportError as e:
+        print("no retarget (%s): units stand in the battle idle" % e)
+        if os.environ.get("FE9_MODBUILD"):
+            raise   # the apps' builder: fail the step instead of building models without map poses
+        return None
+
+
+def build_models(jobs):
+    """build_model for every job, on all cores (about 14 minutes one after the other on a laptop)"""
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")   # one thread per process
+    done = {}
+
+    def took(r):
+        done[r[0]] = r
+        print("\n".join(r[3]))
+        print("PROGRESS battle %d %d" % (len(done), len(jobs)), flush=True)
+
+    print("PROGRESS battle 0 %d" % len(jobs), flush=True)
+    n = min(len(jobs), os.cpu_count() or 1, 16)
+    if n > 1:
+        try:
+            # spawn on every system: the same path on Windows, the Mac and Linux
+            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as ex:
+                # the models with the most map folders first
+                for f in as_completed([ex.submit(build_model, j) for j in sorted(jobs, key=lambda j: -len(j[4]))]):
+                    took(f.result())
+        except (OSError, BrokenProcessPool) as e:
+            print("no worker processes (%s): one model after the other" % e, flush=True)
+    for j in jobs:
+        if j[2] not in done:
+            took(build_model(j))
+    return done
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
     only = None
@@ -372,76 +480,19 @@ def main(argv):
             ga, k, c = retarget(info[d]["motions"][n], info[d]["names"], im["names"], im["hips"] / info[d]["hips"])
             im["motions"]["%s_mov_%s" % (m, w)] = ga
         im["borrowed"] = d
-    # map stand / walk motions retargeted onto the battle skeleton, per map folder the model
-    # meets (retarget_map.py with the FE10 port's battle_retarget.py copied here)
-    try:
-        import retarget_map
-    except ImportError as e:
-        retarget_map = None
-        print("no retarget (%s): units stand in the battle idle" % e)
+    # map stand / walk motions retargeted onto the battle skeleton, per map folder the model meets
+    import_retarget()   # missing: say so (or fail) once, before any work
     folders = {}
     for m, f in sorted(unit_folders(files, data, rules)):
         folders.setdefault(m, []).append(f)
-    for m in sorted(info):
-        if only and m not in only:
-            continue
-        im = info[m]
-        zdir, graw, motions, tex, kind = im["zdir"], im["graw"], im["motions"], im["tex"], im["kind"]
-        gname = im["gname"]
-        dst = os.path.join(out, "files", "ymu", "bm_" + m)
-        os.makedirs(dst, exist_ok=True)
-        for n, d in motions.items():
-            with open(os.path.join(dst, n + ".ga"), "wb") as f:
-                f.write(d)
-        lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
-        for i, t in enumerate(tex):
-            with open(os.path.join(zdir, t + ".tpl"), "rb") as f:
-                d = f.read()
-            with open(os.path.join(dst, "tex_%d.tpl" % i), "wb") as f:
-                f.write(d)
-        with open(os.path.join(dst, "pack.cmp"), "wb") as f:
-            f.write(compress(build([("skeleton.g", graw), ("body.gs", im["gs"])])))
-        print("bm_%s: %s, %d motions, %d textures, %s%s" % (m, gname, len(motions), len(tex), kind,
-              ", run of " + im["borrowed"] if im.get("borrowed") else ""), flush=True)
-        if retarget_map:
-            bs = retarget_map.gmodel.GScene(graw)
-            base = retarget_map.battle_base(files, m)
-            if retarget_map.mount_prefix(bs):
-                hips = next((n.index for n in bs.nodes if n.name == "Hips"), None)
-                if hips is not None:
-                    lines.append("S\t%s\t%s" % (m, "\t".join(
-                        bs.nodes[i].name for i in [hips] + sorted(retarget_map._subtree(bs, hips) - {hips}))))
-                    for n, par, L in retarget_map.arm_locals(bs, base):
-                        lines.append("A\t%s\t%s\t%s\t%s" % (m, n, par, "\t".join("%.5f" % v for v in L)))
-                    for root, sub in retarget_map.cloth_roots(bs):
-                        lines.append("C\t%s\t%s" % (m, "\t".join(
-                            bs.nodes[i].name for i in [root] + sorted(sub - {root}))))
-            for f in folders.get(m, []):
-                try:
-                    got, why = retarget_map.retarget_folder(
-                        files, f, bs, base, laguz=kind if kind in ("beast", "bird", "dragon") else None,
-                        body=im["gs"], model=m)
-                except Exception as e:  # noqa: BLE001
-                    got, why = {}, "failed: %s" % e
-                for n, d in got.items():
-                    os.makedirs(os.path.join(dst, f), exist_ok=True)
-                    with open(os.path.join(dst, f, n), "wb") as fo:
-                        fo.write(d)
-                if got:
-                    lines.append("F\t%s\t%s" % (m, f))
-                    if kind in ("beast", "bird", "dragon") and not im.get("sized"):
-                        # laguz forms: as big as the map beast (hip heights)
-                        hs = retarget_map.retarget_folder.hscale
-                        sz = max(0.8, min(2.5, 1.0 / hs)) if hs > 0 else SIZE[kind]
-                        lines[im["mline"]] = "M\t%s\t%.2f\t%s" % (m, sz, "\t".join(str(a) for a in im["army"]))
-                        im["sized"] = True
-                print("    %s: %s" % (f, why if got else "battle motions (%s)" % why), flush=True)
-            # a map folder without a shield takes a sibling's (round 5, Enzo: the generic soldier,
-            # whose map model has none, as the halberdier's soldier2 has)
-            for f, src in SHIELD_BORROW.get(m, {}).items():
-                sp, dp = os.path.join(dst, src, "shield.cmp"), os.path.join(dst, f, "shield.cmp")
-                if os.path.exists(sp) and os.path.isdir(os.path.dirname(dp)) and not os.path.exists(dp):
-                    borrow_shield(files, sp, dp, f, src)
+    done = build_models([(files, out, m, info[m], folders.get(m, []))
+                         for m in sorted(info) if not only or m in only])
+    for m in sorted(done):
+        _, mlines, size, _ = done[m]
+        lines += mlines
+        if size is not None:
+            im = info[m]
+            lines[im["mline"]] = "M\t%s\t%.2f\t%s" % (m, size, "\t".join(str(a) for a in im["army"]))
     with open(os.path.join(out, "units.txt"), "w") as f:
         f.write("# battle models on the map (tools/mods/battle_models/build_battle_models.py)\n")
         for k, m in rules:

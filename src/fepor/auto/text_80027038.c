@@ -647,8 +647,8 @@ s32 fn_800271C8(void *arg0, void *proc) {
         if (fn_80105BC0(*(u8 **)(p + 4) + 0x1bc, 0x11) &&
             fn_8000CE68((s8)fn_8003B258(*(void **)(p + 4)))) {
             distance = 0;
-            p[0x14] = distance;
         }
+        p[0x14] = distance;   /* always (stb r27, 0x14(r31)): fn_80027038 moves the target by it */
         if (!fn_80105BC0(*(u8 **)(p + 4) + 0x1bc, 4)) {
             if (distance >= 1) {
                 fn_8003DCDC(*(void **)p, *(void **)(p + 4), 1, &x13, &y13);
@@ -674,8 +674,8 @@ s32 fn_800271C8(void *arg0, void *proc) {
         if (fn_80105BC0(*(u8 **)(p + 4) + 0x1bc, 0x11) &&
             fn_8000CE68((s8)fn_8003B258(*(void **)(p + 4)))) {
             distance = 0;
-            p[0x14] = distance;
         }
+        p[0x14] = distance;   /* always (stb r27, 0x14(r31)): fn_80027038 moves the target by it */
         if (!fn_80105BC0(*(u8 **)(p + 4) + 0x1bc, 4)) {
             if (distance >= 1) {
                 fn_8003DCDC(*(void **)p, *(void **)(p + 4), 1, &x14, &y14);

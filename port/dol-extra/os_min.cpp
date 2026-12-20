@@ -359,6 +359,29 @@ static bool emulateHw(siginfo_t* si, void* ucv) {
 
 extern "C" void fe9_os_fault_poll(uintptr_t pc);   /* os_dol.cpp */
 static bool sCrashSet;
+/* crashreport.cpp: report folder, crash alert, "try to continue" (weak: the M1 targets link
+   without it) */
+#ifdef _WIN32
+extern "C" {
+__attribute__((weak)) void fe9_crash_init(void) {}
+__attribute__((weak)) int fe9_crash_try_continue(int code, void* excRecord, void* ctx) {
+    (void)code; (void)excRecord; (void)ctx; return 0;
+}
+__attribute__((weak)) void fe9_crash_fatal(int code, void* excRecord, void* ctx) {
+    (void)code; (void)excRecord; (void)ctx;
+}
+}
+#else
+extern "C" {
+__attribute__((weak)) void fe9_crash_init(void) {}
+__attribute__((weak)) int fe9_crash_try_continue(int sig, siginfo_t* si, void* uc) {
+    (void)sig; (void)si; (void)uc; return 0;
+}
+__attribute__((weak)) void fe9_crash_fatal(int sig, siginfo_t* si, void* uc) {
+    (void)sig; (void)si; (void)uc;
+}
+}
+#endif
 #ifdef _WIN32
 void fe9_win64_preempt_trampoline(void);   /* os_dol.cpp */
 static void dumpSyms(void);
@@ -410,12 +433,14 @@ static LONG CALLBACK vehHandler(EXCEPTION_POINTERS* ep) {
     backtraceToStderr();
     fe9_x64_dump_ctx(ctx);
     dumpSyms();
+    fe9_crash_fatal((int)code, (void*)er, (void*)ctx);   /* report folder + alert (crashreport.cpp) */
     fflush(NULL);
     _exit(128 + 11);
 }
 static void abortHandler(int) {   /* abort() is no exception on Windows: exit code 3 and no word */
     fprintf(stderr, "fe9: abort() called, backtrace:\n");
     backtraceToStderr();
+    fe9_crash_fatal(SIGABRT, NULL, NULL);
     fflush(NULL);
     _exit(128 + 6);
 }
@@ -428,6 +453,9 @@ static void crash(int sig, siginfo_t* si, void* uc) {
 #elif defined(FE9_LOWWIN)
     if (fe9_x64_emulate(sig, si, uc)) { sRebases++; return; }
 #endif
+    /* crashreport.cpp: a bad data access or call in game code; in an interactive run the
+       player may choose to skip it (load 0 / store dropped / call returns 0) */
+    if ((sig == SIGSEGV || sig == SIGBUS) && fe9_crash_try_continue(sig, si, uc)) return;
     {   /* first a plain write: stdio may be locked by the thread that aborted */
         char m[64];
         int n = snprintf(m, sizeof m, "fe9: fatal signal %d\n", sig);
@@ -455,6 +483,7 @@ static void crash(int sig, siginfo_t* si, void* uc) {
     fe9_x64_dump_regs(uc);
 #endif
     dumpSyms();
+    fe9_crash_fatal(sig, si, (void*)uc);   /* report folder + alert (crashreport.cpp) */
     _exit(128 + sig);
 }
 #endif /* !_WIN32 */
@@ -631,16 +660,27 @@ static int cmpHost(const void* a, const void* b) {
     return x < y ? -1 : x > y;
 }
 
+#if defined(FE9_LOWWIN) && defined(_WIN32)
+/* the regions, once: main() calls this before anything else. The disc dialog of the first start
+   loads the shell's DLLs, whose memory may otherwise land on these addresses. */
+extern "C" void fe9_host_reserve(void) {
+    static bool done;
+    if (done) return;
+    done = true;
+    fe9_win = FE9_WIN_BASE;
+    winAllocRegion(FE9_HOSTMEM_LO, FE9_HOSTMEM_HI, "HOSTMEM");
+    winAllocRegion(FE9_WIDE_LO, FE9_WIDE_HI, "WIDE");
+    winMapMirror(FE9_MEM1_LO, 0xC0000000u, FE9_MEM1_HI - FE9_MEM1_LO, "MEM1");
+}
+#endif
+
 /* The 4 GB window at FE9_WIN_BASE (RD docs/port/P3_BOOT.md 1): reserved with a hint (never
    MAP_FIXED, which could replace an existing mapping) and checked. Committed: host memory,
    MEM1 (low memory, DOL data, arena), widened statics. */
 void fe9_host_init(void) {
 #if defined(FE9_LOWWIN) && defined(_WIN32)
     winImageSections();
-    fe9_win = FE9_WIN_BASE;
-    winAllocRegion(FE9_HOSTMEM_LO, FE9_HOSTMEM_HI, "HOSTMEM");
-    winAllocRegion(FE9_WIDE_LO, FE9_WIDE_HI, "WIDE");
-    winMapMirror(FE9_MEM1_LO, 0xC0000000u, FE9_MEM1_HI - FE9_MEM1_LO, "MEM1");
+    fe9_host_reserve();
 #elif defined(FE9_LOWWIN)
     fe9_text_lo = (uintptr_t)__executable_start;   /* the executable's code (linked at 0x40000000) */
     fe9_text_hi = (uintptr_t)etext;
@@ -696,6 +736,13 @@ void fe9_host_init(void) {
    (gx_aurora.cpp: SDL / Dawn install their own) */
 void fe9_crash_handlers(void) {
     if (getenv("FE9_NO_CRASH_HANDLER")) return;   /* sanitizer builds report on their own */
+    {
+        static bool reportInit;
+        if (!reportInit) {
+            reportInit = true;
+            fe9_crash_init();
+        }
+    }
 #ifdef _WIN32
     /* a vectored handler stays first whatever SDL / Dawn install later (filters, signal()) */
     if (!sCrashSet) {

@@ -2,7 +2,8 @@
  * from the RD port (port/rvl-extra/host_main.cpp) without the app/iOS/Aurora parts.
  *
  *   fe9_host [FILES_DIR | DISC_IMAGE]   default orig/GFEE01/files; inside the .app bundle the
- *                                       disc comes from settings / a dialog (app_mac.cpp, P7)
+ *                                       disc comes from settings / the setup page (app_mac.cpp,
+ *                                       setup.cpp, P7)
  *
  * What the GameCube boot (__start @ 0x80003154, crt0) does before the game's main:
  *   __init_registers / __init_hardware -> nothing to do on the host
@@ -55,7 +56,14 @@ int fe9_game_main(void);
 int fe9_gfx_init(int argc, char** argv);   /* gx_aurora.cpp / weak default in os_dol.cpp */
 void fe9_os_dump(void);
 const char* fe9_app_setup(int argc, char** argv);   /* app_mac.cpp */
+void fe9_host_reserve(void);                        /* os_min.cpp (Windows) */
 void fe9_data_from_disc(const char* files);          /* dol_data.cpp */
+/* the pages before the game (setup.cpp, gx_aurora.cpp / weak defaults in os_dol.cpp) */
+int fe9_setup_needed(int noDisc);
+const char* fe9_setup_disc(void);
+void fe9_setup_mods(void);
+void fe9_gfx_setup_window(void);
+void fe9_gfx_game_window(void);
 }
 
 /* ASan (host_build.sh --sanitize): same-named globals of several game files are merged on
@@ -172,7 +180,11 @@ static void* watchThread(void*) {
     return NULL;
 }
 
+extern "C" int fe9_crash_dialog_main(int argc, char** argv);   /* crashreport.cpp: the crash alert process */
+
 int main(int argc, char** argv) {
+    /* the crash alert runs in a fresh process of this binary (crashreport.cpp spawnDialog) */
+    if (argc > 1 && !strcmp(argv[1], "--fe9-crash-dialog")) return fe9_crash_dialog_main(argc, argv);
 #if defined(__linux__)
     /* The game window needs fixed low addresses (0x10000000.., 0x80000000.., 0xC0000000..). With
        address randomisation the kernel may put the brk heap on them (RD docs/port/LINUX.md). Run
@@ -190,15 +202,33 @@ int main(int argc, char** argv) {
 #endif
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+#ifdef _WIN32
+    fe9_host_reserve();            /* the game's fixed addresses, before a dialog loads DLLs there */
+#endif
     const char* files = fe9_app_setup(argc, argv);
     fprintf(stderr, "fe9-boot: host init (window, static data)\n");
     fe9_host_init();
+    /* first start: the disc and the mods are chosen in the window before the game starts */
+    const bool setup = fe9_setup_needed(files == nullptr);
+    if (setup) {
+        fe9_gfx_setup_window();
+        fe9_gfx_init(argc, argv);
+        if (!files) files = fe9_setup_disc();
+    }
+    if (!files) {
+        fprintf(stderr, "fe9-app: no usable disc (set FE9_DISC)\n");
+        exit(2);
+    }
     fe9_data_from_disc(files);     /* the game's static data from the player's main.dol */
     fe9_set_files_root(files);
     fprintf(stderr, "fe9-boot: window at %#lx, files from %s\n", (unsigned long)fe9_win, files);
+    if (setup) {
+        fe9_setup_mods();
+        fe9_gfx_game_window();
+    }
     pthread_t w;
     pthread_create(&w, NULL, watchThread, NULL);
-    fe9_gfx_init(argc, argv);      /* P4: window + GX (gx_aurora.cpp, FE9_GFX=metal); no-op otherwise */
+    if (!setup) fe9_gfx_init(argc, argv);   /* P4: window + GX (gx_aurora.cpp, FE9_GFX=metal); no-op otherwise */
     fe9_os_run_main(bootThread);   /* never returns */
     return 0;
 }

@@ -59,6 +59,7 @@
 #include <cstring>
 #include <algorithm>
 #include <dlfcn.h>
+#include <filesystem>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -74,14 +75,20 @@ extern "C" {
 void fe9_input_main_tick(void);            /* input.cpp */
 void fe9_input_event(const void* sdlEvent); /* input.cpp: the mouse */
 int fe9_app_mode(void);                    /* app_mac.cpp */
+int fe9_app_automated(void);
+const char* fe9_user_dir(void);
 const char* fe9_setting(const char* key);  /* app_mac.cpp */
 void fe9_mods_init(void);                  /* mods.cpp */
 void fe9_mods_gfx_config(void* cfg);       /* mods.cpp */
 void fe9_mods_main_tick(void);             /* mods.cpp */
 void fe9_mods_frame(int frame);            /* mods.cpp */
+void fe9_crash_frame(int frame);            /* crashreport.cpp */
 }
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
+#include "fe9/mods.h"
+#include "fe9/setup.h"
 
 /* environment switches read on hot paths (every GXBegin / texture load / frame): read once */
 #define FE9_ENV_ONCE(name) ([]() -> const char* { static const char* v = getenv(name); return v; }())
@@ -361,6 +368,42 @@ extern "C" void fe9_gfx_vi_mode(unsigned fbWidth, unsigned efbHeight) {
     applyViMode();
 }
 
+static bool gSetupWindow;   /* the pages before the game (setup.cpp): a small window */
+extern "C" void fe9_gfx_setup_window(void) { gSetupWindow = true; }
+
+/* fullscreen unless settings.ini says fullscreen = 0 (Enzo, 2026-12-20; F11 switches, input.cpp).
+   Automated runs stay in a window; a checkout's fe9_host too, except on Linux (2026-12-19) */
+static bool wantFullscreen() {
+    if (fe9_app_automated()) return false;
+#if defined(__linux__)
+    return fe9_setting_bool("fullscreen", 1);
+#else
+    return fe9_setting_bool("fullscreen", fe9_app_mode());
+#endif
+}
+/* P7: the game's window: the largest half-step multiple of 640x480 that fits 90 % of the main
+   display's usable area (points; Aurora renders at the Retina pixel size and keeps 4:3).
+   The setup pages: 960x640 at the display's scale */
+static void windowSize(bool setup, int& w, int& h) {
+    w = 640 * 2, h = 480 * 2;
+    SDL_Rect r{};
+    SDL_DisplayID d = SDL_GetPrimaryDisplay();
+    const bool ok = SDL_GetDisplayUsableBounds(d, &r) && r.w > 0 && r.h > 0;
+    if (setup) {
+#if defined(__APPLE__)
+        const float s = 1.f;   /* points */
+#else
+        const float t = fe9ui::testScale(), s = t > 0.f ? t : std::max(1.f, SDL_GetDisplayContentScale(d));
+#endif
+        w = (int)(960 * s), h = (int)(640 * s);
+        if (ok) w = std::min(w, (int)(r.w * 0.95f)), h = std::min(h, (int)(r.h * 0.92f));
+    } else if (ok) {
+        float s = std::floor(std::min(r.w * 0.9f / 640.f, r.h * 0.9f / 480.f) * 2.f) / 2.f;
+        s = std::max(1.f, s);
+        w = (int)(640 * s), h = (int)(480 * s);
+    }
+}
+
 int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) {
     AuroraConfig cfg{};
     cfg.appName = "Fire Emblem Path of Radiance";
@@ -374,25 +417,27 @@ int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) 
     cfg.windowWidth = 640 * 2;
     cfg.windowHeight = 480 * 2;
     if (window) {
-        /* P7: the largest half-step multiple of 640x480 that fits 90 % of the main display's
-           usable area (points; Aurora renders at the Retina pixel size and keeps 4:3) */
         SDL_InitSubSystem(SDL_INIT_VIDEO);
-        SDL_Rect r{};
-        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r) && r.w > 0 && r.h > 0) {
-            float s = std::floor(std::min(r.w * 0.9f / 640.f, r.h * 0.9f / 480.f) * 2.f) / 2.f;
-            s = std::max(1.f, s);
-            cfg.windowWidth = (uint32_t)(640 * s);
-            cfg.windowHeight = (uint32_t)(480 * s);
-        }
-        const char* fs = fe9_setting("fullscreen");
-#if defined(__linux__)
-        /* Linux: fullscreen unless settings.ini says fullscreen = 0 (Enzo, 2026-12-19); the window
-           of a scaled 4K desktop renders below the display's resolution */
-        cfg.startFullscreen = !fs || !*fs || atoi(fs) != 0;
-#else
-        cfg.startFullscreen = fs && atoi(fs) != 0;
-#endif
+        int ww, wh;
+        windowSize(gSetupWindow, ww, wh);
+        cfg.windowWidth = (uint32_t)ww;
+        cfg.windowHeight = (uint32_t)wh;
+        cfg.startFullscreen = !gSetupWindow && wantFullscreen();
+        cfg.imGuiInitCallback = [](const AuroraWindowSize*) { fe9ui::initFonts(); };
     }
+#if !defined(__APPLE__)
+    /* the app keeps everything in its user folder: imgui.ini and the shader caches too (Aurora's
+       default is a second folder under %APPDATA% / ~/.local/share) */
+    static std::string userPath, cachePath;
+    if (fe9_app_mode()) {
+        userPath = fe9_user_dir();
+        cachePath = userPath + "/cache";
+        std::error_code ec;
+        std::filesystem::create_directories(cachePath, ec);
+        cfg.userPath = userPath.c_str();
+        cfg.cachePath = ec ? userPath.c_str() : cachePath.c_str();
+    }
+#endif
     /* FE9_TEX_DUMP=DIR: Aurora writes every bound texture without a replacement to
        DIR/texture_dumps/tex1_*.dds (replacement keys; docs/port/MODS.md) */
     if (const char* d = getenv("FE9_TEX_DUMP"); d && *d) {
@@ -422,8 +467,47 @@ int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) 
     std::lock_guard lk{gGfx};
     aurora_update();
     gInFrame = aurora_begin_frame();
-    fe9_mods_init();   /* texture packs in <user dir>/mods (mods.cpp) */
+    if (gSetupWindow) {
+        if (SDL_Window* sw = aurora_get_window()) SDL_SetWindowPosition(sw, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    } else {
+        fe9_mods_init();   /* texture packs in <user dir>/mods (mods.cpp) */
+    }
     return 1;
+}
+/* setup.cpp: one frame of a setup page (main thread, before the game). 0 = the window was closed */
+extern "C" int fe9_gfx_setup_frame(void (*draw)(void)) {
+    if (!gActive) return 0;
+    std::lock_guard lk{gGfx};
+    for (const AuroraEvent* ev = aurora_update(); ev && ev->type != AURORA_NONE; ++ev)
+        if (ev->type == AURORA_EXIT) return 0;
+    if (!gInFrame) gInFrame = aurora_begin_frame();   /* none while minimised */
+    if (!gInFrame) return 1;
+    draw();
+    aurora_end_frame();
+    gInFrame = aurora_begin_frame();
+    return 1;
+}
+/* the setup is done: the window becomes the game's, and the mods (maybe just built) are loaded */
+extern "C" void fe9_gfx_game_window(void) {
+    if (!gActive) return;
+    std::lock_guard lk{gGfx};
+    gSetupWindow = false;
+    if (SDL_Window* sw = aurora_get_window()) {
+        int w, h;
+        windowSize(false, w, h);
+        SDL_SetWindowSize(sw, w, h);
+        SDL_SetWindowPosition(sw, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        if (wantFullscreen()) SDL_SetWindowFullscreen(sw, true);
+    }
+    fe9_mods_init();
+}
+/* the owner of the file dialogs (app_mac.cpp): they open in front of a fullscreen game */
+extern "C" void* fe9_gfx_hwnd(void) {
+#ifdef _WIN32
+    if (SDL_Window* sw = gActive ? aurora_get_window() : nullptr)
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sw), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#endif
+    return nullptr;
 }
 #if defined(__APPLE__)
 #define FE9_GPU_API "Metal"
@@ -688,6 +772,7 @@ void fe9_gfx_frame(void) {
     gInFrame = aurora_begin_frame();
     updateEfbScale();   /* fe9_sprite_uv_fix: the window / surface may have been resized */
     fe9_mods_frame(gFrameNo);   /* F2 / FE9_TEX_FLIP (mods.cpp) */
+    fe9_crash_frame(gFrameNo);   /* crash reports name the frame; FE9_CRASH_TEST */
     if (gFrameNo % 30 == 0) fe9_crash_handlers();   /* SDL / Dawn / Metal may replace them later */
     if (!gShots.empty()) pollShots(false);
     ++gFrameNo;

@@ -45,16 +45,11 @@ def mat_identity():
 
 def mat_mul(a, b):
     """3x4 affine a*b (row-major, column vectors, like PSMTXConcat)."""
-    r = []
-    for i in range(3):
-        row = []
-        for j in range(4):
-            v = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j]
-            if j == 3:
-                v += a[i][3]
-            row.append(v)
-        r.append(row)
-    return r
+    # written out: the mod builder calls this about a million times per model
+    (b00, b01, b02, b03), (b10, b11, b12, b13), (b20, b21, b22, b23) = b[0], b[1], b[2]
+    return [[a0 * b00 + a1 * b10 + a2 * b20, a0 * b01 + a1 * b11 + a2 * b21,
+             a0 * b02 + a1 * b12 + a2 * b22, a0 * b03 + a1 * b13 + a2 * b23 + a3]
+            for a0, a1, a2, a3 in (a[0], a[1], a[2])]
 
 
 def mat_trans(x, y, z):

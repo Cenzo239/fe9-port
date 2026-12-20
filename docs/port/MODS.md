@@ -96,25 +96,27 @@ on change); every game hook returns the original behaviour while its switch is o
 functions behind each hook and the research: [MOD_HOOKS.md](MOD_HOOKS.md).
 
 The pages below are those of the Advanced View; the game-styled menu has the same settings
-(Textures there is split into Textures and Mods, Battle Models has its own page).
+(Textures there is split into Textures and Mods, Battle Models Settings has its own page).
 
 | menu page | settings.ini | default | what |
 |---|---|---|---|
 | Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 4:3 \| stretch, `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 4:3, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
-| Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant` | hd, on | HD categories (F2 flips all), mods on / off, mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2) |
-| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` hold \| toggle | 3, hold | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
-| | `speed.map` original \| fast | original | unit movement as Game Speed "Fast" (`fn_8018931C`, `fn_80189698`) |
+| Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font, button icons and "Load HD Textures" (folder chooser for `mods.hd_folder`, the mod "hd-folder") |
+| Mods | `mods.<mod>` | on | the other mods on / off, "Battle Models Settings", "Generate Battle Models" (no `battle-models` mod yet) / "Regenerate Battle Models" (the mod builder with only the battle step, `fe9_modbuild_build`), "Build Mods from Disc..." |
+| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
 | | `speed.battle` 1 \| 1.5 \| 2 \| 3 | 1 | clock factor while the battle scene (`E_KiriEnt`) runs |
 | | `speed.enemy` 1 \| 2 \| 3 \| 5, `speed.enemy_button` | 1, off | clock factor for the other armies' phases; with the button on, **A** during an enemy phase steps 1→2→3→5→1 (badge "Enemy phase 3x") |
-| | `speed.windows` 1 \| 2 \| 3 | 1 | EXP bar and level-up window |
-| Text and battles | `battle.anims` game \| on \| map | game | Attack Animations option forced: battle scene / map animation (`fn_801A5008`, `fn_801A5268`) |
-| | `text.instant` | off | Message Speed reported as Max: whole pages, no `[W]` pauses (`fn_80120354`, `fn_80122170`) |
+| | `speed.windows` 1 \| 2 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
+| Text and battles | `text.instant` | off | Message Speed reported as Max: whole pages, no `[W]` pauses (`fn_80120354`, `fn_80122170`) |
 | | `text.auto` off \| slow \| normal \| fast | off | a page waiting for A turns itself after 75/45/20 frames + 5/4/2 per character (`fn_80122524`) |
-| | `text.skip_read` | off | a conversation text already shown before skips itself as if B was pressed (`fn_80120CFC`); FNV-1a hashes of every text shown in `<user dir>/read_text.bin` (recorded always, so the switch also works for texts read before it was turned on) |
-| Map | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor |
+| | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
 | Game rules | `rules.levelups` original \| fixed \| max | original | level-up gains rewritten after the rolls (`fn_80034130`): fixed = growth × level rounded (Blossom: 1−(1−p)²), max = every stat with growth > 0; caps stay |
-| Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` new \| same | off, 3, new | see below |
-| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind` |
+| Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
+| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger` |
+
+Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
+`gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).
+Level-ups "Random" reads "Random (original)".
 
 Scene factors apply only while no conversation runs and multiply with turbo. Enemy phase =
 `lbl_80330708 + 0x11 != 0` while `E_BMapMain` runs.
@@ -137,6 +139,28 @@ host functions (`fe9_fn_register`, os_min.cpp: odd code addresses inside .text t
 function has), inserted into a new entry list of `lbl_8036737C`. The mod menu's entry **Mods**
 is a second such copy, after Rewind ([MOD_MENU.md](MOD_MENU.md)).
 
+The window is drawn in the mod menu's style (`fe9_gamemenu_picker`, gamemenu.cpp: the game's window art, selection bar, gauntlet, help line, button hints; also offscreen, so screenshots show it). It takes the GameCube pad as the mod menu reads it (`fe9_gamemenu_pad_actions`: keyboard,
+any controller, FE9_PAD_CTL); before 2026-12-20 it read Dear ImGui keys, which see no controller
+without ImGui's gamepad navigation, and opening it also opened the game-styled mod menu under it
+(`fe9_mods_settings_open` counted the window), which took A / B: B "closed" that menu by toggling
+it, i.e. opened the mod menu.
+
+**Labels**: each point names what happened since the one before ("Turn 2: Ike defeated Bandit", "moved", "attacked", "healed", "shoved", "rescued" / "dropped" (carry bits 0x2 / 0x4 of +0x1A0), "used an item", "waited"): the unit whose "has acted" bit (+0x1A0 bit 0) came on, and HP (+0x1A8) changes of the others; names by the person's MPID (`fn_8000E0E4`).
+
+**Music** (`restoreMusic`): the 4 BGM players (`lbl_8032FF08`, 0x30 each) are not in the stream.
+Slot 0 (map theme) is kept by the map's music keeper `fn_8002DA30` from the chapter state;
+slots 1..3 hold phase jingles and the death / event themes scripts start. A point keeps the labels
+playing; a restore fades out (`fn_80148980`, 500 ms) what the point did not have and starts again
+(`fn_8014832C`) the death / event themes it had (never `BGM_PHASE*` / `BGM_MAP_WIN*`).
+`FE9_TRACE_MUSIC=1` logs the slots on every change.
+
+**Game Over** (`fe9_rewind_gameover`, hook in `fn_800BE2F4`, the map's flag check after actions
+and phase steps): with rewind on, `rewind.gameover` (default on), a point and a use left,
+`gf_gameover` is cleared, every unit of the army whose phase runs is marked as having acted
+(+0x1A0 bit 0, so the enemies stop moving) and the newest point comes back on the next free cursor
+(one use). Test: `FE9_REWIND_TEST_GAMEOVER=N` sets the flag in the N-th frame of the next enemy
+phase.
+
 ### Button icons
 
 `tools/mods/button_icons/build.sh KENNEY_DIR` → `build/mods/button-icons` (link or copy into
@@ -145,7 +169,9 @@ stick, L, R, d-pad, Start, Z, stick directions) as Xbox / PlayStation / Switch g
 Input Prompts, CC0), 4x, pasted into the HD pack's icon sheet when it is there. Variant switch
 under Textures. SVGs are rendered with a tiny AppKit tool (`svg2png.swift`), no cairo needed.
 The roles follow the default bindings (A = south, B = east, X = west, Y = north, Z = shoulders,
-L / R = triggers).
+L / R = triggers). Also `fe9menu_back.png` / `fe9menu_start.png` (whole glyphs, found by name) for the port's own
+prompts: the title screen's mod menu hint shows Select and Start with them (GameCube has no
+Select; without the mod the hint says "Select" and shows the GameCube Start glyph).
 
 ### Not ported
 

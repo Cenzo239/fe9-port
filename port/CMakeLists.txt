@@ -160,7 +160,8 @@ endif()
 # GX layer (dol-extra/gx_aurora.cpp); fe9_gx_test is a standalone check without the game:
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
-set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/gamemenu.cpp)
+set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
+    dol-extra/savetransfer.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)
   add_library(fe9_gfx OBJECT ${FE9_GFX_SOURCES})
@@ -210,7 +211,7 @@ if(FE9_HOST)
       dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
       dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
       dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp
-      dol-extra/battlemodels.cpp dol-extra/mouse.cpp)
+      dol-extra/battlemodels.cpp dol-extra/mouse.cpp dol-extra/crashreport.cpp)
   if(FE9_X64)
     list(APPEND FE9_DOL_EXTRA dol-extra/os_x64.cpp)
   endif()
@@ -264,6 +265,10 @@ if(FE9_HOST)
   if(FE9_X64)
     set(FE9_LINK_ENV ${FE9_LINUX_LINK_ENV})
   endif()
+  set(FE9_COVERAGE)   # the C file of each non-exact function (tools/c_coverage.py)
+  if(EXISTS ${FE9_ROOT}/build/c_coverage.json)
+    set(FE9_COVERAGE ${FE9_ROOT}/build/c_coverage.json)
+  endif()
   add_custom_command(
     OUTPUT ${HGEN}/objects.txt ${HGEN}/exports.ver ${HGEN}/host_data.c ${HGEN}/host_stubs.c ${HGEN}/link_report.txt
     COMMAND ${FE9_LINK_ENV} ${Python3_EXECUTABLE} -I ${FE9_ROOT}/tools/port/host_link.py
@@ -272,7 +277,7 @@ if(FE9_HOST)
     DEPENDS $<TARGET_OBJECTS:fe9_game_all> $<TARGET_OBJECTS:fe9_host_rt> ${FE9_GFX_OBJECTS}
             ${HGEN}/game_objects.txt ${HGEN}/data_mode.txt
             ${FE9_ROOT}/tools/port/host_link.py ${FE9_ROOT}/tools/port/gen_data.py
-            ${FE9_ROOT}/tools/port/data_layouts.txt
+            ${FE9_ROOT}/tools/port/data_layouts.txt ${FE9_COVERAGE}
     COMMAND_EXPAND_LISTS
     COMMENT "Selecting definitions, generating game data and stubs (host_link.py)")
   add_custom_target(fe9_host_prep DEPENDS ${HGEN}/objects.txt)
@@ -288,6 +293,11 @@ if(FE9_HOST)
   endif()
   add_dependencies(fe9_host fe9_host_prep)
   if(FE9_WIN)
+    # the process code page is UTF-8 (paths with umlauts in fopen, getenv, argv)
+    enable_language(RC)
+    target_sources(fe9_host PRIVATE dol-extra/fe9.rc)
+    set_source_files_properties(dol-extra/fe9.rc PROPERTIES
+                                OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/dol-extra/fe9.manifest)
     # a response file (host_link.py), the fixed image base; no export list on PE (the
     # executable exports nothing, so DLLs never bind to the game's C library names)
     target_link_options(fe9_host PRIVATE "@${HGEN}/objects.txt" ${FE9_LINUX_LINK_OPTS})

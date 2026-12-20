@@ -25,6 +25,7 @@ Progress for the app on stdout, one line each:
 import argparse
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -51,12 +52,35 @@ def say(*a):
 
 
 def run(step, argv):
-    """a builder script, its output passed on to stderr (the app's log)"""
-    p = subprocess.run([PY, '-B', '-I'] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    sys.stderr.write(p.stdout)
+    """a builder script: its PROGRESS lines go to the app, the rest to stderr (the app's log)"""
+    # its own process group, so that a cancelled build stops its worker processes too (Windows: the
+    # app's job object does that)
+    p = subprocess.Popen([PY, '-B', '-I', '-X', 'utf8'] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         encoding='utf-8', errors='replace', start_new_session=os.name != 'nt')
+    last = ''
+    try:
+        for line in p.stdout:
+            if line.startswith('PROGRESS '):
+                say(line.rstrip())
+                continue
+            sys.stderr.write(line)
+            last = line.strip() or last
+        p.wait()
+    except BaseException:
+        if os.name != 'nt':
+            os.killpg(p.pid, signal.SIGKILL)
+        else:
+            p.kill()
+        p.wait()
+        raise
     if p.returncode:
-        tail = [l for l in p.stdout.strip().splitlines() if l.strip()][-1:] or ['exit %d' % p.returncode]
-        raise RuntimeError('%s: %s' % (os.path.basename(argv[0]), tail[0][:200]))
+        raise RuntimeError('%s: %s' % (os.path.basename(argv[0]), (last or 'exit %d' % p.returncode)[:200]))
+
+
+def stopped(*_):
+    """the app's Cancel or its end (SIGTERM): leave through the finally blocks, which clean up"""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit(143)
 
 
 def build_font(files, out, a):
@@ -116,6 +140,8 @@ def main():
     ap.add_argument('--hd', help='textures folder of an HD pack (button cells pasted into its icon sheet)')
     ap.add_argument('--work')
     a = ap.parse_args()
+    os.environ['FE9_MODBUILD'] = '1'   # builder scripts: a missing part fails the step (no silent fallback)
+    signal.signal(signal.SIGTERM, stopped)
     steps = [s for s in a.only.split(',') if s in STEPS]
     os.makedirs(a.mods, exist_ok=True)
     work = a.work or tempfile.mkdtemp(prefix='fe9-modbuild-')

@@ -43,6 +43,9 @@
 void fe9_modbuild_frame(int frame);   /* modbuild.cpp */
 int fe9_modbuild_open(void);
 void fe9_modbuild_show(void);
+void fe9_modbuild_build(const char* only);
+void fe9_modbuild_choose_hd(void);
+int fe9_modbuild_choosing(void);
 
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_properties.h>
@@ -76,6 +79,7 @@ std::atomic<bool> gMenu{false};
 std::atomic<bool> gRewindOpen{false};   /* rewind overlay (rewind.cpp points) */
 std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
+std::atomic<int> gDangerToggles{0};     /* the danger-zone key (input thread -> game thread) */
 std::string gModsRoot;
 const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
@@ -352,11 +356,29 @@ void texturesMenu() {
         }
         ImGui::PopID();
     }
+    for (Mod& m : gMods) {
+        if (m.id != "sharp-font") continue;
+        bool on = modOn(m);
+        if (ImGui::Checkbox("Sharp font (after a restart)", &on)) {
+            fe9_setting_set("mods.sharp-font", on ? "on" : "off");
+            gDirty = true;
+        }
+    }
+    const char* hd = fe9_setting("mods.hd_folder");
+    ImGui::BeginDisabled(fe9_modbuild_choosing() != 0);
+    if (ImGui::Button("Load HD Textures...")) fe9_modbuild_choose_hd();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", hd && *hd ? hd : "no folder chosen");
 }
+
+/* mods that have their own rows on the Textures page */
+bool texturesMod(const std::string& id) { return id == "sharp-font" || id == "button-icons" || id == kHdFolderMod; }
 
 void modsMenu() {
     if (gMods.empty()) ImGui::TextDisabled("No mods in %s", gModsRoot.c_str());
     for (Mod& m : gMods) {
+        if (texturesMod(m.id)) continue;
         bool on = modOn(m);
         if (ImGui::Checkbox(m.id.c_str(), &on)) {
             fe9_setting_set(("mods." + m.id).c_str(), on ? "on" : "off");
@@ -368,17 +390,12 @@ void modsMenu() {
         ImGui::TextDisabled("%zu textures active%s", n, m.hasFiles ? ", game files (restart)" : "");
     }
     ImGui::TextDisabled("Folder: %s", gModsRoot.c_str());
-    if (ImGui::Button("Build Mods from Disc / HD Texture Folder...")) fe9_modbuild_show();
+    if (ImGui::Button("Build Mods from Disc...")) fe9_modbuild_show();
 }
 
 void tempoMenu() {
     fe9_input_speed_menu();
     ImGui::Separator();
-    static const char* kMapV[] = {"original", "fast"};
-    static const char* kMapN[] = {"Game option", "Fast"};
-    static const char* kMapT[] = {"Follows the game's \"Game Speed\" option.",
-                                  "Units always move at the fast speed."};
-    radioRow("Units on the map", "speed.map", kMapV, kMapN, 2, kMapT);
     static const char* kF4V[] = {"1", "1.5", "2", "3"};
     static const char* kF4N[] = {"1x", "1.5x", "2x", "3x"};
     radioRow("Battle scenes", "speed.battle", kF4V, kF4N, 4);
@@ -389,28 +406,19 @@ void tempoMenu() {
           "During the enemy phase each A press steps 1x -> 2x -> 3x -> 5x -> 1x (saved).");
     static const char* kF3V[] = {"1", "2", "3"};
     static const char* kF3N[] = {"1x", "2x", "3x"};
-    radioRow("EXP and level-up", "speed.windows", kF3V, kF3N, 3);
+    radioRow("Exp and Level up animation", "speed.windows", kF3V, kF3N, 3);
     ImGui::TextDisabled("Dialogue always runs at normal speed; the turbo key overrides all of these.");
 }
 
 void textMenu() {
-    static const char* kAnV[] = {"game", "on", "map"};
-    static const char* kAnN[] = {"Game option", "Always battle scene", "Always map"};
-    static const char* kAnT[] = {"Follows the game's \"Animation\" option (including per-unit settings).",
-                                 "Every battle plays as the full battle scene.",
-                                 "Every battle plays as the short map animation, no battle scene."};
-    radioRow("Battle animations", "battle.anims", kAnV, kAnN, 3, kAnT);
     onOff("Instant text", "text.instant", "Whole pages appear at once (like Text Speed \"Max\").");
     static const char* kAuV[] = {"off", "slow", "normal", "fast"};
     static const char* kAuN[] = {"Off", "Slow", "Normal", "Fast"};
     radioRow("Auto-advance", "text.auto", kAuV, kAuN, 4);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pages turn by themselves after a reading pause.");
-    onOff("Skip read dialogue", "text.skip_read",
-          "Conversations already shown in full skip themselves (like the skip button). New ones play normally.");
-}
-
-void mapMenu() {
-    onOff("Danger zone", "map.danger_zone", "Shows every tile any enemy can attack on its next turn.");
+    onOff("Danger zone", "map.danger_zone",
+          ("Shows every tile any enemy can attack on its next turn. On / off in game: " + fe9_input_binding_text("danger") +
+           ".").c_str());
     static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
     static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Game colour"};
     radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
@@ -418,7 +426,7 @@ void mapMenu() {
 
 void rulesMenu() {
     static const char* kLvV[] = {"original", "fixed", "max"};
-    static const char* kLvN[] = {"Original (random)", "Average", "Maximum"};
+    static const char* kLvN[] = {"Random (original)", "Average", "Maximum"};
     static const char* kLvT[] = {
         "As in the game: one roll per stat against its growth rate.",
         "No randomness: each stat rises as often as its growth rate gives on average.",
@@ -433,10 +441,10 @@ void rewindMenu() {
     static const char* kPcV[] = {"1", "3", "5", "10", "0"};
     static const char* kPcN[] = {"1", "3", "5", "10", "Unlimited"};
     radioRow("Uses per chapter", "rewind.per_chapter", kPcV, kPcN, 5);
-    static const char* kRnV[] = {"new", "same"};
-    static const char* kRnN[] = {"Reroll", "Keep"};
-    static const char* kRnT[] = {"A repeated attack can turn out differently.",
-                                 "The random numbers go back too: the same action gives the same result."};
+    static const char* kRnV[] = {"same", "new"};
+    static const char* kRnN[] = {"Keep", "Reroll"};
+    static const char* kRnT[] = {"The random numbers go back too: the same action gives the same result.",
+                                 "A repeated attack can turn out differently."};
     radioRow("Random numbers afterwards", "rewind.rng", kRnV, kRnN, 2, kRnT);
     if (!fe9_rewind_enabled()) return;
     int left = fe9_rewind_uses_left();
@@ -452,15 +460,17 @@ void rewindMenu() {
 }
 
 /* small window: up / down choose a point, confirm rewinds there, cancel closes */
-void rewindOverlay() {
+void rewindOverlay(bool ui) {   /* the logic every frame, the window only with Dear ImGui (ui) */
     static int sel = -1;
     static int waited;   /* from the map menu: the free cursor comes back a few frames later */
+    static bool justOpened;
     if (gRewindWant.load() && !gRewindOpen.load()) {
         if (fe9_rewind_ready() && fe9_rewind_count() >= 2 && fe9_rewind_uses_left() > 0) {
             gRewindOpen = true;
             gRewindWant = false;
             fprintf(stderr, "fe9-mods: rewind window open (%d points)\n", fe9_rewind_count());
             waited = 0;
+            justOpened = true;
             sel = fe9_rewind_count() - 2;
         } else if (++waited > 90) {
             fe9_sound("SFX_SYS_MISS1");
@@ -476,48 +486,47 @@ void rewindOverlay() {
     }
     if (sel > n - 2) sel = n - 2;
     if (sel < 0) sel = 0;
-    auto pressed = [](std::initializer_list<ImGuiKey> ks) {
-        for (ImGuiKey k : ks)
-            if (ImGui::IsKeyPressed(k, true)) return true;
-        return false;
-    };
-    if (pressed({ImGuiKey_UpArrow, ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadLeft,
-                 ImGuiKey_GamepadLStickUp, ImGuiKey_T, ImGuiKey_F}) && sel > 0) {
+    /* input: the GameCube pad as the mod menu reads it (keyboard, any controller, FE9_PAD_CTL):
+       Dear ImGui only sees a controller while its gamepad navigation is on. Bits: up, down,
+       left, right, confirm, cancel (gamemenu.cpp); the first frame takes nothing (the key that
+       opened the window). Directions repeat when held. */
+    static uint32_t prev;
+    static int held;
+    uint32_t now = fe9_gamemenu_pad_actions();
+    if (justOpened) prev = now, justOpened = false;
+    auto edge = [&](int b) { return (now & (1u << b)) && !(prev & (1u << b)); };
+    bool dirHeld = now & 0xF;
+    held = dirHeld ? held + 1 : 0;
+    bool rep = held > 20 && held % 5 == 0;
+    if ((edge(0) || edge(2) || (rep && (now & 5))) && sel > 0) {
         sel--;
         fe9_sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
     }
-    if (pressed({ImGuiKey_DownArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadRight,
-                 ImGuiKey_GamepadLStickDown, ImGuiKey_G, ImGuiKey_H}) && sel < n - 2) {
+    if ((edge(1) || edge(3) || (rep && (now & 10))) && sel < n - 2) {
         sel++;
         fe9_sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
     }
-    bool ok = pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_X, ImGuiKey_GamepadFaceDown});
-    bool cancel = pressed({ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_Z, ImGuiKey_GamepadFaceRight});
-    ImGuiIO& io = ImGui::GetIO();
-    float fs = io.DisplaySize.y * 0.028f;
-    if (fs < 14.f) fs = 14.f;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    ImGui::Begin("Rewind", nullptr, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoMove);
-    ImGui::SetWindowFontScale(fs / ImGui::GetFontSize() * ImGui::GetCurrentWindow()->FontWindowScale);
+    bool ok = edge(4), cancel = edge(5);
+    prev = now;
+    /* drawn in the mod menu's style (gamemenu.cpp), also offscreen (screenshots) */
+    std::vector<std::string> labels(n - 1);
+    std::vector<const char*> items(n - 1);
     char b[64];
-    int first = sel - 4 < 0 ? 0 : sel - 4;
-    for (int i = first; i < n - 1 && i < first + 9; i++) {
+    for (int i = 0; i < n - 1; i++) {
         fe9_rewind_label(i, b, sizeof b);
-        if (i == sel) ImGui::TextColored(ImVec4(1.f, 0.9f, 0.4f, 1.f), "> %s", b);
-        else ImGui::Text("  %s", b);
+        labels[i] = b;
+        items[i] = labels[i].c_str();
     }
     fe9_rewind_label(n - 1, b, sizeof b);
-    ImGui::TextDisabled("  now: %s", b);
+    std::string note = std::string("Now: ") + b;
     int left = fe9_rewind_uses_left();
-    ImGui::Separator();
-    ImGui::TextDisabled("%s  |  Confirm: rewind  |  Cancel: back", left >= 99 ? "unlimited" : (std::to_string(left) + " left").c_str());
-    ImGui::End();
+    std::string help = "Go back to the selected point. The turn plays again from there" +
+                       std::string(left >= 99 ? " (unlimited uses)." : left == 1 ? " (1 use left this chapter)." : " (" + std::to_string(left) + " uses left this chapter).");
+    fe9_gamemenu_picker(ui, "Rewind", items.data(), n - 1, sel, note.c_str(), help.c_str(), "Rewind");
     if (ok) {
         fe9_rewind_request(sel);
         gRewindOpen = false;
+        fprintf(stderr, "fe9-mods: rewind window: point %d\n", sel);
     } else if (cancel) {
         gRewindOpen = false;
         fe9_sound("SFX_SYS_CANCEL1");
@@ -564,13 +573,48 @@ void menu() {
         if (header("Mods", false)) modsMenu();
         if (header("Speed")) tempoMenu();
         if (header("Text and battles")) textMenu();
-        if (header("Map")) mapMenu();
         if (header("Game rules", false)) rulesMenu();
         if (header("Rewind", false)) rewindMenu();
         if (header("Controls", false)) fe9_input_menu();
+        if (header("Saves", false)) fe9_saves_menu();
     }
     ImGui::End();
     if (!open) gMenu = false;
+}
+
+/* crashreport.cpp: after the player chose "Continue" past a memory error, a notice for 10 s
+   (with the report folder), then a small badge for the rest of the session */
+}  // namespace
+extern "C" {
+int fe9_crash_recovered(void);
+int fe9_crash_new_frame(void);
+int fe9_crash_frame_now(void);
+const char* fe9_crash_last_report(void);
+}
+namespace {
+void crashBadge() {
+    int n = fe9_crash_recovered();
+    if (!n) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImGuiIO& io = ImGui::GetIO();
+    float fs = io.DisplaySize.y * 0.026f;
+    if (fs < 12.f) fs = 12.f;
+    char b[1500];
+    bool fresh = fe9_crash_frame_now() - fe9_crash_new_frame() < 600;
+    const char* rep = fe9_crash_last_report();
+    if (fresh)
+        snprintf(b, sizeof b,
+                 "Memory error skipped (%d so far) - the game may be unstable.\n"
+                 "Save to another file, not over your good one. Report: crash_reports/%s",
+                 n, strrchr(rep, '/') ? strrchr(rep, '/') + 1 : rep);
+    else
+        snprintf(b, sizeof b, "Unstable: %d memory error%s skipped", n, n == 1 ? "" : "s");
+    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, 1e30f, 0.f, b);
+    ImVec2 p = fresh ? ImVec2((io.DisplaySize.x - ts.x) * 0.5f, io.DisplaySize.y - ts.y - fs * 1.2f)
+                     : ImVec2(fs, io.DisplaySize.y - ts.y - fs * 0.8f);
+    dl->AddRectFilled(ImVec2(p.x - fs * 0.5f, p.y - fs * 0.3f), ImVec2(p.x + ts.x + fs * 0.5f, p.y + ts.y + fs * 0.3f),
+                      IM_COL32(90, 0, 0, fresh ? 210 : 150), fs * 0.3f);
+    dl->AddText(ImGui::GetFont(), fs, p, IM_COL32(255, 210, 160, 255), b);
 }
 
 /* top right: turbo as a fast-forward symbol, else the enemy phase speed badge */
@@ -664,6 +708,7 @@ void fe9_mods_frame(int frame) {
         return v;
     }();
     setAt(frame);
+    fe9_input_save_fullscreen();
     float scene = fe9_gameplay_frame();   /* gameplay.cpp: tempo of the current scene */
     fe9_input_set_scene_speed(scene);
     gSceneFactor = scene;
@@ -674,11 +719,13 @@ void fe9_mods_frame(int frame) {
         fprintf(stderr, "fe9-mods: imgui %s\n", ui ? "frame active" : ImGui::GetCurrentContext() ? "no frame" : "no context");
         rep = true;
     }
+    fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
     fe9_gamemenu_frame(ui);   /* the game-styled menu: also without a window (screenshots) */
+    if (ui) menu();
+    rewindOverlay(ui);   /* drawn after the Advanced View, as before; its logic also offscreen */
     if (ui) {
-        menu();
-        rewindOverlay();
         badge();
+        crashBadge();
         fe9_modbuild_frame(frame);
     }
     if (!gInit) return;
@@ -695,11 +742,18 @@ void fe9_mods_frame(int frame) {
         fprintf(stderr, "fe9-mods: textures %s (frame %d)\n", anyHd ? "original" : "HD", frame);
         gDirty = true;
     }
+    if (int n = gDangerToggles.exchange(0); n & 1) {
+        bool on = !fe9_setting_bool("map.danger_zone", 0);
+        fe9_setting_set("map.danger_zone", on ? "on" : "off");
+        fe9_sound(on ? "SFX_SYS_SELECT1" : "SFX_SYS_CANCEL1");
+        fprintf(stderr, "fe9-mods: danger zone %s (key)\n", on ? "on" : "off");
+    }
     if (gDirty.exchange(false)) apply();
 }
 
 /* modbuild.cpp: mods.hd_folder changed (game thread): drop the old "hd-folder" mod, load the new */
 void fe9_mods_hd_folder_changed_c(void) {
+    if (!gInit) return;   /* the setup page before the game: fe9_mods_init reads the setting */
     for (auto it = gMods.begin(); it != gMods.end(); ++it)
         if (it->id == kHdFolderMod) {
             for (int c = 0; c < kNumCats; c++)
@@ -713,7 +767,10 @@ void fe9_mods_hd_folder_changed_c(void) {
 
 int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || fe9_modbuild_open(); }
 /* the menu itself (gamemenu.cpp draws it): not the mod builder's window, which only blocks input */
-int fe9_mods_settings_open(void) { return gMenu.load() || gRewindOpen.load(); }
+/* the game-styled menu (gamemenu.cpp) opens on this alone: with the rewind window in it too, that
+   window opened the mod menu's main page under it, which took its A / B (B "closed" the menu by
+   toggling it, i.e. opened it) */
+int fe9_mods_settings_open(void) { return gMenu.load(); }
 /* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
 int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !fe9_gamemenu_classic(); }
@@ -738,6 +795,10 @@ void fe9_mods_menu_toggle(void) {
     fprintf(stderr, "fe9-mods: menu %s\n", gMenu.load() ? "open" : "closed");
 }
 void fe9_mods_flip_textures(void) { gFlipRequests++; }
+/* input thread: the danger-zone key (input.ini "danger"); not while a menu is up */
+void fe9_mods_danger_key(void) {
+    if (!fe9_mods_menu_open()) gDangerToggles++;
+}
 
 /* gx_aurora.cpp, before aurora_initialize */
 void fe9_mods_gfx_config(void* c) {
@@ -837,12 +898,34 @@ void fe9_rows_textures(GRows& r) {
         b.help = "The button glyphs of the help bars: the GameCube's or your controller's.";
         r.push_back(b);
     }
-    if (gMods.empty()) r.push_back(grow_info("No texture pack installed: put mods into " + gModsRoot + "."));
+    for (Mod& m : gMods) {
+        if (m.id != "sharp-font") continue;
+        r.push_back(grow_toggle("Sharp font", "mods.sharp-font", "The game's fonts redrawn sharp. Takes effect after a restart.", 1));
+    }
+    const char* hd = fe9_setting("mods.hd_folder");
+    const bool haveHd = hd && *hd;
+    GRow load = grow_action("Load HD Textures", [] { fe9_modbuild_choose_hd(); },
+                            std::string("Choose the folder of an HD texture pack (Dolphin format, tex1_ files). ") +
+                                (haveHd ? std::string("Now: ") + hd : std::string("No folder chosen yet.")));
+    load.enabled = !fe9_modbuild_choosing();
+    r.push_back(load);
+    if (haveHd)
+        for (Mod& m : gMods)
+            if (m.id == kHdFolderMod)
+                r.push_back(grow_toggle("HD texture folder", "mods.hd-folder", std::string("Your HD texture pack: ") + hd, 1));
 }
 
 void fe9_rows_mods(GRows& r) {
-    if (gMods.empty()) r.push_back(grow_info("No mods in " + gModsRoot + "."));
-    for (Mod& m : gMods) {
+    bool battle = false;
+    std::vector<Mod*> order;   /* the battle models last, next to their settings */
+    for (Mod& m : gMods)
+        if (m.id != "battle-models") order.push_back(&m);
+        else battle = true;
+    for (Mod& m : gMods)
+        if (m.id == "battle-models") order.push_back(&m);
+    for (Mod* mp : order) {
+        Mod& m = *mp;
+        if (texturesMod(m.id)) continue;   /* on the Textures page */
         GRow t;
         t.kind = GRow::Toggle;
         t.label = m.id == "hd-textures" ? "HD textures" : m.id == "hd-folder" ? "HD texture folder" : m.id == "sharp-font" ? "Sharp font" : m.id == "battle-models" ? "Battle models on the map"
@@ -863,19 +946,18 @@ void fe9_rows_mods(GRows& r) {
                : std::string("Mod folder ") + m.id + (files ? " (game files: after a restart)." : ".");
         if (n) t.help += " " + std::to_string(n) + " textures active.";
         r.push_back(t);
-        if (m.id == "battle-models" && modOn(m))
-            r.push_back(grow_section("Battle Models", "Battle Models", "Size, weapons and motions of the battle models on the map."));
     }
+    r.push_back(grow_section("Battle Models Settings", "Battle Models Settings",
+                             "Size, weapons and motions of the battle models on the map."));
+    r.push_back(grow_action(battle ? "Regenerate Battle Models" : "Generate Battle Models", [] {
+        gMenu = false;
+        fe9_modbuild_build("battle");
+    }, battle ? "Builds the battle models on the map again from your disc (a few minutes, then a restart)."
+              : "Builds the battle models on the map from your disc (a few minutes, then a restart)."));
     r.push_back(grow_action("Build Mods from Disc...", [] {
         gMenu = false;
         fe9_modbuild_show();
     }, "Builds the sharp font, the controller button icons and the battle models from your own disc."));
-    const char* hd = fe9_setting("mods.hd_folder");
-    r.push_back(grow_action("HD Texture Folder...", [] {
-        gMenu = false;
-        fe9_modbuild_show();
-    }, std::string("A Dolphin-format texture pack anywhere on your computer, used in place. ") +
-       (hd && *hd ? std::string("Now: ") + hd : std::string("No folder chosen."))));
     r.push_back(grow_info("Folder: " + gModsRoot));
 }
 
@@ -893,50 +975,42 @@ void fe9_rows_battle_models(GRows& r) {
 }
 
 void fe9_rows_tempo(GRows& r) {
-    r.push_back(grow_choice("Units on the map", "speed.map", {"original", "fast"}, {"Game option", "Fast"},
-                            "Game option: follows the game's Game Speed option. Fast: units always move fast.", "original"));
     r.push_back(grow_choice("Battle scenes", "speed.battle", {"1", "1.5", "2", "3"}, {"1x", "1.5x", "2x", "3x"},
                             "Speed of the battle scenes.", "1"));
     r.push_back(grow_choice("Enemy phase", "speed.enemy", {"1", "2", "3", "5"}, {"1x", "2x", "3x", "5x"},
                             "Speed of the enemy (and other) phases.", "1"));
     r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
                             "During the enemy phase each A press steps 1x, 2x, 3x, 5x, 1x (saved)."));
-    r.push_back(grow_choice("EXP and level-up", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
+    r.push_back(grow_choice("Exp and Level up animation", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
                             "Speed of the EXP bar and the level-up window.", "1"));
     r.push_back(grow_info("Dialogue always runs at normal speed; turbo overrides all of these."));
 }
 
 void fe9_rows_text(GRows& r) {
-    r.push_back(grow_choice("Battle animations", "battle.anims", {"game", "on", "map"}, {"Game option", "Always on", "Always map"},
-                            "Game option: the game's Animation setting. Always on: every battle as a battle scene. Always map: no battle scenes.",
-                            "game"));
     r.push_back(grow_toggle("Instant text", "text.instant", "Whole pages appear at once (like Text Speed Max)."));
     r.push_back(grow_choice("Auto-advance", "text.auto", {"off", "slow", "normal", "fast"}, {"Off", "Slow", "Normal", "Fast"},
                             "Pages turn by themselves after a reading pause.", "off"));
-    r.push_back(grow_toggle("Skip read dialogue", "text.skip_read",
-                            "Conversations you have seen in full skip themselves. New ones play normally."));
-}
-
-void fe9_rows_map(GRows& r) {
-    r.push_back(grow_toggle("Danger zone", "map.danger_zone", "Shows every tile an enemy can attack on its next turn."));
+    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
+                            "Where enemies can attack next turn. On / off in game: " + fe9_input_binding_text("danger") + "."));
     r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
                             {"Yellow", "Green", "Pink", "White", "Game colour"}, "Colour of the danger zone tiles.", "yellow"));
 }
 
 void fe9_rows_rules(GRows& r) {
-    r.push_back(grow_choice("Level-ups", "rules.levelups", {"original", "fixed", "max"}, {"Random", "Average", "Maximum"},
-                            "Random: as in the game. Average: each stat rises as often as its growth rate gives. Maximum: every stat with a growth rate rises.",
+    r.push_back(grow_choice("Level-ups", "rules.levelups", {"original", "fixed", "max"}, {"Random (original)", "Average", "Maximum"},
+                            "Random (original): as in the game. Average: each stat rises as often as its growth rate gives. Maximum: every stat with a growth rate rises.",
                             "original"));
     r.push_back(grow_info("Stat caps and the bonus EXP rules still apply."));
 }
 
 void fe9_rows_rewind(GRows& r) {
     r.push_back(grow_toggle("Rewind", "rewind.enabled",
-                            "Step back to the start of a player phase or to the moment after one of your actions."));
+                            "Step back to the start of a player phase or to the moment after one of your actions. In game: " +
+                                fe9_input_binding_text("rewind") + " or the map menu."));
     r.push_back(grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "3", "5", "10", "0"}, {"1", "3", "5", "10", "Unlimited"},
                             "How often you can rewind in one chapter.", "3"));
-    r.push_back(grow_choice("Random numbers", "rewind.rng", {"new", "same"}, {"Reroll", "Keep"},
-                            "Reroll: a repeated attack can turn out differently. Keep: the same action gives the same result.", "new"));
+    r.push_back(grow_choice("Random numbers", "rewind.rng", {"same", "new"}, {"Keep", "Reroll"},
+                            "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently.", "same"));
     if (!fe9_rewind_enabled()) return;
     int left = fe9_rewind_uses_left();
     GRow a = grow_action("Rewind now", [] {
@@ -947,7 +1021,7 @@ void fe9_rows_rewind(GRows& r) {
     r.push_back(a);
     r.push_back(grow_info(std::to_string(fe9_rewind_count()) + " points this chapter, " +
                           (left >= 99 ? std::string("unlimited uses") : left == 1 ? std::string("1 use left") : std::to_string(left) + " uses left") +
-                          ". Also in the map menu, or the R key / left stick button."));
+                          ". Also in the map menu, or the " + fe9_input_binding_text("rewind") + "."));
 }
 
 void fe9_mods_hd_folder_changed(void) { fe9_mods_hd_folder_changed_c(); }

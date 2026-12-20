@@ -259,9 +259,25 @@ static inline void ElseFill(s32 *sp8, s8 *arg0, s32 n) {
 
 #if TARGET_PC
 /* mouse.cpp (docs/port/P7_APP.md "Mouse"): the file menu's lists (main list e34, save slots e4c):
-   the d-pad steps toward the entry under the mouse, the game's own code moves the marker */
+   the d-pad steps toward the entry under the mouse, the game's own code moves the marker. The
+   questions with choices side by side (difficulty, growth, chapter) work the same way. */
 int fe9_mouse_at(float *x, float *y);
 unsigned fe9_mouse_steer(int cur, int hit, unsigned less, unsigned more);
+void fe9_title_menu_tick(int listShown);
+/* choice i of the question window (x330, fn_801DC588) is drawn at +0xE / +0x10 (4 bytes each), the
+   window's left edge is +6, its width +0xA: a choice reaches to the next one's text, the last to
+   the window's edge. The description box below starts about 40 under the choices. */
+static s32 fe9MouseChoices(State801D3D3C *o, int n) {
+    s16 *pos = (s16 *)(o->x330 + 0xE);
+    int right = *(s16 *)(o->x330 + 6) + *(s16 *)(o->x330 + 0xA), i, hit = -1;
+    float mx, my;
+    if (!fe9_mouse_at(&mx, &my)) return 0;
+    for (i = 0; i < n; i++) {
+        int x = pos[i * 2], y = pos[i * 2 + 1], x1 = i + 1 < n ? pos[i * 2 + 2] - 32 : right;
+        if (my >= y - 2 && my < y + 38 && mx >= x - 32 && mx < x1) hit = i;
+    }
+    return (s32)fe9_mouse_steer(o->x14, hit, 0x01000001, 0x02000002);
+}
 static s32 fe9MouseFileMenu(State801D3D3C *o) {
     s8 *cur;
     int slot, n, i, hit = -1;
@@ -271,17 +287,17 @@ static s32 fe9MouseFileMenu(State801D3D3C *o) {
     case 0x2C6: cur = &o->x12; slot = 0; n = o->x15; break;
     case 0x6A: case 0xCE: case 0x196: case 0x1FA: case 0x25E: cur = &o->x12; slot = 1; n = 5; break;
     case 0x19A: case 0x326: cur = &o->x13; slot = 1; n = 5; break;
+    case 0xA: case 0x74: case 0x3F2: return fe9MouseChoices(o, 3);   /* difficulty */
+    case 0x76: return fe9MouseChoices(o, 2);                         /* random / fixed growth */
+    case 0x3ED: return fe9MouseChoices(o, 4);                        /* chapter */
     default: return 0;
     }
     if (n <= 0 || n > 6 || !fe9_mouse_at(&mx, &my)) return 0;
     for (i = 0; i < n; i++) {
-        /* the marker points at (x, y): the entry's row is centred near y + 12; its text runs
-           0x120 to the right (main list), a slot panel is wider */
+        /* (x, y) is the top left of the entry's frame: main list 290 x 46, one every 60
+           (fn_801D8E80), save slots 510 x 52, one every 64 */
         int x = slot ? o->e4c[i].x : o->e34[i].x, y = slot ? o->e4c[i].y : o->e34[i].y;
-        int ny = i + 1 < n ? (slot ? o->e4c[i + 1].y : o->e34[i + 1].y) : y + (y - (i ? (slot ? o->e4c[i - 1].y : o->e34[i - 1].y) : y - 24));
-        int h = ny - y;
-        if (h < 16 || h > 120) h = 24;
-        if (my >= y + 12 - h / 2 && my < y + 12 + h - h / 2 && mx >= x - 24 && mx < x + (slot ? 0x210 : 0x150)) hit = i;
+        if (my >= y - 6 && my < y + (slot ? 58 : 54) && mx >= x - 24 && mx < x + (slot ? 0x210 : 0x130)) hit = i;
     }
     return (s32)fe9_mouse_steer(*cur, hit, 0x08000008, 0x04000004);
 }
@@ -431,6 +447,7 @@ void fn_801D3D3C(s8 *arg0) {
     temp_r28 = fn_800D3590(lbl_80367240);
     temp_r29 = fn_801DE370(lbl_80367240);
 #if TARGET_PC
+    fe9_title_menu_tick(temp_r31->state == 0x3C);   /* gamemenu.cpp: the mod menu line, before the list takes a click */
     temp_r29 |= fe9MouseFileMenu(temp_r31);
 #endif
     if ((s8) lbl_803682EC == 0) {

@@ -1,7 +1,8 @@
 #!/bin/sh
 # AppRun of the Path of Radiance AppImage / package folder (tools/linux/package.sh).
-# Saves (card_a/), settings, mods and the log go to ~/.local/share/Path of Radiance
-# ($XDG_DATA_HOME), or to a folder "Path of Radiance Data" next to the AppImage (portable mode).
+# Settings, mods, log and shader cache go to the folder "Path of Radiance Data" next to the AppImage
+# (made at the first start; ~/.local/share/Path of Radiance where that is not possible). The saves
+# (card_a/) are always in ~/.local/share/Path of Radiance ($XDG_DATA_HOME).
 HERE="$(dirname "$(readlink -f "$0")")"
 export FE9_BUNDLED_MODS="$HERE/usr/share/path-of-radiance/mods"
 export FE9_APP=1
