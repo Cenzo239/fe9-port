@@ -1,0 +1,143 @@
+diff --git a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
+index 7f05dc6..0496024 100644
+--- a/lib/gfx/encoding.cpp
++++ b/lib/gfx/encoding.cpp
+@@ -255,9 +255,6 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
+     const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
+                               dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
+     const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
+-    if (isDepth && passInfo.msaaSamples > 1) {
+-      Log.fatal("Depth tex copies from multisampled EFB targets are not supported");
+-    }
+     const tex_copy_conv::ConvRequest convReq{
+         .fmt = passInfo.resolveFormat,
+         .srcFmt = passInfo.resolveSourceFormat,
+@@ -265,6 +262,8 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
+         .uniformRange = passInfo.resolveUniformRange,
+         .dst = passInfo.resolveTarget,
+         .sampleFilter = needsScaling ? tex_copy_conv::SampleFilter::Linear : tex_copy_conv::SampleFilter::Nearest,
++        // depth copies from a multisampled EFB read sample 0 (tex_copy_conv MS depth pipelines)
++        .multisampled = isDepth && passInfo.msaaSamples > 1,
+     };
+     const bool needsOpaqueAlpha = !isDepth && !gx::efb_has_alpha(convReq.srcFmt);
+     const bool sameFormat =
+diff --git a/lib/gfx/tex_copy_conv.cpp b/lib/gfx/tex_copy_conv.cpp
+index 62ce96c..2d84963 100644
+--- a/lib/gfx/tex_copy_conv.cpp
++++ b/lib/gfx/tex_copy_conv.cpp
+@@ -114,6 +114,15 @@ fn z_byte(z24: u32, shift: u32) -> f32 {
+ )"sv;
+ 
+ static const std::string DepthShaderPreamble = std::string{efb_wgsl::z24()} + std::string{DepthShaderPreambleBody};
++// Multisampled EFB depth (MSAA on): the same conversions, reading sample 0 of each pixel
++// (textureLoad on texture_depth_multisampled_2d; same coordinates as the single-sampled path)
++static std::string make_depth_preamble_ms() {
++  std::string body{DepthShaderPreambleBody};
++  const std::string from = "var src: texture_depth_2d;";
++  body.replace(body.find(from), from.size(), "var src: texture_depth_multisampled_2d;");
++  return std::string{efb_wgsl::z24()} + body;
++}
++static const std::string DepthShaderPreambleMS = make_depth_preamble_ms();
+ 
+ // Passthrough blit (for scaling)
+ static constexpr std::string_view FragPassthrough = R"(
+@@ -373,6 +382,8 @@ static constexpr std::array DepthConvPipelines{
+ 
+ static wgpu::BindGroupLayout g_bindGroupLayout;
+ static wgpu::BindGroupLayout g_depthBindGroupLayout;
++static wgpu::BindGroupLayout g_depthBindGroupLayoutMS;
++static absl::flat_hash_map<GXTexFmt, wgpu::RenderPipeline> g_depthPipelinesMS;
+ static wgpu::Sampler g_nearestSampler;
+ static wgpu::Sampler g_linearSampler;
+ static absl::flat_hash_map<GXTexFmt, wgpu::RenderPipeline> g_pipelines;
+@@ -559,6 +570,33 @@ void initialize() {
+   };
+   g_depthBindGroupLayout = g_device.CreateBindGroupLayout(&depthBindGroupLayoutDescriptor);
+ 
++  static constexpr std::array depthBindGroupLayoutEntriesMS{
++      wgpu::BindGroupLayoutEntry{
++          .binding = 0,
++          .visibility = wgpu::ShaderStage::Fragment,
++          .texture =
++              wgpu::TextureBindingLayout{
++                  .sampleType = wgpu::TextureSampleType::Depth,
++                  .viewDimension = wgpu::TextureViewDimension::e2D,
++                  .multisampled = true,
++              },
++      },
++      wgpu::BindGroupLayoutEntry{
++          .binding = 1,
++          .visibility = wgpu::ShaderStage::Vertex,
++          .buffer =
++              wgpu::BufferBindingLayout{
++                  .type = wgpu::BufferBindingType::Uniform,
++              },
++      },
++  };
++  static constexpr wgpu::BindGroupLayoutDescriptor depthBindGroupLayoutDescriptorMS{
++      .label = "TexCopyConv Depth MS Bind Group Layout",
++      .entryCount = depthBindGroupLayoutEntriesMS.size(),
++      .entries = depthBindGroupLayoutEntriesMS.data(),
++  };
++  g_depthBindGroupLayoutMS = g_device.CreateBindGroupLayout(&depthBindGroupLayoutDescriptorMS);
++
+   g_blitPipeline = create_pipeline({GX_TF_RGBA8, FragPassthrough, webgpu::g_efbFormat, "TexCopyConv Blit"},
+                                    ShaderPreamble, g_bindGroupLayout);
+   for (const auto& conv : ConvPipelines) {
+@@ -571,6 +609,7 @@ void initialize() {
+   if (webgpu::g_hasCoreFeatures) {
+     for (const auto& conv : DepthConvPipelines) {
+       g_pipelines[conv.fmt] = create_pipeline(conv, DepthShaderPreamble, g_depthBindGroupLayout);
++      g_depthPipelinesMS[conv.fmt] = create_pipeline(conv, DepthShaderPreambleMS, g_depthBindGroupLayoutMS);
+       if (conv.outputFormat != to_wgpu(conv.fmt)) {
+         Log.fatal("Output format mismatch for {}", conv.fmt);
+       }
+@@ -603,6 +642,8 @@ void shutdown() {
+   g_blitPipeline = {};
+   g_bindGroupLayout = {};
+   g_depthBindGroupLayout = {};
++  g_depthBindGroupLayoutMS = {};
++  g_depthPipelinesMS.clear();
+   g_nearestSampler = {};
+   g_linearSampler = {};
+   g_depthSnapshotBindGroupLayout = {};
+@@ -634,7 +675,7 @@ static void execute(const wgpu::CommandEncoder& cmd, const ConvRequest& req, con
+         },
+     };
+     const wgpu::BindGroupDescriptor bindGroupDescriptor{
+-        .layout = g_depthBindGroupLayout,
++        .layout = req.multisampled ? g_depthBindGroupLayoutMS : g_depthBindGroupLayout,
+         .entryCount = bindGroupEntries.size(),
+         .entries = bindGroupEntries.data(),
+     };
+@@ -687,6 +728,18 @@ static void execute(const wgpu::CommandEncoder& cmd, const ConvRequest& req, con
+ }
+ 
+ void run(const wgpu::CommandEncoder& cmd, const ConvRequest& req) {
++  if (req.multisampled && gx::is_depth_format(req.fmt)) {
++    static bool reported = false;
++    if (!reported) {
++      reported = true;
++      Log.info("Depth tex copy from a multisampled EFB: reading sample 0 (format {})", static_cast<int>(req.fmt));
++    }
++    const auto ms = g_depthPipelinesMS.find(req.fmt);
++    if (ms != g_depthPipelinesMS.end()) {
++      execute(cmd, req, ms->second);
++    }
++    return;
++  }
+   const auto it = g_pipelines.find(req.fmt);
+   if (it == g_pipelines.end()) {
+     Log.fatal("No copy conversion pipeline for format {}", static_cast<int>(req.fmt));
+diff --git a/lib/gfx/tex_copy_conv.hpp b/lib/gfx/tex_copy_conv.hpp
+index 9e6c9d2..8831cc2 100644
+--- a/lib/gfx/tex_copy_conv.hpp
++++ b/lib/gfx/tex_copy_conv.hpp
+@@ -28,6 +28,7 @@ struct ConvRequest {
+   Range uniformRange;        // Uniforms
+   TextureHandle dst;         // Destination texture
+   SampleFilter sampleFilter = SampleFilter::Nearest;
++  bool multisampled = false; // depth: srcView is a multisampled depth view (sample 0 is read)
+ };
+ 
+ bool needs_conversion(GXTexFmt fmt);

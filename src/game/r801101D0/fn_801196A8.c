@@ -1,0 +1,22 @@
+#include "m2c_prelude.h"
+
+M2C_UNK fn_8000C060();
+M2C_UNK fn_8000C070();
+M2C_UNK fn_800A8478();
+u32 fn_8013FF94();
+M2C_UNK fn_80140210();
+M2C_UNK fn_8018DB4C();
+extern u8 fn_80119738[0x30];
+
+void fn_801196A8(s8 *arg0) {
+    s32 temp_r31;
+
+    fn_800A8478();
+    fn_8018DB4C();
+    temp_r31 = M2C_FIELD(arg0, s32 *, 0x44);
+    fn_8000C060(temp_r31, fn_80119738);
+    fn_8000C070(temp_r31, 1);
+    if (fn_8013FF94(arg0, 0x40, 0) != 0U) {
+        fn_80140210(arg0, fn_8013FF94(arg0, 0x40, 0), 1);
+    }
+}

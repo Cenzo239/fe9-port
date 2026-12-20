@@ -1,0 +1,17 @@
+Button Icons (mod "button-icons")
+
+The button icons come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl),
+folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
+
+  License: Creative Commons Zero, CC0
+  http://creativecommons.org/publicdomain/zero/1.0/
+
+  "You can use this content for personal, educational, and commercial purposes."
+  Credit: Kenney / www.kenney.nl (not required, given here with thanks).
+
+Three PlayStation icons (Options, Create, PS button: glyphs/ps_*.svg) were drawn for this mod
+and are CC0 as well. No artwork by Microsoft, Sony or Nintendo.
+
+The other icons on the texture sheets (weapons, items, crests) belong to the game and are only
+generated locally from your own copy of the game; they are not covered by this license and are
+not in the repository.

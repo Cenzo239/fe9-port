@@ -1,0 +1,1763 @@
+{
+ "window_chapter2_chap1_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     4,
+     1,
+     119,
+     32
+    ],
+    "text": "Prologue:"
+   },
+   {
+    "box": [
+     136,
+     1,
+     286,
+     32
+    ],
+    "text": "Mercenaries"
+   }
+  ]
+ },
+ "window_chapter2_chap2_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     72,
+     32
+    ],
+    "text": "Ch. 1:"
+   },
+   {
+    "box": [
+     90,
+     1,
+     301,
+     32
+    ],
+    "text": "The Battle Begins"
+   }
+  ]
+ },
+ "window_chapter2_chap3_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     76,
+     27
+    ],
+    "text": "Ch. 2:"
+   },
+   {
+    "box": [
+     154,
+     1,
+     241,
+     27
+    ],
+    "text": "Rescue"
+   }
+  ]
+ },
+ "window_chapter2_chap4_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     0,
+     76,
+     32
+    ],
+    "text": "Ch. 3:"
+   },
+   {
+    "box": [
+     98,
+     0,
+     296,
+     32
+    ],
+    "text": "Pirates Aground"
+   }
+  ]
+ },
+ "window_chapter2_chap5_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     76,
+     27
+    ],
+    "text": "Ch. 4:"
+   },
+   {
+    "box": [
+     102,
+     1,
+     290,
+     27
+    ],
+    "text": "Roadside Battle"
+   }
+  ]
+ },
+ "window_chapter2_chap6_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     74,
+     32
+    ],
+    "text": "Ch. 5:"
+   },
+   {
+    "box": [
+     161,
+     1,
+     237,
+     32
+    ],
+    "text": "Flight!"
+   }
+  ]
+ },
+ "window_chapter2_chap7_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     0,
+     75,
+     26
+    ],
+    "text": "Ch. 6:"
+   },
+   {
+    "box": [
+     93,
+     0,
+     305,
+     26
+    ],
+    "text": "A Brief Diversion"
+   }
+  ]
+ },
+ "window_chapter2_chap8_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     0,
+     76,
+     27
+    ],
+    "text": "Ch. 7:"
+   },
+   {
+    "box": [
+     115,
+     0,
+     283,
+     27
+    ],
+    "text": "Shades of Evil"
+   }
+  ]
+ },
+ "window_chapter2_chap9_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     75,
+     32
+    ],
+    "text": "Ch. 8:"
+   },
+   {
+    "box": [
+     93,
+     1,
+     308,
+     32
+    ],
+    "text": "Despair and Hope"
+   }
+  ]
+ },
+ "window_chapter2_chap10_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     75,
+     27
+    ],
+    "text": "Ch. 9:"
+   },
+   {
+    "box": [
+     161,
+     1,
+     229,
+     27
+    ],
+    "text": "Gallia"
+   }
+  ]
+ },
+ "window_chapter2_chap11_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     27
+    ],
+    "text": "Ch.10:"
+   },
+   {
+    "box": [
+     94,
+     1,
+     296,
+     27
+    ],
+    "text": "Prisoner Release"
+   }
+  ]
+ },
+ "window_chapter2_chap12_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     79,
+     27
+    ],
+    "text": "Ch.11:"
+   },
+   {
+    "box": [
+     97,
+     1,
+     288,
+     27
+    ],
+    "text": "Blood Runs Red"
+   }
+  ]
+ },
+ "window_chapter2_chap13_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     32
+    ],
+    "text": "Ch.12:"
+   },
+   {
+    "box": [
+     102,
+     1,
+     289,
+     32
+    ],
+    "text": "A Strange Land"
+   }
+  ]
+ },
+ "window_chapter2_chap14_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     32
+    ],
+    "text": "Ch.13:"
+   },
+   {
+    "box": [
+     102,
+     1,
+     289,
+     32
+    ],
+    "text": "A Guiding Wind"
+   }
+  ]
+ },
+ "window_chapter2_chap15_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     32
+    ],
+    "text": "Ch.14:"
+   },
+   {
+    "box": [
+     143,
+     1,
+     240,
+     32
+    ],
+    "text": "Training"
+   }
+  ]
+ },
+ "window_chapter2_chap16_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     27
+    ],
+    "text": "Ch.15:"
+   },
+   {
+    "box": [
+     88,
+     1,
+     304,
+     27
+    ],
+    "text": "The Feral Frontier"
+   }
+  ]
+ },
+ "window_chapter2_chap17_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     27
+    ],
+    "text": "Ch.16:"
+   },
+   {
+    "box": [
+     101,
+     1,
+     288,
+     27
+    ],
+    "text": "The Atonement"
+   }
+  ]
+ },
+ "window_chapter2_chap18_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     81,
+     31
+    ],
+    "text": "Ch.17:"
+   },
+   {
+    "box": [
+     127,
+     1,
+     264,
+     31
+    ],
+    "text": "Day Breaks"
+   }
+  ]
+ },
+ "window_chapter2_chap19_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     27
+    ],
+    "text": "Ch.18:"
+   },
+   {
+    "box": [
+     95,
+     1,
+     293,
+     27
+    ],
+    "text": "Crimea Marches"
+   }
+  ]
+ },
+ "window_chapter2_chap20_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     0,
+     82,
+     27
+    ],
+    "text": "Ch.19:"
+   },
+   {
+    "box": [
+     136,
+     0,
+     253,
+     27
+    ],
+    "text": "Entrusted"
+   }
+  ]
+ },
+ "window_chapter2_chap21_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Ch.20:Defending Talrega"
+  ]
+ },
+ "window_chapter2_chap22_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     80,
+     32
+    ],
+    "text": "Ch.21:"
+   },
+   {
+    "box": [
+     102,
+     1,
+     283,
+     32
+    ],
+    "text": "Without a King"
+   }
+  ]
+ },
+ "window_chapter2_chap23_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     83,
+     27
+    ],
+    "text": "Ch.22:"
+   },
+   {
+    "box": [
+     166,
+     1,
+     223,
+     27
+    ],
+    "text": "Solo"
+   }
+  ]
+ },
+ "window_chapter2_chap24_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     83,
+     32
+    ],
+    "text": "Ch.23:"
+   },
+   {
+    "box": [
+     93,
+     1,
+     300,
+     32
+    ],
+    "text": "The Great Bridge"
+   }
+  ]
+ },
+ "window_chapter2_chap25_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     84,
+     27
+    ],
+    "text": "Ch.24:"
+   },
+   {
+    "box": [
+     109,
+     1,
+     284,
+     27
+    ],
+    "text": "Battle Reunion"
+   }
+  ]
+ },
+ "window_chapter2_chap26_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     32
+    ],
+    "text": "Ch.25:"
+   },
+   {
+    "box": [
+     108,
+     1,
+     282,
+     32
+    ],
+    "text": "Strange Lands"
+   }
+  ]
+ },
+ "window_chapter2_chap27_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     83,
+     26
+    ],
+    "text": "Ch.26:"
+   },
+   {
+    "box": [
+     154,
+     1,
+     233,
+     26
+    ],
+    "text": "Clash!"
+   }
+  ]
+ },
+ "window_chapter2_chap28_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     0,
+     82,
+     27
+    ],
+    "text": "Ch.27:"
+   },
+   {
+    "box": [
+     99,
+     0,
+     289,
+     27
+    ],
+    "text": "Moment of Fate"
+   }
+  ]
+ },
+ "window_chapter2_chap30_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     3,
+     1,
+     82,
+     27
+    ],
+    "text": "Ch.28:"
+   },
+   {
+    "box": [
+     106,
+     1,
+     284,
+     27
+    ],
+    "text": "Twisted Tower"
+   }
+  ]
+ },
+ "window_chapter2_chap31_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "parts": [
+   {
+    "box": [
+     4,
+     1,
+     118,
+     32
+    ],
+    "text": "Endgame:"
+   },
+   {
+    "box": [
+     132,
+     1,
+     281,
+     32
+    ],
+    "text": "Repatriation"
+   }
+  ]
+ },
+ "window_chapter2_chap_epi_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Epilogue"
+  ]
+ },
+ "window_chapter2_chap_nodata_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "No Data"
+  ]
+ },
+ "window_chapter2_chap_trial_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Trial Map"
+  ]
+ },
+ "window_chapter2_chap_tut_0": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Chapter"
+  ]
+ },
+ "window_kyoten_title_en_2": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Armory"
+  ]
+ },
+ "window_kyoten_title_en_3": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Support"
+  ]
+ },
+ "window_kyoten_title_en_4": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Shop"
+  ]
+ },
+ "window_kyoten_title_en_5": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Antiques"
+  ]
+ },
+ "window_kyoten_title_en_6": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Convoy"
+  ]
+ },
+ "window_kyoten_title_en_7": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Forge"
+  ]
+ },
+ "window_kyoten_title_en_8": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Skills"
+  ]
+ },
+ "window_kyoten_title_en_9": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Items"
+  ]
+ },
+ "window_kyoten_title_en_11": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Experience"
+  ]
+ },
+ "window_kyoten_title_en_12": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Info"
+  ]
+ },
+ "window_illustroom_1": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Illustrations"
+  ]
+ },
+ "window_movieroom_2": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Movie"
+  ]
+ },
+ "window_soundroom_1": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Sound Room"
+  ]
+ },
+ "window_trialmenu_1": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Trial Map"
+  ]
+ },
+ "window_butai_en.cmp_butai_en_17": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "outline": 1,
+  "lines": [
+   "Base Data",
+   "Unit Stats",
+   "Equipment Data",
+   "Personal Data 1/2",
+   "Personal Data 2/2",
+   "Weapon Level",
+   "Conversation",
+   "Skill",
+   "Animation"
+  ]
+ },
+ "window_butai_en.cmp_butai_en_3": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "parts": [
+   {
+    "box": [
+     7,
+     1,
+     58,
+     24
+    ],
+    "text": "Class"
+   },
+   {
+    "box": [
+     148,
+     1,
+     168,
+     24
+    ],
+    "text": "Lv"
+   },
+   {
+    "box": [
+     186,
+     1,
+     218,
+     24
+    ],
+    "text": "Exp"
+   },
+   {
+    "box": [
+     223,
+     1,
+     251,
+     24
+    ],
+    "text": "HP"
+   },
+   {
+    "box": [
+     256,
+     1,
+     288,
+     24
+    ],
+    "text": "Max"
+   },
+   {
+    "box": [
+     22,
+     24,
+     52,
+     49
+    ],
+    "text": "Str"
+   },
+   {
+    "box": [
+     55,
+     24,
+     87,
+     49
+    ],
+    "text": "Mag"
+   },
+   {
+    "box": [
+     95,
+     24,
+     127,
+     49
+    ],
+    "text": "Skill"
+   },
+   {
+    "box": [
+     139,
+     24,
+     164,
+     49
+    ],
+    "text": "Sp"
+   },
+   {
+    "box": [
+     177,
+     24,
+     207,
+     49
+    ],
+    "text": "Lck"
+   },
+   {
+    "box": [
+     219,
+     24,
+     251,
+     49
+    ],
+    "text": "Def"
+   },
+   {
+    "box": [
+     255,
+     24,
+     287,
+     49
+    ],
+    "text": "Res"
+   },
+   {
+    "box": [
+     10,
+     49,
+     46,
+     72
+    ],
+    "text": "Eqp"
+   },
+   {
+    "box": [
+     148,
+     49,
+     184,
+     72
+    ],
+    "text": "Atk"
+   },
+   {
+    "box": [
+     199,
+     49,
+     230,
+     72
+    ],
+    "text": "Hit"
+   },
+   {
+    "box": [
+     246,
+     49,
+     282,
+     72
+    ],
+    "text": "Avo"
+   },
+   {
+    "box": [
+     14,
+     73,
+     50,
+     96
+    ],
+    "text": "Crit"
+   },
+   {
+    "box": [
+     62,
+     73,
+     96,
+     96
+    ],
+    "text": "Ddg"
+   },
+   {
+    "box": [
+     111,
+     73,
+     144,
+     96
+    ],
+    "text": "Rng"
+   },
+   {
+    "box": [
+     163,
+     73,
+     190,
+     96
+    ],
+    "text": "Mv"
+   },
+   {
+    "box": [
+     210,
+     73,
+     235,
+     96
+    ],
+    "text": "Cn"
+   },
+   {
+    "box": [
+     251,
+     73,
+     281,
+     96
+    ],
+    "text": "Wt"
+   },
+   {
+    "box": [
+     11,
+     97,
+     44,
+     116
+    ],
+    "text": "Trv"
+   },
+   {
+    "box": [
+     144,
+     97,
+     171,
+     116
+    ],
+    "text": "Cd"
+   },
+   {
+    "box": [
+     14,
+     120,
+     43,
+     140
+    ],
+    "text": "Swd"
+   },
+   {
+    "box": [
+     51,
+     120,
+     76,
+     140
+    ],
+    "text": "Lnc"
+   },
+   {
+    "box": [
+     80,
+     120,
+     110,
+     140
+    ],
+    "text": "Axe"
+   },
+   {
+    "box": [
+     114,
+     120,
+     146,
+     140
+    ],
+    "text": "Bow"
+   },
+   {
+    "box": [
+     152,
+     120,
+     178,
+     140
+    ],
+    "text": "Fire"
+   },
+   {
+    "box": [
+     185,
+     120,
+     208,
+     140
+    ],
+    "text": "Th"
+   },
+   {
+    "box": [
+     217,
+     120,
+     243,
+     140
+    ],
+    "text": "Wd"
+   },
+   {
+    "box": [
+     252,
+     120,
+     279,
+     140
+    ],
+    "text": "Stf"
+   },
+   {
+    "box": [
+     7,
+     145,
+     58,
+     164
+    ],
+    "text": "Conv"
+   },
+   {
+    "box": [
+     8,
+     169,
+     50,
+     188
+    ],
+    "text": "Skill"
+   },
+   {
+    "box": [
+     7,
+     193,
+     58,
+     212
+    ],
+    "text": "Class"
+   },
+   {
+    "box": [
+     146,
+     193,
+     195,
+     212
+    ],
+    "text": "Anim"
+   }
+  ]
+ },
+ "window_butai_en.cmp_butai_en_4": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "lines": [
+   "Name",
+   "Class",
+   "Lv",
+   "Exp",
+   "HP",
+   "Max",
+   "Str",
+   "Mag",
+   "Skill",
+   "Sp",
+   "Lck",
+   "Def",
+   "Res",
+   "Eqp",
+   "Atk",
+   "Hit",
+   "Avo",
+   "Crit",
+   "Ddg",
+   "Rng",
+   "Mv",
+   "Cn",
+   "Wt",
+   "Trv",
+   "Cd",
+   "Swd",
+   "Lnc",
+   "Axe",
+   "Bow",
+   "Fire",
+   "Th",
+   "Wd",
+   "Stf",
+   "Conv",
+   "Skill",
+   "Anim"
+  ]
+ },
+ "window_ctrlinfo.cms_8": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Cond"
+  ]
+ },
+ "window_ctrlinfo.cms_9": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Next",
+   "Unit"
+  ]
+ },
+ "window_ctrlinfo.cms_10": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Other",
+   "Unit"
+  ]
+ },
+ "window_ctrlinfo.cms_11": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Map Menu"
+  ]
+ },
+ "window_ctrlinfo.cms_12": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Map Menu"
+  ]
+ },
+ "window_ctrlinfo.cms_13": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Move"
+  ]
+ },
+ "window_ctrlinfo.cms_14": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Status"
+  ]
+ },
+ "window_ctrlinfo.cms_15": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Range: On"
+  ]
+ },
+ "window_ctrlinfo.cms_16": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Range:",
+   "Off"
+  ]
+ },
+ "window_ctrlinfo.cms_17": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Show Range"
+  ]
+ },
+ "window_ctrlinfo.cms_18": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Order"
+  ]
+ },
+ "window_ctrlinfo.cms_19": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Back"
+  ]
+ },
+ "window_ctrlinfo.cms_20": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "End"
+  ]
+ },
+ "window_ctrlinfo.cms_21": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Cancel"
+  ]
+ },
+ "window_ctrlinfo.cms_22": {
+  "font": [
+   "rounded",
+   "arialb",
+   "gill",
+   "optima"
+  ],
+  "outline": 1,
+  "lines": [
+   "Help"
+  ]
+ },
+ "window_terrain_en_5": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Defeat Boss",
+   "Seize",
+   "Rout",
+   "Defense",
+   "Survive",
+   "Escape",
+   "Arrive",
+   "Protect Ike",
+   "???"
+  ]
+ },
+ "window_terrain_en_7": {
+  "font": [
+   "optima",
+   "gill",
+   "avenirm"
+  ],
+  "shadow": [
+   1,
+   1
+  ],
+  "lines": [
+   "Turns"
+  ]
+ },
+ "window_onbt.cms_9": {
+  "font": [
+   "timesb",
+   "georgiab",
+   "palab"
+  ],
+  "outline": 1,
+  "lines": [
+   "NO DAMAGE!"
+  ]
+ },
+ "window_onbt.cms_10": {
+  "font": [
+   "timesb",
+   "georgiab",
+   "palab"
+  ],
+  "outline": 1,
+  "lines": [
+   "MISS!"
+  ]
+ }
+}

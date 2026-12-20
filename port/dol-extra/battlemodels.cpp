@@ -1,0 +1,1405 @@
+/* Battle models on the map (docs/port/MODS.md "Battle models on the map").
+
+   The mod folder <mods>/battle-models/ (tools/mods/battle_models/build_battle_models.py) holds
+   one virtual map-model folder per battle model, files/ymu/bm_<model>/ (skeleton + mesh in
+   pack.cmp, battle textures tex_<k>.tpl, every battle motion), which exist only in the mod
+   (dvd_dol.cpp adds them after the FST), and units.txt, the battle scene's own choice
+   (zdbx/jobList.dbx, zu/<model>_prm.dbx):
+     R <AID | JID | JID,PID> <model>     battle model of a unit
+     M <model> <scale> <tex army0..3>    size on the map, battle texture per army
+     T <model> <PID | AID> <tex>         person / animation set texture
+     Z <model> <PID> <factor>            one person's size on top of M (Brom, Muarim: Enzo)
+     W <model> <factor>                  weapon size of the model (Black Knight, Titania: Enzo)
+     G <model> <motion> ...              battle motions in the folder
+     S / C <model> <joint> ...           mounted: the rider's joints / its cape chains
+     A <model> <joint> <parent> <12 f>   mounted: the right arm at the battle idle (local)
+
+   Hooks (game code, TARGET_PC):
+   - fe9_bm_record: every resolution of a unit's FE8Anim record (the inline resolver after
+     fn_8000D354 "AID_<set>_<weapon>") hands humanoid units a copy of the record whose folder
+     is bm_<model>/ and whose army texture bytes pick the battle textures. The map code then
+     loads skeleton, mesh, textures and motions from there as for any map model.
+   - fe9_bm_motion_path (fn_8004AFD4): the motion file of a copied record: for wait / move /
+     ready / event the unit's map motion retargeted onto the battle skeleton
+     (ymu/bm_<model>/<map folder>/, when the builder made one), else the matching battle
+     motion (atk1 -> at1 / lda, damage -> dam, ...; wait -> poi without a retarget).
+   - fe9_unit_model_scale (fn_8004E040): battle models are smaller than map models; the unit
+     matrix gets the model's size (units.txt) times map.battle_models_scale / 1.8.
+   - fe9_bm_weapon_draw (fn_8004D3A4, after the unit is queued): battle models carry no weapon;
+     the equipped item's xwp/<id>/<id>.cmp is loaded into its own actor, put on the hand node
+     (_r_hand_, bows _l_hand_) as the class change scene does (fn_801EEDB4: actor matrix x node
+     matrix x fn_800656C8 joint orient correction) and queued with the unit. The node index
+     is searched by name here: fn_8006135C only finds nodes the loader marked. fe9_bm_unit_release (fn_8004E9D8 /
+     fn_8004EA60) frees it with the unit model.
+
+   settings.ini: map.battle_models_scale (1.8 = sizes as in units.txt), map.battle_models_weapons
+   (on/off), map.battle_models_weapon_scale, map.battle_models_mount_scale (mounted units),
+   map.battle_models_rider_scale (their rider, about the hips),
+   map.battle_models_wyvern_lance / map.battle_models_pegasus_lance (0..4: how the rider holds the weapon, default 3),
+   map.battle_models_wyvern_saddle (wyvern riders on the saddle, default on),
+   map.battle_models_wyvern_seat (with the saddle off: riders moved back along the spine),
+   map.battle_models_wyvern_arm / map.battle_models_pegasus_arm (the lance arm, 0..3). The mod switch itself is mods.battle-models (restart). FE9_TRACE_BM=1 logs. */
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <algorithm>
+#include <array>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "fe9/endian.h"
+#include "fe9/host.h"
+#include "fe9/mods.h"
+
+extern "C" {
+const char* fe9_user_dir(void);   /* app_mac.cpp */
+int fe9_dvd_exists(const char* path);   /* dvd_dol.cpp */
+/* game code */
+void* fn_8000D354(int8_t* name);
+void* fn_80037D54(void* unit);
+void* fn_8005C82C(char* name, uint16_t flags);
+void fn_8005C7E8(uint32_t handle);
+void fn_8005F4F4(void* actor, int32_t gpath);
+void fn_8005F554(void* actor, void* gspath);
+void fn_8005F494(void* actor, void* tplpath);
+void fn_8005F7B0(void* actor, uint8_t alpha);
+void fn_8006140C(void* actor);
+void fn_800616A0(void* actor);
+int32_t* fn_80061870(void);
+int32_t fn_8006135C(void* actor, void* name);
+void fn_800609DC(uint8_t* actor);
+void fn_8006CAD4(uint8_t* actor);
+void fn_8006D378(void* actor);   /* envelope skinning from the +0x64 matrices */
+void* fn_800656C8(void* nodeEntry, void* out);   /* inverse joint orient of a node (and parents) */
+}
+
+namespace {
+bool trace() { static int t = -1; if (t < 0) t = getenv("FE9_TRACE_BM") ? 1 : 0; return t; }
+
+uint32_t rd32(const void* p, unsigned off) { uint32_t v; memcpy(&v, (const uint8_t*)p + off, 4); return v; }
+void wr32(void* p, unsigned off, uint32_t v) { memcpy((uint8_t*)p + off, &v, 4); }
+const char* str32(const void* p, unsigned off) {
+    uint32_t v = rd32(p, off);
+    return v ? (const char*)fe9_p32(v) : nullptr;
+}
+/* a string the game can keep (window memory) */
+char* winStr(const std::string& s) {
+    char* c = (char*)fe9_alloc(s.size() + 1, 4);
+    memcpy(c, s.c_str(), s.size() + 1);
+    return c;
+}
+
+struct Model {
+    std::string name;
+    float scale = 1.8f;
+    int army[4] = {0, 0, 0, 0};
+    std::map<std::string, int> keyed;   /* PID_ / AID_ -> tex */
+    std::map<std::string, float> psize; /* PID_ -> size factor (Z lines) */
+    float wsize = 1.f;                  /* weapon size factor (W line) */
+    float wsizeT[8] = {1, 1, 1, 1, 1, 1, 1, 1};   /* per item type (V line: model type size) */
+    std::set<std::string> motions;
+    std::vector<std::string> rider;     /* mounted: the rider's joints, "Hips" first (S line) */
+    std::vector<std::vector<std::string>> cloth;   /* the rider's cape / skirt chains (C lines) */
+    struct Arm { std::string joint, parent; float local[12]; };
+    std::vector<Arm> arm;               /* the rider's right arm at the battle idle (A lines) */
+};
+std::map<std::string, Model> gModels;
+std::unordered_map<std::string, std::string> gRules;
+std::string gRoot;   /* the mods folder (units.txt, files/) */
+bool gLoaded, gOn;
+
+void load() {
+    if (gLoaded) return;
+    gLoaded = true;
+    const char* e = getenv("FE9_MODS");
+    if (e && (!strcmp(e, "off") || !strcmp(e, "0"))) return;
+    const char* on = fe9_setting("mods.battle-models");
+    if (on && !strcmp(on, "off")) return;
+    std::string root = getenv("FE9_MODS_DIR") ? getenv("FE9_MODS_DIR") : std::string(fe9_user_dir()) + "/mods";
+    gRoot = root;
+    std::ifstream f(root + "/battle-models/units.txt");
+    if (!f) return;
+    std::string line;
+    while (std::getline(f, line)) {
+        std::istringstream ss(line);
+        std::string tag;
+        ss >> tag;
+        if (tag == "R") {
+            std::string k, m;
+            ss >> k >> m;
+            gRules[k] = m;
+        } else if (tag == "M") {
+            Model md;
+            ss >> md.name >> md.scale >> md.army[0] >> md.army[1] >> md.army[2] >> md.army[3];
+            gModels[md.name] = md;
+        } else if (tag == "W") {
+            std::string m;
+            float z = 1.f;
+            ss >> m >> z;
+            if (ss && z > 0.2f && z < 5.f) gModels[m].wsize = z;
+        } else if (tag == "V") {
+            std::string m;
+            int t = -1;
+            float z = 1.f;
+            ss >> m >> t >> z;
+            if (ss && t >= 0 && t < 8 && z > 0.2f && z < 5.f) gModels[m].wsizeT[t] = z;
+        } else if (tag == "Z") {
+            std::string m, k;
+            float z = 1.f;
+            ss >> m >> k >> z;
+            if (ss && z > 0.2f && z < 5.f) gModels[m].psize[k] = z;
+        } else if (tag == "T") {
+            std::string m, k;
+            int t = 0;
+            ss >> m >> k >> t;
+            gModels[m].keyed[k] = t;
+        } else if (tag == "S") {
+            std::string m, n;
+            ss >> m;
+            while (ss >> n) gModels[m].rider.push_back(n);
+        } else if (tag == "C") {
+            std::string m, n;
+            ss >> m;
+            std::vector<std::string> ch;
+            while (ss >> n) ch.push_back(n);
+            if (!ch.empty()) gModels[m].cloth.push_back(ch);
+        } else if (tag == "A") {
+            std::string m;
+            Model::Arm a;
+            ss >> m >> a.joint >> a.parent;
+            for (float& v : a.local) ss >> v;
+            if (ss) gModels[m].arm.push_back(a);
+        } else if (tag == "G") {
+            std::string m, g;
+            ss >> m;
+            while (ss >> g) gModels[m].motions.insert(g);
+        }
+    }
+    gOn = !gRules.empty();
+    fprintf(stderr, "fe9: battle models: %zu rules, %zu models\n", gRules.size(), gModels.size());
+}
+
+/* copies of FE8Anim records (window memory, never freed): key -> copy */
+std::unordered_map<std::string, uint8_t*> gCopies;
+std::unordered_map<uint32_t, const Model*> gCopyModel;   /* copy (window offset) -> model */
+std::unordered_map<uint32_t, std::string> gCopyFolder;   /* copy -> the original map folder */
+std::unordered_map<std::string, bool> gExists;            /* virtual file -> exists */
+
+struct Weapon {
+    const void* item = nullptr;   /* equipped item data the weapon was loaded for */
+    void* actor = nullptr;
+    uint32_t pack = 0;
+    int node = -1;
+    int type = 0;                 /* item +0x12: 0 sword, 1 lance, 2 axe, 3 bow */
+    uint32_t unitPack = 0;        /* unit +0x164 when loaded: a reloaded unit model drops it */
+};
+struct UnitState {
+    const Model* model = nullptr;
+    Weapon w;
+    std::vector<int> rider;       /* rider node indices (Hips first), for riderPack */
+    std::vector<int> clothOf;     /* per rider node: index into cloth roots or -1 */
+    std::vector<int> clothRoot;   /* cloth chain roots (node indices) */
+    uint32_t riderPack = 0;
+    float riderHips[12];          /* the rider hips matrix as last scaled (not scaled twice) */
+    float riderS = 1.f;           /* the scale the rider's matrices carry now */
+    std::vector<int> spine;       /* wyverns: the mount's spine and neck joints, tail to head */
+    int wing = -1;                /* wyverns: the left wing root joint */
+    int neck = -1;                /* wyverns: the neck joint that carries the saddle */
+    std::vector<int> armIdx, armPar;   /* the A lines' joints and parents (node indices) */
+    std::vector<bool> armUpper;        /* below RightArm (turned when the lance is aimed) */
+    int rArm = -1, rHand = -1;
+    std::string folder;           /* the unit's map folder (its FE8Anim record) */
+    Weapon sh;                    /* the map model's shield on the left hand (shield.cmp) */
+    Weapon ax;                    /* the map model's axe on the right hand (mapaxe.cmp) */
+    uint8_t mapTex[4] = {0, 0, 0, 0};   /* the map model's texture per army (record +0xC) */
+};
+std::unordered_map<uint32_t, UnitState> gUnits;   /* unit (low 32 bits) -> state */
+
+const char* const kSuffix[] = {"_N", "_SW", "_AX", "_HA", "_SP", "_JA", "_BW", "_EX"};
+
+std::string baseAid(const char* n) {
+    std::string s = n;
+    for (const char* x : kSuffix) {
+        size_t l = strlen(x);
+        if (s.size() > l && !strcasecmp(s.c_str() + s.size() - l, x)) return s.substr(0, s.size() - l);
+    }
+    return s;
+}
+
+const Model* modelOf(void* unit, const std::string& aid, std::string* pidOut) {
+    void* person = fe9_p32(rd32(unit, 0x188));
+    void* job = fe9_p32(rd32(unit, 0x18C));
+    if (!person || !job) return nullptr;
+    if (((uint8_t*)unit)[3] & 4) {   /* transformed laguz: the counterpart class, as the resolver */
+        const char* c = str32(job, 0xC);
+        job = c ? fn_8000D354((int8_t*)c) : nullptr;
+        if (!job) return nullptr;
+    }
+    const char* jid = str32(job, 0);
+    const char* pid = str32(person, 0);
+    if (!jid) return nullptr;
+    *pidOut = pid ? pid : "";
+    /* event doubles of a person (PID_TIAMAT_EV in the talk after the prologue, PID_IKE_EV1, ..)
+       take the person's own rules and textures (T lines name the regular PID) */
+    {
+        std::string& po = *pidOut;
+        size_t e = po.rfind("_EV");
+        if (e != std::string::npos && e > 4 && po.find_first_not_of("0123456789", e + 3) == std::string::npos)
+            po.erase(e);
+    }
+    pid = pidOut->empty() ? nullptr : pidOut->c_str();
+    auto it = gRules.find(aid);
+    if (it == gRules.end() && pid) it = gRules.find(std::string(jid) + "," + pid);
+    if (it == gRules.end()) it = gRules.find(jid);
+    if (it == gRules.end()) return nullptr;
+    auto m = gModels.find(it->second);
+    if (m == gModels.end() || m->second.motions.empty()) return nullptr;
+    return &m->second;
+}
+}  // namespace
+
+/* the unit's FE8Anim record -> the copy with the battle model folder (or rec unchanged) */
+extern "C" void* fe9_bm_record(void* unit, void* rec) {
+    load();
+    if (!gOn || !unit || !rec) return rec;
+    const char* name = str32(rec, 0);
+    if (!name) return rec;
+    std::string aid = baseAid(name), pid;
+    const Model* m = modelOf(unit, aid, &pid);
+    UnitState& us = gUnits[(uint32_t)(uintptr_t)unit];
+    us.model = m;
+    {
+        const char* f = str32(rec, 4);
+        std::string fs = f ? f : "";
+        while (!fs.empty() && fs.back() == '/') fs.pop_back();
+        us.folder = fs;
+        memcpy(us.mapTex, (const uint8_t*)rec + 0xC, 4);
+    }
+    if (!m) {
+        if (trace()) fprintf(stderr, "fe9: bm: %s (%s, %s) keeps %s\n", name, pid.c_str(), us.folder.c_str(), us.folder.c_str());
+        return rec;
+    }
+    uint8_t tex[4];
+    auto k = m->keyed.find(aid);
+    if (k == m->keyed.end()) k = m->keyed.find(pid);
+    for (int a = 0; a < 4; a++) tex[a] = (uint8_t)(k != m->keyed.end() ? k->second : m->army[a]);
+    char key[160];
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3]);
+    auto c = gCopies.find(key);
+    if (c != gCopies.end()) return c->second;
+    uint8_t* cp = (uint8_t*)fe9_alloc(0x20, 8);
+    memcpy(cp, rec, 0x14);
+    wr32(cp, 4, fe9_c32(winStr("bm_" + m->name + "/")));
+    memcpy(cp + 0xC, tex, 4);
+    gCopies[key] = cp;
+    gCopyModel[fe9_c32(cp)] = m;
+    {
+        const char* f = str32(rec, 4);   /* the map folder ("lord/"): its retargeted motions */
+        std::string fs = f ? f : "";
+        while (!fs.empty() && fs.back() == '/') fs.pop_back();
+        gCopyFolder[fe9_c32(cp)] = fs;
+    }
+    if (trace()) fprintf(stderr, "fe9: bm: %s -> bm_%s tex %d %d %d %d\n", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3]);
+    return cp;
+}
+
+/* fn_8004AFD4: motion file of a copied record (else NULL: the game's own path) */
+extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
+    auto it = gCopyModel.find((uint32_t)(uintptr_t)rec);   /* the caller may hand the 32-bit value back */
+    if (it == gCopyModel.end()) return nullptr;
+    const Model* m = it->second;
+    if (motion < 0 || motion > 16) motion = 0;
+    int32_t mask;
+    memcpy(&mask, (uint8_t*)rec + 0x10, 4);
+    if (!(mask & (1 << motion))) motion = 6;   /* as the game: a missing motion plays "tackle" */
+    unsigned suf = ((uint8_t*)rec)[8];
+    static char* buf;
+    if (!buf) buf = (char*)fe9_alloc(128, 8);
+    /* standing and walking: the map folder's own motion retargeted onto the battle skeleton
+       (build_battle_models.py -> retarget_map.py), so units stand like map units instead of
+       in the battle stance */
+    static const char* const kMapName[17] = {"wait", "move", 0, 0, 0, 0, 0, 0, "ready", 0, 0, 0, 0, 0, 0, "move2", "event"};
+    static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
+    auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
+    if (kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {
+        char p[128];
+        snprintf(p, sizeof p, "ymu/bm_%s/%s/%s_%s.ga", m->name.c_str(), fit->second.c_str(), kMapName[motion], kMapSuf[suf < 8 ? suf : 0]);
+        auto ex = gExists.find(p);
+        bool have = ex != gExists.end() ? ex->second : (gExists[p] = fe9_dvd_exists(p) != 0);
+        if (have) {
+            snprintf(buf, 128, "%s", p);
+            if (trace()) fprintf(stderr, "fe9: bm motion %d%s -> %s\n", motion, kSuffix[suf < 8 ? suf : 0], buf);
+            return buf;
+        }
+    }
+    static const char* const kWp[] = {"no", "sw", "ax", "ax", "sp", "sp", "ar", "no"};
+    const char* wp = kWp[suf < 8 ? suf : 0];
+    bool ranged = suf == 3 || suf == 5;
+    static const char* const kCodes[17][5] = {
+        {"poi"}, {"mov", "sds", "poi"}, {"at1", "lda"}, {"at2", "at1", "lda"}, {"cr1", "at1", "ldc"},
+        {"at1", "poi"}, {"at1", "poi"}, {"dog", "poi"}, {"poi"}, {"dam", "poi"}, {"poi"}, {"ded", "dam"},
+        {"at1", "poi"}, {"at2", "at1", "poi"}, {"cr2", "cr1", "at1", "ldc"}, {"mov", "sds", "poi"}, {"poi"},
+    };
+    std::vector<std::string> codes;
+    if (ranged && (motion == 2 || motion == 3)) codes.push_back("lda");
+    if (ranged && (motion == 4 || motion == 14)) codes.push_back("ldc");
+    for (const char* c : kCodes[motion])
+        if (c) codes.push_back(c);
+    std::string pick;
+    for (auto& c : codes) {
+        std::string pre = m->name + "_" + c + "_";
+        if (m->motions.count(pre + wp)) { pick = pre + wp; break; }
+        if (m->motions.count(pre + "no")) { pick = pre + "no"; break; }
+        auto lb = m->motions.lower_bound(pre);
+        if (lb != m->motions.end() && !lb->compare(0, pre.size(), pre)) { pick = *lb; break; }
+    }
+    if (pick.empty()) pick = *m->motions.begin();
+    snprintf(buf, 128, "ymu/bm_%s/%s.ga", m->name.c_str(), pick.c_str());
+    if (trace()) fprintf(stderr, "fe9: bm motion %d%s -> %s\n", motion, kSuffix[suf < 8 ? suf : 0], buf);
+    return buf;
+}
+
+/* fn_8004E040: size of the unit model */
+/* map unit heap BMAP_MEM (0x180000, made when a map starts; BMAP_FILE gets the rest of the
+   arena after it): battle skeletons have many more joints than map ones, so their pose
+   buffers filled it on big maps (Ch.15: out of memory in fn_8006140C). Ten times the size with
+   the mod; the arena is 32 MB bigger with the mod (fe9_mod_arena_extra), so BMAP_FILE (the
+   rest of the arena: battle meshes and textures) still grows. */
+/* game memory: 32 MB more arena (os_min.cpp OSGetArenaHi) when the mod is on */
+extern "C" uint32_t fe9_mod_arena_extra(void) {
+    load();
+    return gModels.empty() ? 0 : 0x02000000u;   /* 32 MB: the map heap below is 15 MB with the mod */
+}
+
+extern "C" int32_t fe9_bm_map_heap(int32_t size) {
+    load();
+    /* x10: the late base (Enzo's save, a full army on the base map) filled 4x = 6 MB and 6x
+       with the mod: about 40 units with two battle-model blocks of 0x20000..0x2B000 each (out
+       of memory in fn_8006140C, Linux test 2026-12-17) */
+    return gModels.empty() ? size : size * 10;
+}
+
+extern "C" float fe9_unit_model_scale(void* unit) {
+    float fe9_bm_gallery_scale(void* unit);
+    if (!gOn) return fe9_bm_gallery_scale(unit);   /* the gallery without the mod: map models */
+    auto it = gUnits.find((uint32_t)(uintptr_t)unit);
+    if (it == gUnits.end() || !it->second.model) return fe9_bm_gallery_scale(unit);
+    float s = fe9_setting_float("map.battle_models_scale", 1.8f);
+    s = s < 0.5f ? 0.5f : s > 3.f ? 3.f : s;
+    float k = it->second.model->scale * s / 1.8f * fe9_bm_gallery_scale(unit);
+    if (!it->second.model->psize.empty()) {
+        void* person = fe9_p32(rd32(unit, 0x188));
+        const char* pid = person ? str32(person, 0) : nullptr;
+        auto z = pid ? it->second.model->psize.find(pid) : it->second.model->psize.end();
+        if (z != it->second.model->psize.end()) k *= z->second;
+    }
+    if (!it->second.model->rider.empty()) {
+        /* map.battle_models_mount_scale: mounted units as a whole (horse / pegasus / wyvern
+           and rider) */
+        float ms = fe9_setting_float("map.battle_models_mount_scale", 1.1f);
+        k *= ms < 0.5f ? 0.5f : ms > 3.f ? 3.f : ms;
+    }
+    return k;
+}
+
+/* ---- weapons ---- */
+namespace {
+void weaponFree(Weapon& w) {
+    if (w.actor) fn_800616A0(w.actor);
+    if (w.pack) fn_8005C7E8(w.pack);
+    w = Weapon();
+}
+
+/* item data of the equipped weapon (slot +0), NULL without one */
+}  // namespace
+const void* fe9_bm_gallery_item(void* unit);
+bool fe9_bm_gallery_unarmed(void* unit);
+namespace {
+const void* equipped(void* unit) {
+    /* a gallery page without an item ("-": herons, Nasir): no weapon, not the save unit's */
+    if (fe9_bm_gallery_unarmed(unit)) return nullptr;
+    /* gallery units: the item put in slot 1, also where the unit's own weapon ranks would not
+       let it equip it (the unit slots keep the save's ranks: Titania showed no axe, Enzo) */
+    if (const void* g = fe9_bm_gallery_item(unit)) return g;
+    void* slot = fn_80037D54(unit);
+    if (!slot) return nullptr;
+    return fe9_p32(rd32(slot, 0));
+}
+
+/* node index by name in the actor's skeleton set (fn_8006135C only sees "marked" nodes) */
+int findNode(void* actor, const char* name) {
+    void* set = nullptr;
+    for (void* a = actor; a && !set; a = fe9_p32(rd32(a, 4))) set = fe9_p32(rd32(a, 0x40));
+    if (!set) return -1;
+    int n = (int)rd32(set, 8);
+    uint8_t* e = (uint8_t*)fe9_p32(rd32(set, 0xC));
+    /* the exact name first: Titania's and Jill's models have a mesh node "head" before the
+       joint "Head", so the rider's head joint was never scaled (head inside the body, Enzo) */
+    for (int i = 0; i < n && e; i++) {
+        const char* nm = str32(e + i * 0xF4, 0xF0);
+        if (nm && !strcmp(nm, name)) return i;
+    }
+    for (int i = 0; i < n && e; i++) {
+        const char* nm = str32(e + i * 0xF4, 0xF0);
+        if (nm && !strcasecmp(nm, name)) return i;
+    }
+    if (trace()) {
+        fprintf(stderr, "fe9: bm nodes (%d):", n);
+        for (int i = 0; i < n && i < 40; i++) {
+            const char* nm = str32(e + i * 0xF4, 0xF0);
+            fprintf(stderr, " %s/%x", nm ? nm : "-", rd32(e + i * 0xF4, 0xC));
+        }
+        fprintf(stderr, "\n");
+    }
+    return -1;
+}
+
+bool weaponLoad(UnitState& us, void* unit, const void* item) {
+    Weapon& w = us.w;
+    w.item = item;
+    w.unitPack = rd32(unit, 0x164);
+    if (!item) return false;
+    const char* iid = str32(item, 0);
+    if (trace()) fprintf(stderr, "fe9: bm weapon item %s type %d\n", iid ? iid : "?", ((const uint8_t*)item)[0x12]);
+    if (!iid || strncmp(iid, "IID_", 4)) return false;
+    std::string n = iid + 4;
+    for (char& ch : n) ch = (char)tolower((unsigned char)ch);
+    std::string base = "xwp/" + n + "/" + n;
+    if (!fe9_dvd_exists((base + ".cmp").c_str())) {
+        if (trace()) fprintf(stderr, "fe9: bm weapon %s: no %s.cmp\n", iid, base.c_str());
+        return false;
+    }
+    uint8_t type = ((const uint8_t*)item)[0x12];
+    w.type = type < 8 ? type : 0;
+    void* ua = (uint8_t*)unit + 0x1C;
+    static char* nodeName[2];
+    if (!nodeName[0]) nodeName[0] = winStr("_r_hand_"), nodeName[1] = winStr("_l_hand_");
+    w.node = fn_8006135C(ua, nodeName[type == 3 ? 1 : 0]);
+    if (w.node < 0) w.node = findNode(ua, type == 3 ? "_l_hand_" : "_r_hand_");
+    if (w.node < 0 && type == 3) w.node = findNode(ua, "lhand");
+    if (w.node < 0) {
+        if (trace()) fprintf(stderr, "fe9: bm weapon %s: no hand node\n", iid);
+        return false;
+    }
+    static char* path;
+    if (!path) path = (char*)fe9_alloc(96, 8);
+    snprintf(path, 96, "%s.cmp", base.c_str());
+    void* pk = fn_8005C82C(path, 0);
+    w.pack = pk ? fe9_c32(pk) : 0;
+    w.actor = fn_80061870();
+    snprintf(path, 96, "%s.g", base.c_str());
+    fn_8005F4F4(w.actor, (int32_t)fe9_c32(path));
+    snprintf(path, 96, "%s.gs", base.c_str());
+    fn_8005F554(w.actor, path);
+    snprintf(path, 96, "%s.tpl", base.c_str());
+    fn_8005F494(w.actor, path);
+    fn_8006140C(w.actor);
+    uint32_t f = rd32(w.actor, 0) | 0x8000 | (rd32(ua, 0) & 0x61100000);
+    wr32(w.actor, 0, f);
+    ((uint8_t*)w.actor)[0x87] = ((uint8_t*)ua)[0x87];
+    if (trace()) fprintf(stderr, "fe9: bm weapon %s on %s node %d (unit %p)\n", base.c_str(), type == 3 ? "_l_hand_" : "_r_hand_", w.node, unit);
+    return true;
+}
+
+/* the map model's shield for battle models without one (build_battle_models.py writes
+   ymu/bm_<model>/<map folder>/shield.cmp: the map model with everything but the shield
+   collapsed, its root placed so the shield sits against the battle model's _l_hand_ as the
+   map model holds it; Enzo, gallery review: paladins, halberdiers, Titania) */
+extern "C" uint32_t fn_80060638(void*);
+extern "C" void fn_800688D4(void*, int32_t, void*, int32_t);
+extern "C" int32_t fn_8004B3DC(void*, int32_t);
+
+bool mapPartLoad(UnitState& us, void* unit, Weapon& w, const char* file, const char* hand, const char* tex) {
+    w.item = (const void*)1;
+    w.unitPack = rd32(unit, 0x164);
+    if (!us.model || us.folder.empty()) return false;
+    std::string base = "ymu/bm_" + us.model->name + "/" + us.folder + "/" + file;
+    std::string pack = base, texPre = tex;
+    if (&w == &us.sh) {
+        /* a rider's shield in their armour's colour: shield_<PID>.cmp (Enzo, round 4) with
+           sh_<pid 4..7>.g / .gs and t_<pid 4..7>_<k>.tpl inside: own texture names (a texture
+           is found by name among the loaded packs, Kieran got another rider's) and short ones
+           (a path over 40 characters was not found in the pack and hung the game, round 5) */
+        void* person = fe9_p32(rd32(unit, 0x188));
+        const char* pid = person ? str32(person, 0) : nullptr;
+        if (pid && strlen(pid) > 4 && fe9_dvd_exists((base + "_" + pid + ".cmp").c_str())) {
+            pack = base + "_" + pid;
+            std::string sh(pid + 4, std::min<size_t>(4, strlen(pid + 4)));
+            for (char& c : sh) c = (char)tolower((unsigned char)c);
+            base = base.substr(0, base.rfind('/')) + "/sh_" + sh;
+            texPre = "t_" + sh + "_";
+        }
+    }
+    if (!fe9_dvd_exists((pack + ".cmp").c_str())) return false;
+    void* ua = (uint8_t*)unit + 0x1C;
+    w.node = findNode(ua, hand);
+    if (w.node < 0) return false;
+    static char* path;
+    if (!path) path = (char*)fe9_alloc(128, 8);
+    snprintf(path, 128, "%s.cmp", pack.c_str());
+    void* pk = fn_8005C82C(path, 0);
+    w.pack = pk ? fe9_c32(pk) : 0;
+    w.actor = fn_80061870();
+    snprintf(path, 128, "%s.g", base.c_str());
+    fn_8005F4F4(w.actor, (int32_t)fe9_c32(path));
+    snprintf(path, 128, "%s.gs", base.c_str());
+    fn_8005F554(w.actor, path);
+    /* the map model's texture, as fn_8004EB14 picks it (the army: unit +0x190 -> +8) */
+    void* ar = fe9_p32(rd32(unit, 0x190));
+    int army = ar ? ((const uint8_t*)ar)[8] : 0;
+    snprintf(path, 128, "%s/%s%d.tpl", base.substr(0, base.rfind('/')).c_str(), texPre.c_str(), us.mapTex[army < 4 ? army : 0]);
+    fn_8005F494(w.actor, path);
+    fn_8006140C(w.actor);
+    uint32_t f = rd32(w.actor, 0) | 0x8000 | (rd32(ua, 0) & 0x61100000);
+    wr32(w.actor, 0, f);
+    ((uint8_t*)w.actor)[0x87] = ((uint8_t*)ua)[0x87];
+    /* the map model's material callback, as fn_8004EB14 sets it on the unit: map models
+       take their colours (army) from it; without it the shield came out grey / pale (Enzo,
+       round 3) */
+    if (fe9_setting_bool("map.battle_models_shield_material", 1)) {
+        fn_800688D4((void*)(uintptr_t)fn_80060638(w.actor), 0, (void*)fn_8004B3DC, 0x4000);
+        *(void**)((uint8_t*)w.actor + 0x90) = unit;
+    }
+    if (trace()) fprintf(stderr, "fe9: bm map part %s (unit %p)\n", base.c_str(), unit);
+    return true;
+}
+
+void mtxMul(const float* a, const float* b, float* o) {   /* 3x4 row-major a*b */
+    float r[12];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++)
+            r[i * 4 + j] = a[i * 4] * b[j] + a[i * 4 + 1] * b[4 + j] + a[i * 4 + 2] * b[8 + j] + (j == 3 ? a[i * 4 + 3] : 0.f);
+    memcpy(o, r, sizeof r);
+}
+}  // namespace
+
+extern "C" void fe9_bm_unit_release(void* unit) {
+    auto it = gUnits.find((uint32_t)(uintptr_t)unit);
+    if (it == gUnits.end()) return;
+    weaponFree(it->second.w);
+    weaponFree(it->second.sh);
+    weaponFree(it->second.ax);
+}
+
+bool holdAxes(const Model* md, int k, float* x, float* y, float* z);
+
+/* map.battle_models_wyvern_arm / map.battle_models_pegasus_arm (proposals for Enzo, default
+   0): the rider's right arm. 0 = the retargeted map arm, the weapon turned in the hand to the
+   lance setting; 1 = the battle idle's arm (A lines), the weapon as it is held there; 2 = the
+   battle idle's arm turned about the shoulder so the lance points the lance setting's way;
+   3 = the map arm turned about the shoulder the same way. With 2 and 3 the fist stays round
+   the shaft, the arm aims the lance instead of the lance turning in the hand. */
+void armSettings(const Model* md, int* mode, int* k) {
+    const char* n = md->name.c_str();
+    bool wyv = !strncmp(n, "drk", 3) || !strncmp(n, "drm", 3);
+    bool peg = !strncmp(n, "pek", 3) || !strncmp(n, "fak", 3);
+    *mode = 0;
+    *k = 0;
+    if (!wyv && !peg) return;
+    *mode = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_arm" : "map.battle_models_pegasus_arm", 2.f);
+    *k = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_lance" : "map.battle_models_pegasus_lance", 3.f);
+    if (*mode < 0 || *mode > 3) *mode = 0;
+    if (*mode == 1 && md->arm.empty()) *mode = 0;
+}
+
+void inv34(const float* m, float* o) {
+    float a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+    float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    float r[12] = {(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det, 0.f,
+                   (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det, 0.f,
+                   (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det, 0.f};
+    for (int k = 0; k < 3; k++) r[k * 4 + 3] = -(r[k * 4] * m[3] + r[k * 4 + 1] * m[7] + r[k * 4 + 2] * m[11]);
+    memcpy(o, r, sizeof r);
+}
+
+void armPose(UnitState& us, const Model* md, uint8_t* ua, float* mats, float* env, int mode, int k) {
+    size_t n = us.armIdx.size();
+    if ((mode == 1 || mode == 2) && !n) return;
+    std::vector<float> old(n * 12);
+    for (size_t j = 0; j < n; j++) memcpy(&old[j * 12], mats + us.armIdx[j] * 12, 48);
+    if (mode == 1 || mode == 2)
+        for (size_t j = 0; j < n; j++)   /* parents come first in the A lines */
+            mtxMul(mats + us.armPar[j] * 12, md->arm[j].local, mats + us.armIdx[j] * 12);
+    float zt[3], xt[3], yt[3];
+    if ((mode == 2 || mode == 3) && us.rArm >= 0 && us.rHand >= 0 && holdAxes(md, k, xt, yt, zt)) {
+        /* the lance's direction now: the hand node x the joint orient correction, as the
+           weapon is drawn */
+        void* set = nullptr;
+        for (void* a = ua; a && !set; a = fe9_p32(rd32(a, 4))) set = fe9_p32(rd32(a, 0x40));
+        float fix[12], w[12];
+        if (!set) return;
+        fn_800656C8((uint8_t*)fe9_p32(rd32(set, 0xC)) + us.rHand * 0xF4, fix);
+        mtxMul(mats + us.rHand * 12, fix, w);
+        float u[3] = {w[2], w[6], w[10]};
+        float l = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+        if (l > 0.f) {
+            for (float& c : u) c /= l;
+            /* the shortest turn from u to zt, about the shoulder (Rodrigues) */
+            float ax[3] = {u[1] * zt[2] - u[2] * zt[1], u[2] * zt[0] - u[0] * zt[2], u[0] * zt[1] - u[1] * zt[0]};
+            float sn = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+            float cs = u[0] * zt[0] + u[1] * zt[1] + u[2] * zt[2];
+            float q[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+            if (sn > 1e-4f) {
+                for (float& c : ax) c /= sn;
+                float t = 1.f - cs;
+                float X = ax[0], Y = ax[1], Z = ax[2];
+                float R[9] = {cs + X * X * t, X * Y * t - Z * sn, X * Z * t + Y * sn,
+                              Y * X * t + Z * sn, cs + Y * Y * t, Y * Z * t - X * sn,
+                              Z * X * t - Y * sn, Z * Y * t + X * sn, cs + Z * Z * t};
+                const float* P = mats + us.rArm * 12;
+                float p[3] = {P[3], P[7], P[11]};
+                for (int r = 0; r < 3; r++) {
+                    for (int c = 0; c < 3; c++) q[r * 4 + c] = R[r * 3 + c];
+                    q[r * 4 + 3] = p[r] - (R[r * 3] * p[0] + R[r * 3 + 1] * p[1] + R[r * 3 + 2] * p[2]);
+                }
+            }
+            /* the A lines' joints below RightArm; the map arm: RightArm and every rider joint
+               whose parent chain reaches it */
+            std::vector<int> turn;
+            if (mode == 2) {
+                for (size_t j = 0; j < n; j++)
+                    if (us.armUpper[j]) turn.push_back(us.armIdx[j]);
+            } else {
+                std::set<std::string> under = {"RightArm"};
+                for (const auto& a : md->arm)
+                    if (under.count(a.parent)) under.insert(a.joint);
+                for (const std::string& nm : under) {
+                    int i = findNode(ua, nm.c_str());
+                    if (i >= 0) turn.push_back(i);
+                }
+                if (md->arm.empty()) turn.push_back(us.rArm), turn.push_back(us.rHand);
+            }
+            for (int i : turn) mtxMul(q, mats + i * 12, mats + i * 12);
+            if (mode == 3) {
+                /* the map arm's joints are not in old[]: their env follows with q directly */
+                for (int i : turn) mtxMul(q, env + i * 12, env + i * 12);
+                return;
+            }
+        }
+    }
+    /* the skin: world x inverse bind = new x old^-1 x (old world x inverse bind) */
+    for (size_t j = 0; j < n; j++) {
+        float inv[12], d[12];
+        inv34(&old[j * 12], inv);
+        mtxMul(mats + us.armIdx[j] * 12, inv, d);
+        mtxMul(d, env + us.armIdx[j] * 12, env + us.armIdx[j] * 12);
+    }
+}
+
+/* fn_8004D3A4, right after the unit model was queued for drawing */
+/* map.battle_models_rider_scale: the rider of a mounted unit, relative to the mount, scaled
+   about the rider's hips (so it stays in the saddle). The unit's node matrices (model space,
+   unit +0x1C +0x60) were just posed by fn_8006CAD4 / fn_80060638, the meshes are drawn from
+   them later (fn_80067708 queues the draw): the rider's ones are scaled here. A matrix the
+   game did not pose again (paused) is recognised by the hips and left alone. */
+void riderScale(UnitState& us, void* unit) {
+    const Model* md = us.model;
+    us.riderS = 1.f;
+    if (md->rider.empty()) return;
+    float s = fe9_setting_float("map.battle_models_rider_scale", 1.3f);
+    s = s < 0.5f ? 0.5f : s > 3.f ? 3.f : s;
+    /* map.battle_models_wyvern_seat: a wyvern's rider moved back along its spine, 0 = the
+       battle model's seat (on the neck), 1 = above the wing roots; the height follows the
+       spine, so the rider stays on the back (Enzo wants to see Jill further back) */
+    bool wyv = !strncmp(md->name.c_str(), "drk", 3) || !strncmp(md->name.c_str(), "drm", 3);
+    float seat = wyv ? fe9_setting_float("map.battle_models_wyvern_seat", 0.f) : 0.f;
+    seat = seat < 0.f ? 0.f : seat > 2.f ? 2.f : seat;
+    /* map.battle_models_wyvern_saddle (default on): the rider sits on the wyvern's saddle
+       (the yellow / gold part on the neck) as in the battle scene; the seat setting is then
+       not used. The map motions moved the rider's hips below the saddle, into the neck (Enzo) */
+    bool saddle = wyv && fe9_setting_bool("map.battle_models_wyvern_saddle", 1);
+    if (saddle) seat = 0.f;
+    int armMode = 0, lanceK = 0;
+    armSettings(md, &armMode, &lanceK);
+    if (s == 1.f && seat == 0.f && !saddle && !armMode) return;
+    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint32_t buf = rd32(ua, 0x60);
+    if (!buf) return;
+    if (us.riderPack != rd32(unit, 0x164)) {
+        us.riderPack = rd32(unit, 0x164);
+        us.rider.clear();
+        us.clothOf.clear();
+        us.clothRoot.clear();
+        std::map<int, int> chainOf;
+        for (const auto& ch : md->cloth) {
+            int root = findNode(ua, ch[0].c_str());
+            if (root < 0) continue;
+            int k = (int)us.clothRoot.size();
+            us.clothRoot.push_back(root);
+            for (const std::string& n : ch) {
+                int i = findNode(ua, n.c_str());
+                if (i >= 0) chainOf[i] = k;
+            }
+        }
+        for (const std::string& n : md->rider) {
+            int i = findNode(ua, n.c_str());
+            if (i >= 0) {
+                us.rider.push_back(i);
+                auto c = chainOf.find(i);
+                us.clothOf.push_back(c == chainOf.end() ? -1 : c->second);
+            } else if (us.rider.empty()) break;   /* no hips */
+        }
+        memset(us.riderHips, 0, sizeof us.riderHips);
+        us.spine.clear();
+        static const char* const kSpine[] = {"prefix_Hips", "prefix_Spine", "prefix_Spine1", "prefix_Spine2",
+                                             "prefix_Neck", "prefix_Neck1", "prefix_Neck2", "prefix_Head"};
+        for (const char* n : kSpine) {
+            int i = findNode(ua, n);
+            if (i >= 0) us.spine.push_back(i);
+        }
+        us.wing = findNode(ua, "prefix_l_wing_bone_01");
+        us.neck = findNode(ua, "prefix_Neck");
+        us.armIdx.clear();
+        us.armPar.clear();
+        us.armUpper.clear();
+        us.rArm = findNode(ua, "RightArm");
+        us.rHand = findNode(ua, "_r_hand_");
+        std::set<std::string> upper = {"RightArm"};
+        for (const auto& a : md->arm) {
+            int i = findNode(ua, a.joint.c_str()), p = findNode(ua, a.parent.c_str());
+            if (i < 0 || p < 0) { us.armIdx.clear(); break; }
+            us.armIdx.push_back(i);
+            us.armPar.push_back(p);
+            if (upper.count(a.parent)) upper.insert(a.joint);
+            us.armUpper.push_back(upper.count(a.joint) > 0);
+        }
+    }
+    if (us.rider.empty()) return;
+    float* mats = (float*)fe9_p32(buf);
+    float* h = mats + us.rider[0] * 12;
+    if (!memcmp(h, us.riderHips, sizeof us.riderHips)) {
+        us.riderS = s;
+        return;
+    }
+    us.riderS = s;
+    float p[3] = {h[3], h[7], h[11]};
+    float d[3] = {0.f, 0.f, 0.f};
+    uint32_t envp = 0, anim = 0;
+    for (void* a = ua; a && !envp; a = fe9_p32(rd32(a, 4))) envp = rd32(a, 0x64);
+    for (void* a = ua; a && !anim; a = fe9_p32(rd32(a, 4))) anim = rd32(a, 0x48);
+    float* env = envp ? (float*)fe9_p32(envp) : nullptr;
+    if (saddle && env && us.neck >= 0) {
+        /* the saddle's seat in the wyvern's bind pose: the middle of the saddle's top between
+           its back and front edges (the saddle: the body mesh's triangles in the gold texture
+           island at u 0.74..1, v 0.28..0.52, skinned to prefix_Neck; the same geometry for
+           drk1, drk2 and drm1, only the colour differs); it moves with the
+           neck's skin matrix (unit +0x64: world x inverse bind). The rider's hips go where
+           they are in the battle idle relative to that point: 0.69 above and 0.24 behind,
+           times the rider scale (the rider is scaled about the hips) */
+        static const float kSeat[3] = {0.f, 16.625f, 3.562f}, kHips[3] = {0.f, 0.687f, -0.24f};
+        const float* e = env + us.neck * 12;
+        for (int r = 0; r < 3; r++) {
+            float t = e[r * 4 + 0] * kSeat[0] + e[r * 4 + 1] * kSeat[1] + e[r * 4 + 2] * kSeat[2] + e[r * 4 + 3];
+            d[r] = t + s * kHips[r] - p[r];
+        }
+    }
+    if (seat > 0.f && us.spine.size() >= 2 && us.wing >= 0) {
+        float zt = p[2] + seat * (mats[us.wing * 12 + 11] - p[2]);
+        auto spineY = [&](float z) {   /* the spine's height at z, piecewise linear */
+            float y = mats[us.spine[0] * 12 + 7];
+            for (size_t i = 0; i + 1 < us.spine.size(); i++) {
+                const float* a = mats + us.spine[i] * 12;
+                const float* b = mats + us.spine[i + 1] * 12;
+                if (i == 0 && z <= a[11]) return a[7];
+                if (z >= a[11] && z <= b[11] && b[11] > a[11]) return a[7] + (z - a[11]) / (b[11] - a[11]) * (b[7] - a[7]);
+                y = b[7];
+            }
+            return y;
+        };
+        /* the back is thin at the neck (the rider straddles it, hips below the neck joints)
+           and thick at the wing roots: the height above the spine goes from the seat's to the
+           wing roots' (the top of the shoulders) and stays at that behind them */
+        float wz = mats[us.wing * 12 + 11];
+        float t0 = p[1] - spineY(p[2]), t1 = mats[us.wing * 12 + 7] - spineY(wz);
+        float f = wz != p[2] ? (zt - p[2]) / (wz - p[2]) : 1.f;
+        f = f < 0.f ? 0.f : f > 1.f ? 1.f : f;
+        d[1] = spineY(zt) + t0 + f * (t1 - t0) - p[1];
+        d[2] = zt - p[2];
+    }
+    /* per model seat corrections in model space (+x the rider's left, +y up, +z forward;
+       Enzo, gallery review 2026-12-18: Marcia's falcon knight sat in the pegasus, Astrid's
+       bow knight to the right of the saddle). FE9_BM_SEAT="fak2:0,2,0;kni2:1,0,0" overrides
+       for tuning */
+    {
+        static std::map<std::string, std::array<float, 3>> seatFix;
+        static bool seatInit;
+        if (!seatInit) {
+            seatInit = true;
+            seatFix["fak2"] = {0.f, 2.5f, 0.f};
+            seatFix["kni1"] = {-0.75f, 0.f, 0.f};
+            seatFix["kni2"] = {-0.75f, 0.f, 0.f};
+            seatFix["asn2"] = {0.f, -3.f, 0.f};   /* round 10: Ashnard's 2nd form sat above the dragon */
+            if (const char* e = getenv("FE9_BM_SEAT")) {
+                std::string all = e;
+                size_t a = 0;
+                while (a < all.size()) {
+                    size_t b = all.find(';', a);
+                    if (b == std::string::npos) b = all.size();
+                    std::string it = all.substr(a, b - a);
+                    size_t c = it.find(':');
+                    float v[3] = {0, 0, 0};
+                    if (c != std::string::npos && sscanf(it.c_str() + c + 1, "%f,%f,%f", &v[0], &v[1], &v[2]) == 3)
+                        seatFix[it.substr(0, c)] = {v[0], v[1], v[2]};
+                    a = b + 1;
+                }
+            }
+        }
+        auto it = seatFix.find(md->name);
+        if (it != seatFix.end())
+            for (int r = 0; r < 3; r++) d[r] += it->second[r];
+    }
+    /* the envelope (skinned) meshes were already skinned by fn_800609DC from the +0x64
+       matrices (world x inverse bind) before this: those get the same change (a scale about
+       the hips is a left multiply, so it carries over to world x inverse bind) and the skin
+       is done again. Before, only the rigid parts and the weapon grew: the weapon floated
+       beside the unscaled hand (Enzo) */
+    /* capes and skirts (C lines) keep their size and only move with their root: scaled, they
+       reached into the horse */
+    std::vector<float> root(us.clothRoot.size() * 3);
+    for (size_t k = 0; k < us.clothRoot.size(); k++)
+        for (int r = 0; r < 3; r++) root[k * 3 + r] = mats[us.clothRoot[k] * 12 + r * 4 + 3];
+    for (size_t j = 0; j < us.rider.size(); j++) {
+        float* m = mats + us.rider[j] * 12;
+        float* e = env ? env + us.rider[j] * 12 : nullptr;
+        int k = us.clothOf[j];
+        for (int r = 0; r < 3; r++) {
+            if (k >= 0) {
+                float q = root[k * 3 + r];
+                float dq = p[r] + d[r] + s * (q - p[r]) - q;   /* moved with the scaled root */
+                m[r * 4 + 3] += dq;
+                if (e) e[r * 4 + 3] += dq;
+                continue;
+            }
+            for (int c = 0; c < 3; c++) m[r * 4 + c] *= s;
+            m[r * 4 + 3] = p[r] + d[r] + s * (m[r * 4 + 3] - p[r]);
+            if (e) {
+                for (int c = 0; c < 3; c++) e[r * 4 + c] *= s;
+                e[r * 4 + 3] = p[r] + d[r] + s * (e[r * 4 + 3] - p[r]);
+            }
+        }
+    }
+    if (armMode && env) armPose(us, md, ua, mats, env, armMode, lanceK);
+    memcpy(us.riderHips, h, sizeof us.riderHips);
+    if (env && anim && rd32(fe9_p32(anim), 0x48)) fn_8006D378(ua);
+}
+
+/* map.battle_models_wyvern_lance / map.battle_models_pegasus_lance (0 = as the map model):
+   how a wyvern / pegasus rider holds the weapon, since the map model's hold hides Jill's
+   lance behind her body and the wing (Enzo picked 3, the default). The grip stays in the hand, only the
+   direction changes; directions in model space (the mount faces +z, the rider's right is -x):
+   1 upright at her right side, tip up; 2 couched forward along the neck, tip forward-down;
+   3 out to her right at about 45 degrees; 4 as in the battle scene's idle (poi); 5 back
+   over her right shoulder, tip up; 6 low, tip forward-down and out */
+bool holdAxes(const Model* md, int k, float* x, float* y, float* z) {
+    bool wyv = !strncmp(md->name.c_str(), "drk", 3) || !strncmp(md->name.c_str(), "drm", 3);
+    if (k <= 0 || k > 6) return false;
+    if (k == 4) {
+        /* the weapon's axes (x, y, z) at the battle idle, measured with FE9_TRACE_BM ("rot")
+           and map.battle_models_map_motions = off; models not measured yet take Jill's
+           (wyverns) or Tanith's (pegasi) */
+        static const struct { const char* n; float r[9]; } kIdle[] = {
+            {"drk2", {0.034f, 0.971f, 0.236f, -0.993f, 0.005f, 0.122f, 0.117f, -0.239f, 0.964f}},
+            {"drk1", {-0.042f, 0.418f, -0.908f, -0.906f, 0.368f, 0.212f, 0.423f, 0.831f, 0.363f}},
+            {"drm1", {0.934f, -0.306f, 0.186f, 0.222f, 0.087f, -0.972f, 0.281f, 0.948f, 0.149f}},
+            {"fak1", {0.813f, 0.524f, -0.256f, -0.569f, 0.618f, -0.544f, -0.126f, 0.587f, 0.799f}},
+        };
+        const float* r = wyv ? kIdle[0].r : kIdle[3].r;
+        for (const auto& e : kIdle)
+            if (md->name == e.n) r = e.r;
+        for (int i = 0; i < 3; i++) { x[i] = r[i]; y[i] = r[3 + i]; z[i] = r[6 + i]; }
+        return true;
+    }
+    /* 5: back over her right shoulder, tip up and out; 6: low, tip forward-down and out */
+    static const float kDir[6][3] = {{-0.15f, 1.f, 0.15f}, {0.f, -0.35f, 1.f}, {-0.7f, 0.7f, 0.25f}, {0.f, 0.f, 0.f},
+                                     {-0.55f, 0.65f, -0.5f}, {-0.55f, -0.35f, 0.75f}};
+    const float* d = kDir[k - 1];
+    float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for (int i = 0; i < 3; i++) z[i] = d[i] / l;
+    float up[3] = {0.f, 1.f, 0.f};
+    if (fabsf(z[1]) > 0.9f) { up[1] = 0.f; up[2] = 1.f; }
+    x[0] = up[1] * z[2] - up[2] * z[1];
+    x[1] = up[2] * z[0] - up[0] * z[2];
+    x[2] = up[0] * z[1] - up[1] * z[0];
+    l = sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    for (int i = 0; i < 3; i++) x[i] /= l;
+    y[0] = z[1] * x[2] - z[2] * x[1];
+    y[1] = z[2] * x[0] - z[0] * x[2];
+    y[2] = z[0] * x[1] - z[1] * x[0];
+    return true;
+}
+
+void holdOverride(const Model* md, float* m) {
+    int mode, k;
+    armSettings(md, &mode, &k);
+    if (mode) return;   /* the arm holds the weapon: it stays as the hand holds it */
+    float x[3], y[3], z[3];
+    if (!holdAxes(md, k, x, y, z)) return;
+    float s = sqrtf(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]);
+    for (int r = 0; r < 3; r++) {
+        m[r * 4 + 0] = x[r] * s;
+        m[r * 4 + 1] = y[r] * s;
+        m[r * 4 + 2] = z[r] * s;
+    }
+}
+
+bool shieldLoad(UnitState& us, void* unit) { return mapPartLoad(us, unit, us.sh, "shield", "_l_hand_", "tex_"); }
+
+/* the map model's axe instead of the xwp axe (warriors, berserkers: their map poleaxe is far
+   longer than the battle axe; round 15, Enzo: "Waffenposition wie im Original") */
+bool mapAxeLoad(UnitState& us, void* unit) { return mapPartLoad(us, unit, us.ax, "mapaxe", "_r_hand_", "axt_"); }
+
+void mapPartDraw(UnitState& us, void* unit, Weapon& w);
+void shieldDraw(UnitState& us, void* unit) {
+    static int on = -1;
+    if (on < 0) on = fe9_setting_bool("map.battle_models_shields", 1);
+    if (!on) return;
+    if (us.sh.item && us.sh.unitPack != rd32(unit, 0x164)) us.sh = Weapon();
+    if (!us.sh.item) shieldLoad(us, unit);
+    mapPartDraw(us, unit, us.sh);
+}
+
+/* the equipped axe held where the map model holds its axe (mapaxe.x, build: map_grip_frame):
+   3x4 in the hand frame of the map part actors, map units; nullptr without one */
+const float* gripFrame(UnitState& us) {
+    static std::map<std::string, std::vector<float>> cache;
+    if (!us.model || us.folder.empty()) return nullptr;
+    std::string key = us.model->name + "/" + us.folder;
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        std::vector<float> v;
+        std::ifstream f(gRoot + "/battle-models/files/ymu/bm_" + key + "/mapaxe.x");
+        float x;
+        while (f >> x) v.push_back(x);
+        if (v.size() != 12) v.clear();
+        if (trace()) fprintf(stderr, "fe9: bm grip %s/battle-models/files/ymu/bm_%s/mapaxe.x: %d\n", gRoot.c_str(), key.c_str(), (int)v.size());
+        it = cache.emplace(key, v).first;
+    }
+    return it->second.empty() ? nullptr : it->second.data();
+}
+
+/* 1 when the map axe was drawn (the xwp weapon is then left out): only with
+   map.battle_models_map_axe (round 16, Enzo: the equipped axe's model, at the map axe's place) */
+bool mapAxeDraw(UnitState& us, void* unit, const void* item) {
+    if (!item || ((const uint8_t*)item)[0x12] != 2) return false;
+    static int on = -1;
+    if (on < 0) on = fe9_setting_bool("map.battle_models_map_axe", 0);
+    if (!on) return false;
+    if (us.ax.item && us.ax.unitPack != rd32(unit, 0x164)) us.ax = Weapon();
+    if (!us.ax.item) mapAxeLoad(us, unit);
+    if (!us.ax.actor) return false;
+    mapPartDraw(us, unit, us.ax);
+    return true;
+}
+
+void mapPartDraw(UnitState& us, void* unit, Weapon& w) {
+    if (!w.actor) return;
+    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint32_t buf = rd32(ua, 0x60);
+    if (!buf) return;
+    const float* node = (const float*)((uint8_t*)fe9_p32(buf) + w.node * 0x30);
+    float m[12], fix[12];
+    void* set = nullptr;
+    for (void* a = ua; a && !set; a = fe9_p32(rd32(a, 4))) set = fe9_p32(rd32(a, 0x40));
+    if (!set) return;
+    fn_800656C8((uint8_t*)fe9_p32(rd32(set, 0xC)) + w.node * 0xF4, fix);
+    mtxMul(node, fix, m);
+    /* the shield is in map model units (build: map_shield): the hand's rotation without its
+       scale (rider scale too), over the battle model's size in the unit matrix */
+    float fe9_bm_gallery_scale(void* unit);
+    float k = fe9_unit_model_scale(unit) / fe9_bm_gallery_scale(unit);
+    for (int c = 0; c < 3; c++) {
+        float l = sqrtf(m[c] * m[c] + m[4 + c] * m[4 + c] + m[8 + c] * m[8 + c]);
+        if (l > 1e-6f) for (int r = 0; r < 3; r++) m[r * 4 + c] /= l * k;
+    }
+    mtxMul((const float*)(ua + 0x10), m, m);
+    memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
+    memcpy((uint8_t*)w.actor + 8, ua + 8, 3);
+    if (rd32(unit, 0x1A0) & 1)
+        for (int k = 0; k < 3; k++) ((uint8_t*)w.actor)[8 + k] = (uint8_t)(((uint8_t*)w.actor)[8 + k] * 0.5f);
+    fn_8005F7B0(w.actor, ua[0xB]);
+    fn_800609DC((uint8_t*)w.actor);
+    fn_8006CAD4((uint8_t*)w.actor);
+}
+
+/* battle-model parts not drawn on the map: their joints' skin matrices (+0x64, world x
+   inverse bind) collapsed onto the joint, then the envelope is skinned again. Soren's sage
+   staff (skinned to the mantoM chain, longer than he is tall) stood out like a lance behind
+   him (round 10, Enzo: "Mehr wie das Original"); a zero scale in the motion was not taken.
+   FE9_BM_HIDE="model:node,node;..." overrides the list for tuning */
+void hideParts(UnitState& us, void* unit) {
+    static const struct { const char* model; const char* node; } kHide[] = {{"sase", "mantoM1"}, {"sase", "mantoM2"}, {"sase", "mantoM3"}, {"sase", "mantoM4"}};
+    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint32_t envp = 0, anim = 0;
+    for (void* a = ua; a && !envp; a = fe9_p32(rd32(a, 4))) envp = rd32(a, 0x64);
+    for (void* a = ua; a && !anim; a = fe9_p32(rd32(a, 4))) anim = rd32(a, 0x48);
+    if (!envp) return;
+    float* env = (float*)fe9_p32(envp);
+    uint32_t buf = rd32(ua, 0x60);
+    float* mats = buf ? (float*)fe9_p32(buf) : nullptr;
+    bool any = false;
+    std::vector<std::pair<std::string, std::string>> list;
+    for (const auto& h : kHide) list.push_back({h.model, h.node});
+    if (const char* e = getenv("FE9_BM_HIDE")) {   /* "model:node,node;model:node" for tuning */
+        list.clear();
+        std::string all = e;
+        size_t a = 0;
+        while (a < all.size()) {
+            size_t b = all.find(';', a);
+            if (b == std::string::npos) b = all.size();
+            std::string it = all.substr(a, b - a);
+            size_t c = it.find(':');
+            if (c != std::string::npos) {
+                size_t q = c + 1;
+                while (q <= it.size()) {
+                    size_t r = it.find(',', q);
+                    if (r == std::string::npos) r = it.size();
+                    list.push_back({it.substr(0, c), it.substr(q, r - q)});
+                    q = r + 1;
+                }
+            }
+            a = b + 1;
+        }
+    }
+    for (const auto& h : list) {
+        if (us.model->name != h.first) continue;
+        int i = findNode(ua, h.second.c_str());
+        if (i < 0) continue;
+        /* all its vertices on the joint (world translation from +0x60) */
+        float* e = env + i * 12;
+        const float* m = mats ? mats + i * 12 : nullptr;
+        for (int r = 0; r < 3; r++) {
+            for (int k = 0; k < 3; k++) e[r * 4 + k] = 0.f;
+            if (m) e[r * 4 + 3] = m[r * 4 + 3];
+        }
+        any = true;
+    }
+    /* hanging parts shrunk about the top of their chain (skin matrices scaled about that
+       joint): Geoffrey's caparison (pal1, shared with Oscar and Makalov) hung to the ground
+       over the horse's legs (round 10, Enzo: "Rock fixen"); the motion's scale keys are not
+       taken by the game. FE9_BM_SHRINK=s overrides the factor for tuning */
+    static const struct { const char* model; const char* prefix; float s; } kShrink[] = {
+        {"pal1", "Horse_LF_cape_0", 0.6f}, {"pal1", "Horse_RF_cape_0", 0.6f},
+        {"pal1", "Horse_LB_cape_0", 0.6f}, {"pal1", "Horse_RB_cape_0", 0.6f}};
+    static float shrinkEnv = getenv("FE9_BM_SHRINK") ? (float)atof(getenv("FE9_BM_SHRINK")) : 0.f;
+    for (const auto& k : kShrink) {
+        if (us.model->name != k.model || !mats) continue;
+        float sc = shrinkEnv > 0.f ? shrinkEnv : k.s;
+        int top = findNode(ua, (std::string(k.prefix) + "1").c_str());
+        if (top < 0) continue;
+        float p[3] = {mats[top * 12 + 3], mats[top * 12 + 7], mats[top * 12 + 11]};
+        for (int j = 1; j <= 3; j++) {
+            int i = findNode(ua, (std::string(k.prefix) + std::to_string(j)).c_str());
+            if (i < 0) continue;
+            float* e = env + i * 12;
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) e[r * 4 + c] *= sc;
+                e[r * 4 + 3] = p[r] + sc * (e[r * 4 + 3] - p[r]);
+            }
+            any = true;
+        }
+    }
+    if (any && anim && rd32(fe9_p32(anim), 0x48)) fn_8006D378(ua);
+}
+
+extern "C" void fe9_bm_weapon_draw(void* unit) {
+    if (!gOn) return;
+    auto it = gUnits.find((uint32_t)(uintptr_t)unit);
+    if (it == gUnits.end() || !it->second.model) return;
+    riderScale(it->second, unit);
+    hideParts(it->second, unit);
+    shieldDraw(it->second, unit);
+    static int on = -1;
+    if (on < 0) on = fe9_setting_bool("map.battle_models_weapons", 1);
+    if (!on) return;
+    UnitState& us = it->second;
+    const void* item = equipped(unit);
+    if (mapAxeDraw(us, unit, item)) return;
+    if (us.w.actor && us.w.unitPack != rd32(unit, 0x164)) {
+        /* the unit model was reloaded: its old actor data may be gone, drop without freeing */
+        us.w = Weapon();
+    }
+    if (item != us.w.item || (!us.w.actor && us.w.unitPack != rd32(unit, 0x164))) {
+        weaponFree(us.w);
+        weaponLoad(us, unit, item);
+    }
+    Weapon& w = us.w;
+    if (!w.actor) return;
+    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint32_t buf = rd32(ua, 0x60);
+    if (!buf) return;
+    const float* node = (const float*)((uint8_t*)fe9_p32(buf) + w.node * 0x30);
+    /* as the class change scene (fn_801EEDB4): actor x node matrix x joint orient correction */
+    float m[12], fix[12];
+    void* set = nullptr;
+    for (void* a = ua; a && !set; a = fe9_p32(rd32(a, 4))) set = fe9_p32(rd32(a, 0x40));
+    if (!set) return;
+    fn_800656C8((uint8_t*)fe9_p32(rd32(set, 0xC)) + w.node * 0xF4, fix);
+    mtxMul(node, fix, m);
+    /* map.battle_models_weapon_scale: battle weapons are much smaller than the map models'
+       weapons; scaled about the grip (the weapon model's origin) */
+    float ws = fe9_setting_float("map.battle_models_weapon_scale", 1.f);
+    ws = ws < 0.5f ? 0.5f : ws > 3.f ? 3.f : ws;
+    /* a rider's hand carries map.battle_models_rider_scale: the weapon keeps the size of an
+       infantry unit's (Enzo) */
+    ws /= us.riderS;
+    ws *= us.model->wsize * us.model->wsizeT[w.type];
+    if (ws != 1.f)
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++) m[r * 4 + c] *= ws;
+    holdOverride(us.model, m);
+    if (const float* D = w.type == 2 ? gripFrame(us) : nullptr) {
+        /* the hand frame of the map part actors (mapPartDraw): rotation without scale, over
+           the battle model's size; then the grip frame; the weapon keeps its own scale */
+        float h[12], g[12];
+        mtxMul(node, fix, h);
+        float fe9_bm_gallery_scale(void* unit);
+        float k = fe9_unit_model_scale(unit) / fe9_bm_gallery_scale(unit);
+        for (int c = 0; c < 3; c++) {
+            float l = sqrtf(h[c] * h[c] + h[4 + c] * h[4 + c] + h[8 + c] * h[8 + c]);
+            if (l > 1e-6f) for (int r = 0; r < 3; r++) h[r * 4 + c] /= l * k;
+        }
+        mtxMul(h, D, g);
+        for (int c = 0; c < 3; c++) {
+            float lm = sqrtf(m[c] * m[c] + m[4 + c] * m[4 + c] + m[8 + c] * m[8 + c]);
+            float lg = sqrtf(g[c] * g[c] + g[4 + c] * g[4 + c] + g[8 + c] * g[8 + c]);
+            for (int r = 0; r < 3; r++) m[r * 4 + c] = lg > 1e-6f ? g[r * 4 + c] / lg * lm : m[r * 4 + c];
+        }
+        /* held near the end of the handle as the map axe (xwp handles reach 1.8 below their
+           origin): the blade higher up, where the map axe's is */
+        static float sh = -1.f;
+        if (sh < 0.f) { const char* e = getenv("FE9_BM_GRIP_SHIFT"); sh = e ? (float)atof(e) : 1.3f; }
+        for (int r = 0; r < 3; r++) m[r * 4 + 3] = g[r * 4 + 3] + m[r * 4 + 2] * sh;
+    }
+    if (trace() && strchr("dpf", us.model->name[0])) {
+        static std::map<std::string, int> cnt;
+        if (cnt[us.model->name]++ % 300 == 0) {
+            float l[3];
+            for (int c = 0; c < 3; c++) l[c] = sqrtf(m[c] * m[c] + m[4 + c] * m[4 + c] + m[8 + c] * m[8 + c]);
+            fprintf(stderr, "fe9: bm weapon rot %s {%.3ff, %.3ff, %.3ff, %.3ff, %.3ff, %.3ff, %.3ff, %.3ff, %.3ff}\n", us.model->name.c_str(),
+                    m[0] / l[0], m[4] / l[0], m[8] / l[0], m[1] / l[1], m[5] / l[1], m[9] / l[1], m[2] / l[2], m[6] / l[2], m[10] / l[2]);
+        }
+    }
+    mtxMul((const float*)(ua + 0x10), m, m);
+    memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
+    memcpy((uint8_t*)w.actor + 8, ua + 8, 3);   /* colour */
+    if (rd32(unit, 0x1A0) & 1) {
+        /* a greyed-out unit (moved): its material callback (fn_8004B3DC) draws it from the
+           texture's green channel; that callback needs the unit's army texture atlas, which
+           the weapon has not, so the weapon is dimmed with the actor colour instead */
+        for (int k = 0; k < 3; k++) ((uint8_t*)w.actor)[8 + k] = (uint8_t)(((uint8_t*)w.actor)[8 + k] * 0.5f);
+    }
+    fn_8005F7B0(w.actor, ua[0xB]);
+    fn_800609DC((uint8_t*)w.actor);
+    fn_8006CAD4((uint8_t*)w.actor);
+    if (trace()) {
+        static int n;
+        if (n++ % 600 == 0)
+        {
+            auto nrm = [](const float* a, int c) { return sqrtf(a[c] * a[c] + a[4 + c] * a[4 + c] + a[8 + c] * a[8 + c]); };
+            const float* u = (const float*)(ua + 0x10);
+            fprintf(stderr, "fe9: bm weapon unit %p node %d at (%.2f %.2f %.2f) scale %.3f %.3f %.3f; unit (%.2f %.2f %.2f) scale %.3f; node t (%.2f %.2f %.2f) scale %.3f %.3f %.3f; fix scale %.3f\n",
+                    unit, w.node, m[3], m[7], m[11], nrm(m, 0), nrm(m, 1), nrm(m, 2), u[3], u[7], u[11], nrm(u, 0),
+                    node[3], node[7], node[11], nrm(node, 0), nrm(node, 1), nrm(node, 2), nrm(fix, 0));
+        }
+    }
+}
+
+/* ---- model gallery (test aid; docs/port/MODS.md "Model gallery") ----
+   FE9_BM_GALLERY=<file> lists pages of unit versions:
+     P <name>                          a new page
+     E <PID> <JID> <IID|-> [label]     a version: person, class (a transformed laguz: the
+                                       transformed class), equipped item
+   FE9_PAD_CTL commands (on a map, player phase):
+     bmpage N     the first player units on the map become page N's versions (person, class,
+                  item in slot 1 equipped; the unit model is reloaded) and stand in a row at
+                  the map cursor, 'bmspace' tiles apart; every other unit is moved out of sight. The units' real records are changed: never save after it.
+     bmyaw DEG    all page units face DEG (0 = as yaw 0 of the unit matrix, 90, 180, ...)
+     bmwalk 0|1   stand (wait motion) or walk (move motion, in place); reloads the models
+     bmspace F    distance between the versions (tiles, default 1.6)
+     bmshift DX DY  move the row (tiles from the map cursor)
+     bmscale F    the page's models F times their size (to look closer) */
+namespace {
+struct GalEntry { std::string pid, jid, iid; };
+std::vector<std::vector<GalEntry>> gGal;
+bool gGalLoaded;
+int gGalPage = -1;
+float gGalYaw;
+bool gGalWalk;
+float gGalSpace = 1.6f, gGalShift[2], gGalScale = 1.f;
+std::unordered_map<uint32_t, int> gGalUnit;   /* unit -> index in the page (-1: hidden) */
+std::unordered_map<uint32_t, void*> gGalItem; /* unit -> the page's item (nullptr: none) */
+std::vector<uint8_t*> gGalPtrs;               /* the page's units */
+
+extern "C" void fn_8004E9D8(void* unit, int32_t arg);
+extern "C" void* fn_800951D0(void* unit, int32_t arg);
+extern "C" void fn_80050C90(void* unit);
+extern "C" void fn_80050C50(void* unit, float x, float y);   /* map position (tile + 0.5) and height */
+
+void galLoad() {
+    if (gGalLoaded) return;
+    gGalLoaded = true;
+    const char* p = getenv("FE9_BM_GALLERY");
+    if (!p) return;
+    std::ifstream f(p);
+    std::string line;
+    while (std::getline(f, line)) {
+        std::istringstream ss(line);
+        std::string tag;
+        ss >> tag;
+        if (tag == "P") gGal.emplace_back();
+        else if (tag == "E" && !gGal.empty()) {
+            GalEntry e;
+            ss >> e.pid >> e.jid >> e.iid;
+            gGal.back().push_back(e);
+        }
+    }
+    fprintf(stderr, "fe9: bm gallery: %zu pages from %s\n", gGal.size(), p);
+}
+
+uint8_t* galUnit(int i) { return (uint8_t*)fe9_win + 0x802B14E4u + (uint32_t)i * 0x280; }
+
+void* lookup(const std::string& id) {
+    static std::unordered_map<std::string, char*> names;
+    char*& w = names[id];
+    if (!w) w = winStr(id);
+    return fn_8000D354((int8_t*)w);
+}
+
+/* the page's units in a row around the map cursor (+ bmshift), the others in the map's corner */
+void galPlace() {
+    float cx = (float)(int)*(float*)((uint8_t*)fe9_win + 0x80330708u + 0x524);
+    float cy = (float)(int)*(float*)((uint8_t*)fe9_win + 0x80330708u + 0x528);
+    int n = (int)gGalPtrs.size();
+    for (int k = 0; k < n; k++)
+        fn_80050C50(gGalPtrs[k], cx + 0.5f + gGalShift[0] + (k - (n - 1) * 0.5f) * gGalSpace, cy + 0.5f + gGalShift[1]);
+    for (int i = 0; i < 159; i++) {
+        auto it = gGalUnit.find((uint32_t)(uintptr_t)galUnit(i));
+        if (it != gGalUnit.end() && it->second < 0) fn_80050C50(galUnit(i), 0.5f, 0.5f);
+    }
+}
+
+void galReload() {
+    for (uint8_t* u : gGalPtrs) {   /* as fn_8003C6BC after a class change */
+        fn_800951D0(u, -1);
+        /* the page's item equipped even without the weapon rank (the save unit's ranks): the
+           equip pass left none, the map took the unarmed motions (wait_n: Nephenee's lance
+           stayed slanted, round 5) */
+        auto g = gGalItem.find((uint32_t)(uintptr_t)u);
+        if (g != gGalItem.end() && g->second) {
+            for (int s = 0; s < 4; s++) u[0x1CC + s * 8 + 5] &= 0x7F;
+            wr32(u, 0x1CC, fe9_c32(g->second));
+            u[0x1CC + 5] |= 0x80;
+        }
+        fn_8004E9D8(u, 0);
+        fn_80050C90(u);
+    }
+    galPlace();
+}
+
+void galPage(int n) {
+    galLoad();
+    if (n < 0 || n >= (int)gGal.size()) { fprintf(stderr, "fe9: bm gallery: no page %d\n", n); return; }
+    const auto& pg = gGal[n];
+    gGalUnit.clear();
+    gGalItem.clear();
+    gGalPtrs.clear();
+    gGalPage = n;
+    int k = 0;
+    for (int i = 0; i < 159; i++) {
+        uint8_t* u = galUnit(i);
+        uint32_t person = rd32(u, 0x188), fac = rd32(u, 0x190);
+        if (!person || fac < 0x80000000u || fac >= 0x81800000u) continue;
+        if (!(u[3] & 2)) continue;   /* no model: not on the map */
+        uint32_t key = (uint32_t)(uintptr_t)u;
+        uint32_t al = rd32(fe9_p32(fac), 8);
+        if (al != 0 || k >= (int)pg.size()) { gGalUnit[key] = -1; continue; }
+        const GalEntry& e = pg[k];
+        void* ps = lookup(e.pid);
+        void* jb = lookup(e.jid);
+        void* it = e.iid == "-" ? nullptr : lookup(e.iid);
+        if (!ps || !jb) { fprintf(stderr, "fe9: bm gallery: %s %s not found\n", e.pid.c_str(), e.jid.c_str()); gGalUnit[key] = -1; continue; }
+        /* as fn_8003C6BC (the game's own person / class change): the class's status bits
+           (+0x1C..0x28: laguz 8, transformed 9, ...) move with it (fn_8003BE50) */
+        void* old = fe9_p32(rd32(u, 0x18C));
+        for (int w = 0; w < 4; w++) {
+            uint32_t st = rd32(u, 0x1BC + w * 4);
+            if (old) st &= ~rd32(old, 0x1C + w * 4);
+            st |= rd32(jb, 0x1C + w * 4);
+            wr32(u, 0x1BC + w * 4, st);
+        }
+        wr32(u, 0x188, fe9_c32(ps));
+        wr32(u, 0x18C, fe9_c32(jb));
+        u[3] &= (uint8_t)~4;
+        wr32(u, 0x1A0, rd32(u, 0x1A0) & ~1u);   /* not greyed out (moved) */
+        for (int s = 0; s < 4; s++) u[0x1CC + s * 8 + 5] &= 0x7F;
+        if (it) {
+            wr32(u, 0x1CC, fe9_c32(it));
+            u[0x1CC + 5] |= 0x80;
+        }
+        gGalUnit[key] = k;
+        gGalItem[key] = it;
+        gGalPtrs.push_back(u);
+        fprintf(stderr, "fe9: bm gallery: page %d #%d %s %s %s on unit %d\n", n, k, e.pid.c_str(), e.jid.c_str(), e.iid.c_str(), i + 1);
+        k++;
+    }
+    if (k < (int)pg.size()) fprintf(stderr, "fe9: bm gallery: only %d of %zu versions placed (too few player units)\n", k, pg.size());
+    galReload();
+}
+}  // namespace
+const void* fe9_bm_gallery_item(void* unit) {
+    auto it = gGalUnit.find((uint32_t)(uintptr_t)unit);
+    if (it == gGalUnit.end() || it->second < 0) return nullptr;
+    /* the page's item as set, not slot 1: the reload's equip pass moved a weapon the save
+       unit has no rank for out of it (Ashnard kept the iron sword, not Gurgurant, round 5) */
+    auto g = gGalItem.find((uint32_t)(uintptr_t)unit);
+    return g != gGalItem.end() && g->second ? g->second : fe9_p32(rd32(unit, 0x1CC));
+}
+
+bool fe9_bm_gallery_unarmed(void* unit) {
+    auto it = gGalUnit.find((uint32_t)(uintptr_t)unit);
+    if (it == gGalUnit.end() || it->second < 0) return false;
+    auto g = gGalItem.find((uint32_t)(uintptr_t)unit);
+    return g != gGalItem.end() && !g->second;
+}
+
+/* fn_8004E040: the gallery's place and facing of a unit (1 = changed) */
+extern "C" int fe9_bm_gallery_xform(void* unit, float* pos, float* yaw) {
+    if (gGalPage < 0) return 0;
+    auto it = gGalUnit.find((uint32_t)(uintptr_t)unit);
+    if (it == gGalUnit.end()) return 0;
+    if (it->second < 0) { pos[0] += 1000.f; pos[1] += 1000.f; return 1; }
+    *yaw = gGalYaw * 0.017453292f;
+    return 1;
+}
+
+float fe9_bm_gallery_scale(void* unit) {
+    if (gGalPage < 0) return 1.f;
+    auto it = gGalUnit.find((uint32_t)(uintptr_t)unit);
+    return it != gGalUnit.end() && it->second >= 0 ? gGalScale : 1.f;
+}
+
+/* gallery: walk in place (wait -> move), for battle and map models alike (fn_8004AFD4) */
+extern "C" int32_t fe9_bm_gallery_motion(int32_t motion) { return (motion == 0 && gGalPage >= 0 && gGalWalk) ? 1 : motion; }
+
+/* FE9_PAD_CTL: bmpage / bmyaw / bmwalk / bmspace / bmshift */
+extern "C" int fe9_bm_gallery_cmd(const char* line) {
+    char cmd[32] = {0};
+    float a = 0, b = 0;
+    int got = sscanf(line, "%31s %f %f", cmd, &a, &b);
+    if (got < 2) return 0;
+    if (!strcmp(cmd, "bmpage")) galPage((int)a);
+    else if (!strcmp(cmd, "bmyaw")) gGalYaw = a;
+    else if (!strcmp(cmd, "bmwalk")) { gGalWalk = a != 0; galReload(); }
+    else if (!strcmp(cmd, "bmspace")) gGalSpace = a;
+    else if (!strcmp(cmd, "bmshift")) { gGalShift[0] = a; gGalShift[1] = b; if (gGalPage >= 0) galPlace(); }
+    else if (!strcmp(cmd, "bmscale")) gGalScale = a;
+    else return 0;
+    return 1;
+}

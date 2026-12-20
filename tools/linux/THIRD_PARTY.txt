@@ -1,0 +1,24 @@
+Fire Emblem: Path of Radiance (Linux x86-64 port) - third-party components
+=========================================================================
+
+This package contains no Nintendo or Intelligent Systems game data. It reads the game files from
+the player's own copy of Fire Emblem: Path of Radiance (GameCube, US, GFEE01). The game executable
+contains tables generated at build time from that copy's main.dol, so a built package is for
+the builder's own use only.
+
+Bundled or linked components and their licenses:
+
+- Aurora (GX/VI layer on WebGPU/Vulkan), https://github.com/encounter/aurora - MIT License.
+  Built with its dependencies: Dawn (WebGPU, BSD-3-Clause), SDL3 (zlib License), Dear ImGui
+  (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause), Tracy (BSD-3-Clause), abseil
+  (Apache-2.0), libpng (libpng License), zlib (zlib License), zstd (BSD-3-Clause), FreeType
+  (FreeType License), SQLite (public domain), brotli (MIT), bzip2 (bzip2 License).
+- Zydis v4.1.0 and Zycore (x86 instruction decoder, linked statically),
+  https://github.com/zyantific/zydis - MIT License.
+- GCC runtime libraries (libstdc++, libgcc_s), used only when the system's are older -
+  GPL-3.0 WITH GCC-exception-3.1.
+- Mods bundled with --mods (battle models, button icons, sharp font; tools/mods) are made from
+  the player's own game files: own use only, like the HD texture pack in the user's mods folder.
+
+The icon is drawn by tools/macos/make_icon.py for this project (no game artwork).
+The port's own code is under the license of the decompilation project (LICENSE).

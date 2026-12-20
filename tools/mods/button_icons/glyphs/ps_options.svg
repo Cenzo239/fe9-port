@@ -1,0 +1,7 @@
+<svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+  <!-- own drawing (CC0): PlayStation "Options" as a round button with three lines -->
+  <circle cx="32" cy="32" r="24" fill="#FFFFFF"/>
+  <rect x="21" y="22" width="22" height="4" rx="2" fill="#3A3F58"/>
+  <rect x="21" y="30" width="22" height="4" rx="2" fill="#3A3F58"/>
+  <rect x="21" y="38" width="22" height="4" rx="2" fill="#3A3F58"/>
+</svg>

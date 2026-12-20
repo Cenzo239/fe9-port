@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+"""Build the "battle-models" mod: every humanoid map unit drawn with its battle model.
+
+The port (port/dol-extra/battlemodels.cpp) gives each map unit whose class / person has a
+humanoid battle model a copy of its FE8Anim record whose folder is the virtual folder
+ymu/bm_<model>/ (files that exist only in the mod, dvd_dol.cpp). This tool writes those
+folders and the table the port decides with:
+
+  <mods>/battle-models/mod.ini
+  <mods>/battle-models/units.txt                 rules, textures, sizes, motions (see below)
+  <mods>/battle-models/files/ymu/bm_<m>/pack.cmp skeleton.g + body.gs of zu/<m>/
+  <mods>/battle-models/files/ymu/bm_<m>/tex_<k>.tpl  battle textures (army colours, persons)
+  <mods>/battle-models/files/ymu/bm_<m>/<m>_<code>_<w>.ga  every battle motion of zu/<m>/*.pak
+
+Sources (game data, read only): zdbx.cmp zdbx/jobList.dbx (class / person / AID -> battle
+model, the battle scene's own table), zu/<m>_prm.dbx (army and person textures),
+zu/<m>/<m>_<weapon>.pak (mesh, skeleton, motions), FE8Data.bin (class categories: transformed
+laguz and dragons keep their map model).
+
+units.txt lines (tab separated):
+  R <key> <model>             key = JID, JID,PID or AID (AID without the weapon suffix)
+  M <model> <scale> <tex army0> <army1> <army2> <army3>
+  T <model> <PID_or_AID> <tex>
+  G <model> <motion> ...      battle motions in the folder (file names without .ga)
+  S <model> <node> ...        mounted: the rider's joints (the battle "Hips" and below), the
+                              ones map.battle_models_rider_scale scales about the rider's hips
+  C <model> <root> <node> ... mounted: a cape / skirt chain of the rider (root first); it moves
+                              with the scaled rider but keeps its size, so it still lies on the
+                              mount
+  F <model> <map folder>      ymu/bm_<model>/<map folder>/ has that map folder's wait / move /
+                              ready / event motions retargeted onto the battle skeleton
+
+usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2]
+Game data: keep the output out of the repository (e.g. build/mods/).
+"""
+import os
+import shutil
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "formats"))
+sys.path.insert(0, os.path.join(HERE, ".."))
+from lz10 import compress, load  # noqa: E402
+from pack import Pack  # noqa: E402
+from pack_replace import build  # noqa: E402
+import fe8data  # noqa: E402
+
+# map army (unit +0x190 -> +8) -> _prm.dbx key, as the battle scene picks it: fn_800CAE9C puts
+# the army in scene+0x68, fn_80113030 looks up lbl_8028F6B8[army & 3] (after the PID / AID keys)
+ARMY_KEYS = ["自軍", "敵軍", "中立", "味方"]
+# paks written first lose name clashes (mg's <m>_poi_no is the casting stance: no.pak wins)
+PAK_ORDER = ["ms", "ja", "ha", "kn", "mg", "br", "cr", "sw", "sp", "ax", "ar", "no"]
+# per model size corrections after comparing with the map models (gallery.py web, Enzo's review
+# 2026-12-18): measured front height battle / map model -> factor that brings it to about 1
+KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
+            "JID_BISHOP,PID_CEPHERAN_FAKE", "JID_BISHOP,PID_CEPHERAN",   # Sephiran (round 6)
+            "JID_FALCONKNIGHT/F,PID_SIGRUN")
+SIZE_FIX = {"kni1": 1.05, "pal1": 1.14, "amr1": 1.07, "gen1": 1.22, "bet1": 1.40, "bet2": 1.52}
+# one person's size on top of the model's (Z lines; gallery round 5, Enzo: Brom and Muarim
+# smaller than their map models; amr2 / gen2 are Brom's own, bet1 is shared with enemy tigers)
+# a model's weapon size (W lines; round 5: Alondite down to the ground, Titania's axe)
+WEAPON_SIZE = {"geb1": 1.6, "timt": 1.3, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant bigger (round 10: not smaller again)
+               "war1": 1.4, "brm1": 1.4}   # round 17: the warriors' and berserkers' axe at the map grip
+# per item type (0 sword, 1 lance, 2 axe, 3 bow): Kieran's axe as big as Titania's (round 10),
+# the other paladins of his model keep their lances
+WEAPON_SIZE_T = {("pal1", 2): 1.3}   # round 12: smaller again (Enzo: 1,3)
+SHIELD_BORROW = {"som1": {"soldier": "soldier2"}}
+PERSON_SIZE = [("amr2", "PID_CHAP", 1.12), ("gen2", "PID_CHAP", 1.30), ("bet1", "PID_MWARIM", 1.15)]
+SIZE = {"foot": 1.8, "horse": 1.15, "pegasus": 1.15, "wyvern": 1.0, "beast": 1.15, "bird": 1.15, "dragon": 1.0}
+
+
+def borrow_shield(files, sp, dp, folder, src):
+    """copy the sibling's shield.cmp to dp. The port loads the unit's own map texture from
+    the shield pack (tex_<record +0xC>.tpl), and a texture missing from every loaded pack hangs
+    the game (Windows regression, chap14_base: the Begnion soldiers' tex_65). Every texture
+    the borrowing folder's records name that the sibling's pack lacks gets the sibling's
+    texture of the same army slot of its plain record (soldier tex_65 -> soldier2 tex_32)."""
+    from lz10 import compress, load
+    ac = fe8data.load(os.path.join(files, "FE8Anim.bin"))
+    n, p = ac.table("AnimData")
+    recs = {}
+    for i in range(n):
+        o = p + 0x14 * i
+        f = (ac.str_at(o + 4) or "").rstrip("/")
+        if f in (folder, src):
+            recs.setdefault(f, []).append((ac.str_at(o), list(ac.data[o + 0xC:o + 0x10])))
+    pk = Pack(load(sp))
+    ents = [(nm, pk.get(nm)) for nm in pk.names()]
+    have = {nm for nm, _ in ents}
+    plain = min(recs.get(src, [("", [])]), key=lambda r: len(r[0]))[1]
+    added = []
+    for _, tex in recs.get(folder, []):
+        for a, t in enumerate(tex):
+            nm = "tex_%d.tpl" % t
+            alt = "tex_%d.tpl" % plain[a] if a < len(plain) else None
+            if nm not in have and alt in have:
+                ents.append((nm, pk.get(alt)))
+                have.add(nm)
+                added.append("%s<-%s" % (nm[4:-4], alt[4:-4]))
+    if not added:
+        shutil.copyfile(sp, dp)
+        return
+    with open(dp, "wb") as fo:
+        fo.write(compress(build(ents)))
+    print("    %s: shield of %s, textures %s" % (folder, src, " ".join(added)), flush=True)
+
+
+def dbx_lines(raw):
+    """key / value pairs of a .dbx block (Shift-JIS text, tab separated, # comments)"""
+    out = []
+    for line in raw.decode("shift_jis", "replace").replace("\r", "").split("\n"):
+        line = line.split("#", 1)[0].strip()
+        if not line or line in "{}" or line.startswith("¥"):
+            continue
+        parts = line.split()
+        if len(parts) >= 2:
+            out.append((parts[0], parts[1]))
+    return out
+
+
+def g_nodes(graw):
+    """.g node names and Hips rest height: ([name], hips_y)"""
+    _, strtab, count, nodes = struct.unpack_from(">IIII", graw, 0)
+    names, hips = [], None
+    for i in range(count):
+        o = nodes + 0xF4 * i
+        no = struct.unpack_from(">I", graw, o + 0xF0)[0]
+        e = graw.index(b"\0", strtab + no)
+        n = graw[strtab + no:e].decode("latin-1")
+        names.append(n)
+        if n == "Hips" and hips is None:
+            hips = struct.unpack_from(">f", graw, o + 0x58 + 4)[0]
+    return names, hips
+
+
+def retarget(ga, src_names, dst_names, ratio):
+    """a .ga of another skeleton for this one: tracks by node name (missing nodes dropped),
+    Hips translateY scaled by the hip height ratio"""
+    ga = bytearray(ga)
+    flags, = struct.unpack_from(">I", ga, 0xC)
+    count, toff, coff, _, koff = struct.unpack_from(">IIIII", ga, 0x1C)
+    mode = "s16" if flags & 0x10 else ("p32" if flags & 0x20 else "float")
+    index = {n: i for i, n in reversed(list(enumerate(dst_names)))}
+    kept = []
+    for t in range(count):
+        node, tf, first, n = struct.unpack_from(">IIII", ga, toff + 16 * t)
+        name = src_names[node] if node < len(src_names) else None
+        if name not in index:
+            continue
+        if name == "Hips" and mode != "float":
+            for c in range(first, first + n):
+                ch, shift, _, _, nk, ko = struct.unpack_from(">HBBHHI", ga, coff + 12 * c)
+                if ch != 7:
+                    continue
+                for k in range(nk):
+                    o = koff + 4 * (ko + k)
+                    if mode == "s16":
+                        f, v = struct.unpack_from(">hh", ga, o)
+                        struct.pack_into(">hh", ga, o, f, max(-32768, min(32767, int(round(v * ratio)))))
+                    else:
+                        w, = struct.unpack_from(">I", ga, o)
+                        v = (w & 0x7FFFF) - (w & 0x80000)
+                        v = max(-0x80000, min(0x7FFFF, int(round(v * ratio))))
+                        struct.pack_into(">I", ga, o, (w & 0xFFF00000) | (v & 0xFFFFF))
+        kept.append(struct.pack(">IIII", index[name], tf, first, n))
+    for i, k in enumerate(kept):
+        ga[toff + 16 * i:toff + 16 * i + 16] = k
+    struct.pack_into(">I", ga, 0x1C, len(kept))
+    return bytes(ga), len(kept), count
+
+
+SUFFIXES = ("_N", "_SW", "_AX", "_HA", "_SP", "_JA", "_BW", "_EX")
+
+
+def base_aid(n):
+    for x in SUFFIXES:
+        if n.upper().endswith(x) and len(n) > len(x):
+            return n[:-len(x)]
+    return n
+
+
+def unit_folders(files, data, rules):
+    """(battle model, map folder) pairs the port will meet: the model is chosen as
+    battlemodels.cpp does (animation set > class + person > class), the map folder is the one
+    of the FE8Anim record the unit resolves (person or class animation set)"""
+    ac = fe8data.load(os.path.join(files, "FE8Anim.bin"))
+    n, p = ac.table("AnimData")
+    folders = {}
+    for i in range(n):
+        name, folder = ac.str_at(p + 0x14 * i), ac.str_at(p + 0x14 * i + 4)
+        if name and folder:
+            folders.setdefault(base_aid(name), set()).add(folder.rstrip("/"))
+    rd = dict(rules)
+    classes = {c["jid"]: c for c in fe8data.parse_classes(data)}
+    units = [(j, None, c["anim"]) for j, c in classes.items()]
+    for pr in fe8data.parse_persons(data):
+        j = pr["job"]
+        for jj in (j, (classes.get(j) or {}).get("counterpart")):
+            if jj in classes:
+                for a in pr["anims"] + [classes[jj]["anim"]]:
+                    units.append((jj, pr["pid"], a))
+    pairs = set()
+    for j, pid, a in units:
+        if not a:
+            continue
+        a = base_aid(a)
+        m = rd.get(a) or (rd.get(j + "," + pid) if pid else None) or rd.get(j)
+        if m:
+            for f in folders.get(a, ()):
+                pairs.add((m, f))
+    return pairs
+
+
+def kind_of(graw, jids, cats):
+    """mount from the classes using the model (FE8Data categories), else from node names"""
+    c = set()
+    for j in jids:
+        c |= cats.get(j, set())
+    for laguz in ("beast", "bird", "dragon"):   # transformed laguz
+        if laguz in c:
+            return laguz
+    if "fly" in c:
+        return "pegasus" if any("PEGASUS" in j or "FALCON" in j for j in jids) else "wyvern"
+    if "knight" in c or b"horse" in graw.lower():
+        return "horse"
+    return "foot"
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("--")]
+    only = None
+    for i, a in enumerate(argv):
+        if a == "--only":
+            only = set(argv[i + 1].split(","))
+            args.remove(argv[i + 1])
+    if len(args) < 2:
+        sys.exit(__doc__)
+    files, mods = args[0], args[1]
+    out = os.path.join(mods, "battle-models")
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "mod.ini"), "w") as f:
+        f.write("[mod]\nname = Battle models on the map\ncategories = ignore\n")
+
+    zdbx = dict(Pack(load(os.path.join(files, "zdbx.cmp"))).items())
+    data = fe8data.load(os.path.join(files, "FE8Data.bin"))
+    cats = {c["jid"]: set(x for x in c["categories"] if x) for c in fe8data.parse_classes(data)}
+    laguz_cat = {"beast", "dragon", "bird"}   # transformed laguz: battle models without hands
+
+    rules = []   # (key, model)
+    for k, v in dbx_lines(zdbx["zdbx/jobList.dbx"]):
+        if k == "class":
+            continue
+        pid = None
+        if "=" in v:
+            pid, v = v.split("=", 1)
+        if v == "no":
+            continue
+        rules.append((k + ("," + pid if pid else ""), v))
+
+    # a person's own animation set (AID_KNIGHT2_TIA): the model of that person's class, keyed by
+    # the animation set, with the person's texture. An event copy of the person can carry
+    # another class (Enzo: Titania in the map talk after the prologue showed as the generic
+    # paladin, PID_TIAMAT_EV on the map with JID_PALADIN_?/F). Only when the person's own class
+    # uses that animation set, laguz left out (their second set is the transformed one)
+    rd = dict(rules)
+    classes = {c["jid"]: c for c in fe8data.parse_classes(data)}
+    anim_classes = {}
+    for c in classes.values():
+        if c["anim"]:
+            anim_classes.setdefault(base_aid(c["anim"]), set()).add(c["jid"])
+    aid_pids = {}
+    for pr in fe8data.parse_persons(data):
+        for a in pr["anims"]:
+            if a:
+                aid_pids.setdefault(base_aid(a), set()).add((re.sub(r"_EV$", "", pr["pid"]), pr["job"]))
+    aid_person = {}   # animation set -> person (its texture)
+    for a, owners in sorted(aid_pids.items()):
+        if len({o[0] for o in owners}) != 1 or a in rd or a in KEEP_MAP:
+            continue
+        pid = next(iter(owners))[0]
+        base = max((x for x in anim_classes if a.startswith(x + "_")), key=len, default=None)
+        jobs = {j for _, j in owners if base and j in anim_classes[base]}
+        if len(jobs) != 1:
+            continue
+        j = next(iter(jobs))
+        if cats.get(j, set()) & laguz_cat:
+            continue
+        m = rd.get(j + "," + pid) or rd.get(j)
+        if m:
+            rules.append((a, m))
+            aid_person[a] = pid
+
+    models = sorted(set(m for _, m in rules))
+    lines = []
+    usable = set()
+    info = {}
+    for m in models:
+        zdir = os.path.join(files, "zu", m)
+        if not os.path.isdir(zdir):
+            continue
+        paks = {p[len(m) + 1:-4]: p for p in os.listdir(zdir) if p.endswith(".pak") and p.startswith(m + "_")}
+        if not paks:
+            continue
+        order = sorted(paks, key=lambda w: PAK_ORDER.index(w) if w in PAK_ORDER else -1)
+        first = Pack(open(os.path.join(zdir, paks[order[-1]]), "rb").read())
+        gname = next(n for n in first.names() if n.endswith(".g"))
+        gsname = next(n for n in first.names() if n.endswith(".gs"))
+        graw = first.get(gname)
+        jids = [k.split(",")[0] for k, v in rules if v == m and k.startswith("JID_")]
+        if b"_r_hand_" not in graw and not any(cats.get(j, set()) & laguz_cat for j in jids):
+            continue
+        usable.add(m)
+        prm = dict(dbx_lines(zdbx.get("zu/%s_prm.dbx" % m, b"")))
+        tex = []   # battle texture file names, index = tex_<k>
+        def tex_index(name):
+            if name not in tex:
+                tex.append(name)
+            return tex.index(name)
+        army = []
+        for key in ARMY_KEYS:
+            t = prm.get(key, m)
+            if not os.path.exists(os.path.join(zdir, t + ".tpl")):
+                t = m
+            army.append(tex_index(t))
+        keyed = []
+        for k, v in prm.items():
+            if (k.startswith("PID_") or k.startswith("AID_")) and os.path.exists(os.path.join(zdir, v + ".tpl")):
+                keyed.append((k, tex_index(v)))
+                keyed += [(a, tex_index(v)) for a, pid in sorted(aid_person.items())
+                          if pid == k and rd.get(a, m) == m and (a, m) in rules and a not in prm]
+        jids = [k.split(",")[0] for k, v in rules if v == m and k.startswith("JID_")]
+        kind = kind_of(graw, jids, cats)
+        scale = SIZE[kind]
+        mline = len(lines)
+        lines.append("M\t%s\t%.2f\t%s" % (m, scale, "\t".join(str(a) for a in army)))
+        for k, i in keyed:
+            lines.append("T\t%s\t%s\t%d" % (m, k, i))
+        motions = {}
+        for w in order:
+            for n, d in Pack(open(os.path.join(zdir, paks[w]), "rb").read()).items():
+                if n.endswith(".ga"):
+                    motions[n[:-3]] = d
+        names, hips = g_nodes(graw)
+        info[m] = dict(zdir=zdir, graw=graw, gs=first.get(gsname), gname=gname, motions=motions,
+                       tex=tex, kind=kind, names=names, hips=hips, mline=mline, army=army)
+    # classes that never walk in battle (archers, mages, healers, ...) borrow the run of a
+    # model of the same kind with the most node names in common (motions address nodes by index)
+    def walk(m):
+        return [n for n in info[m]["motions"] if re.search(r"_(mov|sds)_", n)]
+    walkers = [d for d in sorted(info) if walk(d) and info[d]["hips"]]
+    for m in sorted(info):
+        im = info[m]
+        if walk(m) or not im["hips"]:
+            continue
+        best = None
+        for d in walkers:
+            if info[d]["kind"] != im["kind"]:
+                continue
+            common = len(set(info[d]["names"]) & set(im["names"]))
+            if best is None or common > best[0]:
+                best = (common, d)
+        if not best:
+            continue
+        d = best[1]
+        for n in walk(d):
+            code = re.search(r"_(mov|sds)_", n).group(1)
+            if code != "mov":
+                continue
+            w = n.split("_mov_", 1)[1]
+            ga, k, c = retarget(info[d]["motions"][n], info[d]["names"], im["names"], im["hips"] / info[d]["hips"])
+            im["motions"]["%s_mov_%s" % (m, w)] = ga
+        im["borrowed"] = d
+    # map stand / walk motions retargeted onto the battle skeleton, per map folder the model
+    # meets (retarget_map.py with the FE10 port's battle_retarget.py copied here)
+    try:
+        import retarget_map
+    except ImportError as e:
+        retarget_map = None
+        print("no retarget (%s): units stand in the battle idle" % e)
+    folders = {}
+    for m, f in sorted(unit_folders(files, data, rules)):
+        folders.setdefault(m, []).append(f)
+    for m in sorted(info):
+        if only and m not in only:
+            continue
+        im = info[m]
+        zdir, graw, motions, tex, kind = im["zdir"], im["graw"], im["motions"], im["tex"], im["kind"]
+        gname = im["gname"]
+        dst = os.path.join(out, "files", "ymu", "bm_" + m)
+        os.makedirs(dst, exist_ok=True)
+        for n, d in motions.items():
+            with open(os.path.join(dst, n + ".ga"), "wb") as f:
+                f.write(d)
+        lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
+        for i, t in enumerate(tex):
+            with open(os.path.join(zdir, t + ".tpl"), "rb") as f:
+                d = f.read()
+            with open(os.path.join(dst, "tex_%d.tpl" % i), "wb") as f:
+                f.write(d)
+        with open(os.path.join(dst, "pack.cmp"), "wb") as f:
+            f.write(compress(build([("skeleton.g", graw), ("body.gs", im["gs"])])))
+        print("bm_%s: %s, %d motions, %d textures, %s%s" % (m, gname, len(motions), len(tex), kind,
+              ", run of " + im["borrowed"] if im.get("borrowed") else ""), flush=True)
+        if retarget_map:
+            bs = retarget_map.gmodel.GScene(graw)
+            base = retarget_map.battle_base(files, m)
+            if retarget_map.mount_prefix(bs):
+                hips = next((n.index for n in bs.nodes if n.name == "Hips"), None)
+                if hips is not None:
+                    lines.append("S\t%s\t%s" % (m, "\t".join(
+                        bs.nodes[i].name for i in [hips] + sorted(retarget_map._subtree(bs, hips) - {hips}))))
+                    for n, par, L in retarget_map.arm_locals(bs, base):
+                        lines.append("A\t%s\t%s\t%s\t%s" % (m, n, par, "\t".join("%.5f" % v for v in L)))
+                    for root, sub in retarget_map.cloth_roots(bs):
+                        lines.append("C\t%s\t%s" % (m, "\t".join(
+                            bs.nodes[i].name for i in [root] + sorted(sub - {root}))))
+            for f in folders.get(m, []):
+                try:
+                    got, why = retarget_map.retarget_folder(
+                        files, f, bs, base, laguz=kind if kind in ("beast", "bird", "dragon") else None,
+                        body=im["gs"], model=m)
+                except Exception as e:  # noqa: BLE001
+                    got, why = {}, "failed: %s" % e
+                for n, d in got.items():
+                    os.makedirs(os.path.join(dst, f), exist_ok=True)
+                    with open(os.path.join(dst, f, n), "wb") as fo:
+                        fo.write(d)
+                if got:
+                    lines.append("F\t%s\t%s" % (m, f))
+                    if kind in ("beast", "bird", "dragon") and not im.get("sized"):
+                        # laguz forms: as big as the map beast (hip heights)
+                        hs = retarget_map.retarget_folder.hscale
+                        sz = max(0.8, min(2.5, 1.0 / hs)) if hs > 0 else SIZE[kind]
+                        lines[im["mline"]] = "M\t%s\t%.2f\t%s" % (m, sz, "\t".join(str(a) for a in im["army"]))
+                        im["sized"] = True
+                print("    %s: %s" % (f, why if got else "battle motions (%s)" % why), flush=True)
+            # a map folder without a shield takes a sibling's (round 5, Enzo: the generic soldier,
+            # whose map model has none, as the halberdier's soldier2 has)
+            for f, src in SHIELD_BORROW.get(m, {}).items():
+                sp, dp = os.path.join(dst, src, "shield.cmp"), os.path.join(dst, f, "shield.cmp")
+                if os.path.exists(sp) and os.path.isdir(os.path.dirname(dp)) and not os.path.exists(dp):
+                    borrow_shield(files, sp, dp, f, src)
+    with open(os.path.join(out, "units.txt"), "w") as f:
+        f.write("# battle models on the map (tools/mods/battle_models/build_battle_models.py)\n")
+        for k, m in rules:
+            if m in usable and k not in KEEP_MAP:
+                f.write("R\t%s\t%s\n" % (k, m))
+        # named units with their own map model but no battle model of their own: they keep the
+        # map model (Enzo, gallery round 4: Sigrun showed as a generic falcon knight, the raven
+        # Nealuchi as a generic raven). Checked first (by animation id), "-" names no model.
+        for aid in KEEP_MAP:
+            f.write("R\t%s\t-\n" % aid)
+        for i, ln in enumerate(lines):
+            t = ln.split("\t")
+            if t[0] == "M" and t[1] in SIZE_FIX:
+                t[2] = "%.2f" % (float(t[2]) * SIZE_FIX[t[1]])
+                lines[i] = "\t".join(t)
+        lines += ["Z\t%s\t%s\t%.2f" % z for z in PERSON_SIZE if z[0] in usable]
+        lines += ["W\t%s\t%.2f" % w for w in sorted(WEAPON_SIZE.items()) if w[0] in usable]
+        lines += ["V\t%s\t%d\t%.2f" % (m, t, z) for (m, t), z in sorted(WEAPON_SIZE_T.items()) if m in usable]
+        f.write("\n".join(lines) + "\n")
+    print("%d rules, %d models" % (sum(1 for _, m in rules if m in usable), len(usable)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

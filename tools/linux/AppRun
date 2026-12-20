@@ -1,0 +1,34 @@
+#!/bin/sh
+# AppRun of the Path of Radiance AppImage / package folder (tools/linux/package.sh).
+# Saves (card_a/), settings, mods and the log go to ~/.local/share/Path of Radiance
+# ($XDG_DATA_HOME), or to a folder "Path of Radiance Data" next to the AppImage (portable mode).
+HERE="$(dirname "$(readlink -f "$0")")"
+export FE9_BUNDLED_MODS="$HERE/usr/share/path-of-radiance/mods"
+export FE9_APP=1
+LIBS="$HERE/usr/lib"
+# the bundled libstdc++ / libgcc_s only where the system's are older than the build machine's
+need_compat() {
+  sys="$(ldconfig -p 2>/dev/null | awk -v n="$1" '$1==n {print $NF; exit}')"
+  [ -n "$sys" ] || return 0
+  want="$(strings "$HERE/usr/lib/compat/$1" 2>/dev/null | grep -E '^(GLIBCXX|GCC)_[0-9.]+$' | sort -V | tail -1)"
+  [ -n "$want" ] || return 1
+  strings "$sys" 2>/dev/null | grep -qx "$want" && return 1
+  return 0
+}
+if [ -d "$HERE/usr/lib/compat" ] && { need_compat libstdc++.so.6 || need_compat libgcc_s.so.1; }; then
+  LIBS="$LIBS:$HERE/usr/lib/compat"
+fi
+export LD_LIBRARY_PATH="$LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# --install-desktop: menu entry + icon for this AppImage (tools/linux/install_desktop.sh does the same)
+if [ "$1" = "--install-desktop" ]; then
+  target="${APPIMAGE:-$HERE/AppRun}"
+  apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+  mkdir -p "$apps" "$icons"
+  cp "$HERE/path-of-radiance.png" "$icons/path-of-radiance.png"
+  sed "s|^Exec=.*|Exec=\"$target\"|" "$HERE/path-of-radiance.desktop" > "$apps/path-of-radiance.desktop"
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" >/dev/null 2>&1
+  echo "Installed $apps/path-of-radiance.desktop"
+  exit 0
+fi
+exec "$HERE/usr/bin/fe9_host" "$@"

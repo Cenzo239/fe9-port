@@ -1,0 +1,371 @@
+# P3: relocation-free game data objects that game code reads field by field with native
+# loads (tools/port/gen_data.py emits them in host byte order instead of the big-endian disc
+# bytes). One object per line: NAME FIELDS, FIELDS = comma-separated field widths in bytes
+# (4, 2, 1; N*W repeats a width). A layout shorter than the object repeats (arrays).
+#
+# GXRenderModeObj (0x3C): viTVmode u32, 7 x u16, xFBmode u32, 2 + 24 + 7 x u8, 1 pad
+# (fn_801C9460 hands them to fn_8006E838, which sizes the frame buffers from them)
+lbl_802982B4  4,7*2,4,34*1
+lbl_802982F0  4,7*2,4,34*1
+lbl_8029832C  4,7*2,4,34*1
+lbl_80298368  4,7*2,4,34*1
+lbl_8028D91C  4,7*2,4,34*1
+lbl_8028D958  4,7*2,4,34*1
+lbl_8028D994  4,7*2,4,34*1
+lbl_8028D9D0  4,7*2,4,34*1
+lbl_8028DA0C  4,7*2,4,34*1
+lbl_80298278  4,7*2,4,34*1
+#
+# MusyX tables (P5, docs/port/P5_AUDIO.md): f32 pitch ratio tables (key up / down, fn_8025785C),
+# f32 volume / curve tables, the chorus resampler table, u64 bit masks (fn_8025339C)
+lbl_8029F5F8  4
+lbl_8029F7F8  4
+lbl_8029FF7C  4
+lbl_802A1BD8  4
+lbl_802A4590  4
+lbl_802831BC  4
+lbl_8029F3D0  8
+#
+# GX resource id tables of the model renderer (P4): fog types (lbl_80285E70, read in fn_800661A8),
+# texture map / texcoord / texmtx ids handed out by fn_80069E18 / fn_80069DBC / fn_80069D58
+# (read as u32 words; big-endian they gave GX_TEXMAP 0x01000000)
+lbl_80285E70  4
+lbl_80285EC8  4
+lbl_80285EE8  4
+lbl_80285F08  4
+#
+# Map unit status panel tables (text_8018DDA8 fn_8018DE24, mixed object with pointer lists):
+# 3 words, icon ids u16 [19][6], f32 depths / positions / offsets, then pointer lists
+lbl_80279900  3*4,114*2,75*4
+#
+# Window frame part tables (fn_8015385C: 6 s32 texture indices per frame style into the window
+# sheet, read natively; big-endian they gave index 0x26000000)
+lbl_80277488  4
+#
+# String pools that code declares u16 (dtk / declaration hint 2): byte order as on disc
+# (fn_8008D510's item row formats "#E%s" etc. at +0x21..+0x3A came out empty)
+lbl_8026CD08  1
+#
+# Chapter title table {s32 chapter id, name pointer, image handle} (fn_801D9FA4, the save slot
+# list, looks the chapter up by id; big-endian ids never matched and the titles were missing)
+lbl_80299A78  4
+# more string pools with a 2-byte access hint (u16 copies of two-character strings keep their
+# bytes either way): lbl_8026E3C0 "window/back.cms" (its swapped name made the Status screen
+# load fail and the game wait for it forever), rank / skill name pools
+lbl_8026E3C0  1
+lbl_8026A458  1
+lbl_8026A9B0  1
+lbl_802737A0  1
+# port-late: lbl_8026E408 ("FID_L_" prefix of fn_800A88E0: the level-up / talk portraits
+# asked for "IF_D_L..." and got Face/DUMMY), the language name pools
+lbl_8026E408  1
+lbl_80278080  1
+lbl_80280B58  1
+# port-late: level-up stat panel (fn_801B484C): 10 name pointers, s16 x[10], s16 y[10], u8 order[10]
+# (the labels and values were drawn at x ~5000, off screen: empty panel)
+lbl_80297928  10*4,20*2,12*1
+#
+# Map height sampling (map_sample_height.c fn_80023068): 7 string pointers, then f32 corner
+# vectors {-1,0,0}, {0,-1,0}, ... read as native words (big-endian: zero normal, -inf heights,
+# NaN camera, nothing of the 3D map drawn)
+lbl_80268CE8  31*4
+#
+# Status page 2 weapon level grid: f32 row offsets (fn_80080698 reads them as words; big-endian
+# the icons sat on the panel title)
+lbl_8026C814  4
+# f32 shake / offset tables of the same status code (Arr9 lbl_8026C824 / lbl_8026C848,
+# fn_8007F844) and the item window row positions (Vec4 lbl_8026CD50, text_8008D264)
+lbl_8026C824  4
+lbl_8026C848  4
+lbl_8026CD50  4
+# more objects of that kind (assert file / expression strings, then f32 constants read as
+# native words): found by scanning the mixed objects for big-endian float words
+lbl_8026AA98  16*4
+# fn_8004C444 (unit rings): f32 light / camera vectors, then the four faction ring colours
+# (player / enemy / ally / other) read byte by byte: the player ring was green, not blue
+lbl_8026AAD8  12*4,16*1
+lbl_80272C00  25*4
+lbl_80274EE0  12*4
+lbl_8027D540  21*4
+#
+# AI default sequence (P3 late game): 2 records of 0x1C bytes, 7 x s32 (fn_800FB7A8 reads them
+# natively like the SEQ_ tables of port/dol-extra/ai_data.cpp)
+lbl_80272FC8  4
+# AI opcode -> handler table (fn_800FB918 binary search over {s32 opcode, handler}; 52 pairs, then strings)
+lbl_80273000  104*4,29*1
+# Battle unit setup templates (fn_801A7794 / fn_801A7A68 copy them by words and read the
+# bytes): {unit *, s8 x, s8 y, s8, u8, item *, u8 set_terrain (fn_801A94B0), 3 pad}; word
+# order swapped the bytes, so the terrain flag at +0xC read 0 and the battle scene got no
+# terrain (fn_800D38BC: lbl_80330EAC + 0xCB0 NULL)
+lbl_8027B620  4,4*1,4,4*1
+lbl_8027B630  4,4*1,4,4*1
+lbl_8027B640  4,4*1,4,4*1
+#
+# GXColor constants (P4_DOLPHIN.md): MWCC keeps const GXColor initialisers in .sdata2 and copies
+# them with lwz / stw, so the dtk access hint made them host-order words and every reader of
+# the bytes (vertex colours, GXSet*Color by address or by value, window fills) got A,B,G,R:
+# the save yes/no box fill 191e28cd (dark slate, alpha 0xCD) became a 10% red. Bytes as on
+# disc. (Found by tools/port/dolphin_ref.py pairs; list: 4-byte .sdata2 words handed to GX colour
+# setters or the game's colour helpers fn_800072B0 / fn_80007668 / fn_8004A864 / ...; not the THP K
+# colours lbl_80369A30..38: text_800A5334.c builds those from the host-order words)
+lbl_80368BC8  1
+lbl_80368C48  1
+lbl_80368D30  1
+lbl_80368D90  1
+lbl_80368D94  1
+lbl_80368D98  1
+lbl_80368D9C  1
+lbl_80368DA0  1
+lbl_80368DA4  1
+lbl_80368EE0  1
+lbl_80368F80  1
+lbl_80368FB0  1
+lbl_803690D8  1
+lbl_803690DC  1
+lbl_803690E0  1
+lbl_803690E4  1
+lbl_803690E8  1
+lbl_803690EC  1
+lbl_803690F0  1
+lbl_803690F4  1
+lbl_803690F8  1
+lbl_803690FC  1
+lbl_80369220  1
+lbl_80369260  1
+lbl_80369400  1
+lbl_80369404  1
+lbl_80369408  1
+lbl_8036940C  1
+lbl_803697D8  1
+lbl_803698B8  1
+lbl_803698BC  1
+lbl_803698C0  1
+lbl_803698C4  1
+lbl_803698C8  1
+lbl_803698CC  1
+lbl_803698D0  1
+lbl_803698D4  1
+lbl_803698D8  1
+lbl_803698DC  1
+lbl_803698E0  1
+lbl_803698E4  1
+lbl_803698E8  1
+lbl_803698EC  1
+lbl_803698F0  1
+lbl_803698F4  1
+lbl_80369A98  1
+lbl_80369A9C  1
+lbl_80369AA0  1
+lbl_80369B90  1
+lbl_80369B94  1
+lbl_80369B98  1
+lbl_80369B9C  1
+lbl_80369BA0  1
+lbl_80369BA4  1
+lbl_80369D20  1
+lbl_80369D70  1
+lbl_80369D74  1
+lbl_80369D7C  1
+lbl_80369D80  1
+lbl_80369D84  1
+lbl_80369D88  1
+lbl_80369F38  1
+lbl_8036A180  1
+lbl_8036A1E0  1
+lbl_8036A1E4  1
+lbl_8036A408  1
+lbl_8036A40C  1
+lbl_8036AD90  1
+lbl_8036AD94  1
+lbl_8036AE48  1
+lbl_8036AF60  1
+lbl_8036AF70  1
+lbl_8036B320  1
+lbl_8036B324  1
+lbl_8036B7A0  1
+lbl_8036B7A4  1   # class change unit tint start / end (fn_801EE0C8, read byte by byte)
+lbl_8036B7A8  1
+lbl_8036B7AC  1
+lbl_8036B7B0  1
+lbl_8036B7B4  1
+lbl_8036BB54  1
+lbl_8036BBD4  1
+lbl_8036B620  1
+lbl_8036B624  1
+#
+# More GXColor constants (P4_DOLPHIN.md, round 2): copied to a local and then changed or read byte
+# by byte (`c = lbl; ((u8 *)&c)[3] = alpha; f(&c)`): move-range / cursor tile colours (fn_8004CACC,
+# fn_8004C148), unit / tutorial windows, status panels. Bytes as on disc.
+lbl_80368D34  1
+lbl_80368D38  1
+lbl_80368D3C  1
+lbl_80368D40  1
+lbl_80368D44  1
+lbl_80368D48  1
+lbl_80368D4C  1
+lbl_80368D50  1
+lbl_80368D54  1
+lbl_80368D58  1
+lbl_80368EDC  1
+lbl_80368FA8  1
+lbl_80368FAC  1
+lbl_80368FB4  1
+lbl_80369080  1
+lbl_803690D0  1
+lbl_803690D4  1
+lbl_803691C0  1
+lbl_80369410  1
+lbl_80369414  1
+lbl_80369748  1
+lbl_8036974C  1
+lbl_80369750  1
+lbl_80369CF0  1
+lbl_8036A300  1
+lbl_8036A304  1
+lbl_8036A9E8  1
+lbl_8036AE4C  1
+lbl_8036AEF4  1
+lbl_8036AEFC  1
+lbl_8036AF64  1
+lbl_8036AF68  1
+lbl_8036AF6C  1
+lbl_8036B3E0  1
+lbl_8036B3E4  1
+lbl_8036B3EC  1
+lbl_8036B3F0  1
+lbl_8036B3F4  1
+lbl_8036B3F8  1
+lbl_8036B3FC  1
+lbl_8036B400  1
+lbl_8036B404  1
+lbl_8036B408  1
+lbl_8036B540  1
+lbl_8036B544  1
+lbl_8036B548  1
+lbl_8036B54C  1
+lbl_8036B550  1
+lbl_8036B554  1
+lbl_8036B558  1
+lbl_8036B55C  1
+lbl_8036B560  1
+lbl_8036BAC8  1
+lbl_8036BACC  1
+lbl_8036BAD0  1
+lbl_8036BAD4  1
+#
+# Colour tables / constants declared or copied as colour types (round 3): faction window tints
+# lbl_8026E358 / lbl_8026E368 (fn_800A70DC: the tutorial 'Ally' window was orange), HUD and map colours.
+lbl_8026E358  1
+lbl_8026E368  1
+lbl_80274F40  1
+lbl_80369058  1
+lbl_8036905C  1
+lbl_80369060  1
+lbl_80369064  1
+lbl_80369068  1
+lbl_8036906C  1
+lbl_80369070  1
+lbl_80369074  1
+lbl_80369078  1
+lbl_8036907C  1
+lbl_80369180  1
+lbl_80369890  1
+lbl_80369894  1
+lbl_80369898  1
+lbl_8036989C  1
+lbl_803698A0  1
+lbl_803698A4  1
+lbl_803698A8  1
+lbl_803698AC  1
+lbl_803698B0  1
+lbl_803698B4  1
+# Biorhythm bonus table (fn_80165E90: 5 rows x 5 signed bytes, copied into a stack table with
+# word loads, read byte by byte): the dtk word hint scrambled the rows, so the prologue Ike got
+# Atk +5 instead of Hit / Avo +5 (Dolphin pair newgame/itemmenu: 16/168/20 vs 11/173/25)
+lbl_80277888  1
+#
+# u16 tables copied as whole words (struct copies) and then read as u16: the dtk word hint
+# swapped the halfword pairs (fn_8002FC64 rect lbl_802695E0; debug camera button tables of
+# fn_80054C14 / fn_8018BAC8 / text_80198CA4)
+lbl_802695E0  2
+lbl_8026ABF0  2
+lbl_80278DE0  2
+#
+# f32 vector tables copied as structs (lwz / stw) and then read with lfs (P4_DOLPHIN.md round
+# 8, RAM oracle): the 3D camera's default eye / target / up (fn_8006826C); the view-bounds
+# screen corners of fn_800193D8 (lbl_802682C8, read as ~0: the map's view bounds collapsed to
+# the camera target) are in the narrowread list below
+lbl_8026B720  4
+# battle HUD sprite frames per faction (fn_800CF5B8 -> fn_800E2218 -> fn_800E3428 /
+# fn_800E2E70): s32 words read natively; on disc bytes the right HP panel took frame 0x01000000
+# (clamped to the last frame: the bar strip) and the left name plate a blank frame
+lbl_8028DA94  4
+lbl_8028DAA4  4
+# found by tools/port/narrowread.py (big-endian emitted objects read with native word loads by
+# C-compiled functions): f32 vectors / points and s32 index tables
+lbl_802682C8  4
+lbl_8026B75C  4
+lbl_80272F90  4
+lbl_80276B10  4
+lbl_802774D0  4
+lbl_80285F30  4
+# narrowread u32 list: 4-byte colour constants copied as words and read / changed byte-wise
+# (map colours fn_80040824 / fn_80041254, fn_800561EC, fn_8008CDE0, fn_801676AC, fn_8017F1F8,
+# fn_801C332C frame colour, fn_801CFEF4), s16 pairs / cells copied as structs
+lbl_80368ED0  1
+lbl_80368ED4  1
+lbl_80368ED8  1
+lbl_80369100  1
+lbl_80369730  1
+lbl_8036A928  1
+lbl_8036AC10  1
+lbl_8036AC14  1
+lbl_8036B370  1
+lbl_8036B564  1
+lbl_8036A4E4  2*2
+lbl_80276318  4*2,4
+#
+# faction gradient colours (GXColor bytes) copied into a word array and handed to fn_800072B0
+# by pointer (text_80180E2C support unit panel, text_8017AACC, text_8016C3C8): read byte-wise
+lbl_8036A9EC  1
+lbl_8036A9F0  1
+lbl_8036A9F4  1
+lbl_8036A9F8  1
+lbl_8036A9FC  1
+lbl_8036AA00  1
+lbl_8036AA04  1
+lbl_8036AA08  1
+lbl_8036AA0C  1
+lbl_8036AA10  1
+lbl_8036AA14  1
+lbl_8036AA18  1
+lbl_8036AA1C  1
+lbl_8036AA20  1
+lbl_8036AA24  1
+lbl_8036AA28  1
+#
+# Weapon triangle of the item / attack menus (fn_80070F54: 7 string pointers, then s32 icon ids
+# [2][3] and arrow offsets x[9] / y[9], copied word by word; big-endian the icon ids came out
+# 0x10000000.. (texcoords far outside the icon sheet) and the arrows were drawn off screen)
+lbl_8026BB08  4
+#
+# World map (gmap) definitions, 22 x 0x10: RID_GMAP_* name pointer, u16 map type (0..5: which
+# gmap_*.tpl fn_801CFAB8 copies into the slot), u16, pen route pointer, pointer word. Big-endian
+# the type of every non-zentai map read 0x100..0x500: no tpl name, E_GMapDisp (fn_801CF99C)
+# waited for a file named "" for ever (no world map behind the Ch.20-23 openings) and the Ch.23
+# opening (C24, GMapPenDrawWait) hung on a black screen
+lbl_802997CC  4,2,2,4,4
+#
+# Award Exp / unit panel weapon-level grid (fn_80137024): x and y positions as s16 pairs
+# ({24, 96} per row); the draft copies them as s32 words and reads the halves, so they must be
+# halfwords in host order (as 4-byte words the two x positions were swapped: a single rank was
+# drawn in the right-hand slot)
+lbl_8036A608  2
+lbl_8036A60C  2
+lbl_8036A610  2
+lbl_8036A614  2
+#
+# Status screen help entries (fn_80088300 / fn_800888A4 / fn_8007DAC4: Menu888Entry[3][37],
+# 20 bytes: f32 x, f32 y, s8 up/down/left/right, s8 next, u8 type, 6 pad); before, the help
+# box and its gauntlet sat at 0,0 (top left) on the host
+lbl_80288FE8  4,4,12*1

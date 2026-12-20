@@ -1,0 +1,28 @@
+# PoR: GameCube button glyph -> logical controller button (role); styles.tsv turns each role into
+# a Kenney "Input Prompts" glyph per style (Xbox, PlayStation, Switch).
+# sheet icon = window/icon.tpl image 0 (768x216 CI8, 24x24 cells; the same image is also in
+# system.cmp). Row 1 holds the GameCube glyphs (row 0 and the rest: item / weapon / unit icons).
+# Roles follow the port's default controller bindings (port/dol-extra/input.cpp kDefault):
+# A = south, B = east, X = west, Y = north, Z = shoulders, L/R = triggers, Start = start,
+# control stick = left stick, C-stick = right stick.
+#sheet	row	col	span	role	button
+icon	1	7	1	south	GC A
+icon	1	8	1	east	GC B
+icon	1	9	1	rs	GC C-stick
+icon	1	10	1	north	GC Y
+icon	1	11	1	west	GC X
+icon	1	12	1	ls	GC control stick
+icon	1	13	2	lt	GC L
+icon	1	15	2	rt	GC R
+icon	1	17	1	dpad	GC d-pad
+icon	1	18	1	start	GC Start
+icon	1	19	2	rb	GC Z
+icon	1	21	1	ls_v	GC stick up/down
+icon	1	22	1	ls_h	GC stick left/right
+icon	1	24	1	ls_all	GC stick all
+# window/ctrlinfo.tpl / .cms (same images, same keys): the controller help in the map corner
+ctrl2	0	0	0	south	GC A (big, on its dish)
+ctrl3	0	0	0	east	GC B
+ctrl4	0	0	0	west	GC X
+ctrl5	0	0	0	north	GC Y
+ctrl6	0	0	0	rb	GC Z

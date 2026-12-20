@@ -1,0 +1,16 @@
+diff --git a/lib/gx/readback.cpp b/lib/gx/readback.cpp
+index d7bedda..9f81aa3 100644
+--- a/lib/gx/readback.cpp
++++ b/lib/gx/readback.cpp
+@@ -135,9 +135,8 @@ GXBool capture_copies(AuroraReadbackStream stream, const AuroraReadbackCopySrc*
+ }
+ 
+ GXBool get(AuroraReadbackStream stream, AuroraReadbackDest* dests, u32 count) {
+-  if (!supported()) {
+-    return undelivered(dests, count);
+-  }
++  // Without GPU readback support (MSAA) only colour captures (AuroraReadbackCaptureColor, a
++  // plain copy of the resolved frame) can have results: peek/copy captures are refused above.
+   if (!valid_stream(stream) || dests == nullptr || count == 0 ||
+       std::any_of(dests, dests + count, [](const auto& d) { return d.dest == nullptr; })) {
+     Log.warn("invalid read arguments");

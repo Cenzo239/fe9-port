@@ -1,0 +1,39 @@
+diff --git a/cmake/aurora_core.cmake b/cmake/aurora_core.cmake
+index bdc3d0e..2613635 100644
+--- a/cmake/aurora_core.cmake
++++ b/cmake/aurora_core.cmake
+@@ -47,7 +47,11 @@ endif ()
+ 
+ if (CMAKE_SYSTEM_NAME STREQUAL Windows)
+     # stuff for fetching system info.
+-    target_link_libraries(aurora_core PRIVATE wbemuuid.lib comsuppw.lib ntdll.lib DXGI.lib)
++    if (MSVC)
++        target_link_libraries(aurora_core PRIVATE wbemuuid.lib comsuppw.lib ntdll.lib DXGI.lib)
++    else ()
++        target_link_libraries(aurora_core PRIVATE wbemuuid ntdll dxgi ole32 oleaut32)
++    endif ()
+ elseif (APPLE)
+     target_sources(aurora_core PRIVATE lib/system_info_mac.mm)
+     target_link_libraries(aurora_core PRIVATE "-framework Foundation")
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 97f886f..fd4be05 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -727,6 +727,7 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+         .enabledToggleCount = instanceToggles.size(),
+         .enabledToggles = instanceToggles.data(),
+     }};
++#ifndef __MINGW32__
+     dawn::native::DawnInstanceDescriptor dawnInstanceDescriptor{};
+     dawnInstanceDescriptor.nextInChain = &instanceTogglesDescriptor;
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+@@ -741,6 +742,9 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+     dawnInstanceDescriptor.platform = tracy_dawn_platform();
+ #endif
+     instanceDescriptor.nextInChain = &dawnInstanceDescriptor;
++#else
++    instanceDescriptor.nextInChain = &instanceTogglesDescriptor;
++#endif
+ #endif
+     g_instance = wgpu::CreateInstance(&instanceDescriptor);
+     if (!g_instance) {

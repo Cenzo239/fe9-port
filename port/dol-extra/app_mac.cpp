@@ -1,0 +1,602 @@
+/* app_mac.cpp: the Mac app shell (P7, docs/port/P7_APP.md): user directory, settings.ini, and
+ * where the game's disc comes from. Model: the RD port's gamesetup.cpp / settings.cpp.
+ *
+ * User directory: ~/Library/Application Support/FE9Port (FE9_USER_DIR overrides): settings.ini,
+ * input.ini (input.cpp), card_a/ (memory card, card_dol.cpp), fe9.log (app only).
+ *
+ * The app ships without game data. fe9_app_setup() decides the files root:
+ *   fe9_host DISC                  command line: DISC as given (an extracted disc's files/
+ *                                  folder, or a disc image)
+ *   app bundle, no argument        FE9_DISC, else settings.ini `disc`, else it asks: the
+ *                                  player's own GameCube disc image (.iso / .gcm, NKit .iso
+ *                                  too; read in place, dvd_dol.cpp) or an extracted disc (the
+ *                                  folder with files/ and sys/, e.g. Dolphin's "Extract Entire
+ *                                  Disc"). The choice is checked (game ID GFEE01, main.dol
+ *                                  SHA-1 of the US release this port is built from) and stored.
+ *   neither                        orig/GFEE01/files (the decomp checkout)
+ * In the app the defaults are FE9_GFX=metal (window) and CoreAudio output, and stderr goes to
+ * <user dir>/fe9.log. Dialogs: CFUserNotification and the standard open panel through
+ * osascript (no Objective-C needed).
+ *
+ * Linux (docs/port/LINUX.md, as the RD Linux port): user directory $XDG_DATA_HOME/Path of Radiance
+ * (default ~/.local/share/Path of Radiance); portable mode: a folder "Path of Radiance Data" next
+ * to the AppImage / the executable is used instead. App mode = started through the AppImage /
+ * AppRun (FE9_APP=1): window and sound on, log to <user dir>/fe9.log, the disc from a dialog
+ * (zenity, else kdialog; alerts through SDL message boxes).
+ */
+#if defined(__APPLE__)
+#include <CommonCrypto/CommonDigest.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <mach-o/dyld.h>
+#else
+#include <SDL3/SDL_messagebox.h>
+#include "fe9/sha1.h"
+#endif
+#include <fcntl.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shobjidl.h>
+#include <direct.h>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+#endif
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+#ifndef _WIN32
+extern char** environ;
+#endif
+
+namespace {
+const char kGameId[] = "GFEE01";
+const char kDolSha1[] = "9d00d7d407750b82cb1cfccc56f8aa8a89cc8851";   /* US main.dol (config/GFEE01) */
+
+std::string gUser;
+std::map<std::string, std::string> gSettings;
+bool gSettingsLoaded;
+int gApp = -1;
+
+bool isDir(const std::string& p) {
+    struct stat st;
+    return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+bool isFile(const std::string& p) {
+    struct stat st;
+    return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+void mkdirs(const std::string& p) {
+    for (size_t i = 1; i <= p.size(); i++)
+#ifdef _WIN32
+        if (i == p.size() || p[i] == '/' || p[i] == '\\') _mkdir(p.substr(0, i).c_str());
+#else
+        if (i == p.size() || p[i] == '/') mkdir(p.substr(0, i).c_str(), 0755);
+#endif
+}
+std::string trim(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+    return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+}
+uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+#ifdef _WIN32
+std::string slashes(std::string s) {
+    for (char& c : s) if (c == '\\') c = '/';
+    return s;
+}
+std::string utf8(const wchar_t* w) {
+    int k = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    if (k <= 0) return "";
+    std::string s((size_t)k, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], k, NULL, NULL);
+    s.resize((size_t)k - 1);
+    return s;
+}
+/* the executable's path, UTF-8 with forward slashes (the process code page is UTF-8: fe9.manifest) */
+std::string exePath() {
+    wchar_t w[4096];
+    DWORD n = GetModuleFileNameW(NULL, w, 4096);
+    if (!n || n >= 4096) return "";
+    return slashes(utf8(w));
+}
+#endif
+const std::string& userDir() {
+    if (gUser.empty()) {
+        if (const char* e = getenv("FE9_USER_DIR"); e && *e) gUser = e;
+#if defined(__APPLE__)
+        else gUser = std::string(getenv("HOME") ? getenv("HOME") : ".") + "/Library/Application Support/FE9Port";
+#elif defined(_WIN32)
+        else {
+            /* portable mode: a folder "Path of Radiance Data" next to the executable; else %APPDATA% */
+            std::string base = exePath();
+            size_t sl = base.rfind('/');
+            std::string port = sl == std::string::npos ? "" : base.substr(0, sl) + "/Path of Radiance Data";
+            if (!port.empty() && isDir(port)) gUser = port;
+            else if (const char* a = getenv("APPDATA"); a && *a) gUser = slashes(a) + "/Path of Radiance";
+            else gUser = "Path of Radiance Data";
+        }
+#else
+        else {
+            /* portable mode: "Path of Radiance Data" next to the AppImage (or the executable) */
+            std::string base;
+            if (const char* ai = getenv("APPIMAGE"); ai && *ai) base = ai;
+            else {
+                char self[4096];
+                ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+                if (n > 0) self[n] = 0, base = self;
+            }
+            size_t sl = base.rfind('/');
+            std::string port = sl == std::string::npos ? "" : base.substr(0, sl) + "/Path of Radiance Data";
+            if (!port.empty() && isDir(port)) gUser = port;
+            else if (const char* x = getenv("XDG_DATA_HOME"); x && *x == '/') gUser = std::string(x) + "/Path of Radiance";
+            else gUser = std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share/Path of Radiance";
+        }
+#endif
+        mkdirs(gUser);
+    }
+    return gUser;
+}
+
+void loadSettings() {
+    if (gSettingsLoaded) return;
+    gSettingsLoaded = true;
+    FILE* f = fopen((userDir() + "/settings.ini").c_str(), "r");
+    if (!f) return;
+    char line[4096];
+    while (fgets(line, sizeof line, f)) {
+        std::string l = line;
+        if (l.empty() || l[0] == '#' || l[0] == '[') continue;
+        size_t eq = l.find('=');
+        if (eq != std::string::npos) gSettings[trim(l.substr(0, eq))] = trim(l.substr(eq + 1));
+    }
+    fclose(f);
+}
+void saveSettings() {
+    std::string path = userDir() + "/settings.ini", tmp = path + ".tmp";
+    FILE* f = fopen(tmp.c_str(), "w");
+    if (!f) return;
+    fprintf(f, "# Fire Emblem: Path of Radiance (native port) settings\n"
+               "# disc       = your disc image or extracted disc (files/ folder)\n"
+               "# fullscreen = 1: start in fullscreen (Cmd+F toggles; F11 on Linux, where it is the default)\n");
+    for (auto& [k, v] : gSettings) fprintf(f, "%s = %s\n", k.c_str(), v.c_str());
+    fclose(f);
+#ifdef _WIN32
+    MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+#else
+    rename(tmp.c_str(), path.c_str());
+#endif
+}
+
+/* SHA-1 of n bytes from fd at off */
+std::string sha1Range(int fd, uint64_t off, uint64_t n) {
+#if !defined(__APPLE__)
+    fe9_sha1 c;
+    fe9_sha1_init(&c);
+    std::vector<uint8_t> buf(1 << 20);
+    while (n) {
+        size_t want = n < buf.size() ? (size_t)n : buf.size();
+        ssize_t got = pread(fd, buf.data(), want, (off_t)off);
+        if (got <= 0) return "";
+        fe9_sha1_update(&c, buf.data(), (size_t)got);
+        off += (uint64_t)got, n -= (uint64_t)got;
+    }
+    uint8_t md[20];
+    fe9_sha1_final(&c, md);
+    char hex[41];
+    for (int i = 0; i < 20; i++) snprintf(hex + 2 * i, 3, "%02x", md[i]);
+    return hex;
+#else
+    CC_SHA1_CTX c;
+    CC_SHA1_Init(&c);
+    std::vector<uint8_t> buf(1 << 20);
+    while (n) {
+        size_t want = n < buf.size() ? (size_t)n : buf.size();
+        ssize_t got = pread(fd, buf.data(), want, (off_t)off);
+        if (got <= 0) return "";
+        CC_SHA1_Update(&c, buf.data(), (CC_LONG)got);
+        off += (uint64_t)got, n -= (uint64_t)got;
+    }
+    uint8_t md[CC_SHA1_DIGEST_LENGTH];
+    CC_SHA1_Final(md, &c);
+    char hex[41];
+    for (int i = 0; i < 20; i++) snprintf(hex + 2 * i, 3, "%02x", md[i]);
+    return hex;
+#endif
+}
+/* size of a DOL from its header (7 text + 11 data sections) */
+uint64_t dolSize(const uint8_t* h) {
+    uint64_t end = 0x100;
+    for (int i = 0; i < 18; i++) {
+        uint64_t o = be32(h + 4 * i), s = be32(h + 0x90 + 4 * i);
+        if (o && s && o + s > end) end = o + s;
+    }
+    return end;
+}
+std::string idText(const uint8_t* id) {
+    std::string s((const char*)id, 6);
+    if (s.compare(0, 4, "GFEE") == 0) return s;
+    if (s.compare(0, 3, "GFE") == 0)
+        return s + " (" + (s[3] == 'J' ? "Japanese" : s[3] == 'P' ? "European" : "another region's") + " release)";
+    for (char& c : s) if (c < 0x20 || c > 0x7E) c = '?';
+    return s + " (not Path of Radiance)";
+}
+
+/* Checks a disc image or an extracted disc. Returns "" (root = the files root or the image) or
+   an error text for the player. */
+std::string checkDisc(const std::string& in, std::string& root) {
+    std::string p = in;
+#ifdef _WIN32
+    p = slashes(p);
+    const bool abs = p.size() > 2 && p[1] == ':' && p[2] == '/';
+    if (!p.empty() && p[0] != '/' && !abs) {
+#else
+    if (!p.empty() && p[0] != '/') {
+#endif   /* stored absolute (no realpath: libc's $-suffixed variant
+                                          is not in the host link's system symbol list) */
+        char cwd[4096];
+        if (getcwd(cwd, sizeof cwd)) p = std::string(cwd) + "/" + p;
+    }
+    while (p.size() > 1 && p.back() == '/') p.pop_back();
+    if (isFile(p)) {
+        int fd = open(p.c_str(), O_RDONLY);
+        uint8_t boot[0x440], dh[0x100];
+        if (fd < 0 || pread(fd, boot, sizeof boot, 0) != (ssize_t)sizeof boot) {
+            if (fd >= 0) close(fd);
+            return "This file could not be read.";
+        }
+        if (memcmp(boot + 0x1C, "\xC2\x33\x9F\x3D", 4) != 0) {
+            close(fd);
+            return "This is not a GameCube disc image in ISO format (.iso / .gcm). Compressed images "
+                   "(.rvz, .gcz, .ciso, .wia) can be converted to ISO in Dolphin (right click > Convert File), "
+                   "or choose an extracted disc instead.";
+        }
+        if (memcmp(boot, kGameId, 6) != 0) {
+            close(fd);
+            return "This disc is " + idText(boot) + ". Only the US release of Fire Emblem: Path of Radiance (GFEE01) is supported.";
+        }
+        uint32_t dol = be32(boot + 0x420);
+        std::string sha = pread(fd, dh, sizeof dh, dol) == (ssize_t)sizeof dh ? sha1Range(fd, dol, dolSize(dh)) : "";
+        close(fd);
+        if (sha != kDolSha1)
+            return "This GFEE01 disc has a different main.dol (another revision, or a modified disc). "
+                   "The port is built for the original US release.";
+        root = p;
+        return "";
+    }
+    std::string files, sys;
+    if (isDir(p + "/files") && isDir(p + "/sys")) files = p + "/files", sys = p + "/sys";
+    else if (isDir(p) && isDir(p + "/../sys")) files = p, sys = p + "/../sys";
+    else if (isDir(p + "/DATA/files")) files = p + "/DATA/files", sys = p + "/DATA/sys";
+    else return "This folder is not an extracted disc: it needs the folders files and sys (Dolphin: right click > "
+                "Properties > Filesystem > right click on the disc > Extract Entire Disc).";
+    uint8_t id[6] = {};
+    FILE* f = fopen((sys + "/boot.bin").c_str(), "rb");
+    bool ok = f && fread(id, 1, 6, f) == 6;
+    if (f) fclose(f);
+    if (!ok || !isFile(sys + "/fst.bin")) return "The sys folder has no boot.bin / fst.bin.";
+    if (memcmp(id, kGameId, 6) != 0)
+        return "This disc is " + idText(id) + ". Only the US release of Fire Emblem: Path of Radiance (GFEE01) is supported.";
+    int fd = open((sys + "/main.dol").c_str(), O_RDONLY);
+    struct stat st;
+    std::string sha = fd >= 0 && fstat(fd, &st) == 0 ? sha1Range(fd, 0, (uint64_t)st.st_size) : "";
+    if (fd >= 0) close(fd);
+    if (sha != kDolSha1)
+        return "sys/main.dol is not the one of the original US release (another revision, or modified).";
+    root = files;
+    return "";
+}
+
+#ifdef _WIN32
+/* 0 = first button, 1 = second, 2 = third, -1 = closed (SDL message box) */
+int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr, const char* b2 = nullptr) {
+    SDL_MessageBoxButtonData bt[3];
+    int n = 0;
+    bt[n++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, b0};
+    if (b1) bt[n++] = {0, 1, b1};
+    if (b2) bt[n++] = {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, b2};
+    SDL_MessageBoxData d = {};
+    d.flags = SDL_MESSAGEBOX_INFORMATION;
+    d.title = title.c_str();
+    d.message = msg.c_str();
+    d.numbuttons = n;
+    d.buttons = bt;
+    int r = -1;
+    if (!SDL_ShowMessageBox(&d, &r)) {
+        fprintf(stderr, "fe9-app: %s: %s\n", title.c_str(), msg.c_str());
+        return -1;
+    }
+    return r;
+}
+/* file / folder chooser (the shell's open dialog); "" = cancelled */
+std::string choose(bool folder) {
+    std::string res;
+    HRESULT co = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog, (void**)&dlg))) {
+        DWORD fl = 0;
+        dlg->GetOptions(&fl);
+        dlg->SetOptions(fl | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | (folder ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST));
+        if (folder) {
+            dlg->SetTitle(L"Choose the extracted Path of Radiance disc (the folder with files and sys)");
+        } else {
+            dlg->SetTitle(L"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)");
+            COMDLG_FILTERSPEC spec[] = {{L"GameCube disc images (*.iso, *.gcm)", L"*.iso;*.gcm"}, {L"All files", L"*.*"}};
+            dlg->SetFileTypes(2, spec);
+        }
+        if (SUCCEEDED(dlg->Show(NULL))) {
+            IShellItem* it = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&it))) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                    res = slashes(utf8(path));
+                    CoTaskMemFree(path);
+                }
+                it->Release();
+            }
+        }
+        dlg->Release();
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    return res;
+}
+#else
+int run(const std::vector<std::string>& args, std::string* out) {
+    std::vector<char*> av;
+    for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
+    av.push_back(nullptr);
+    int pfd[2];
+    if (pipe(pfd) != 0) return -1;
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, pfd[1], 1);
+    posix_spawn_file_actions_addclose(&fa, pfd[0]);
+    pid_t pid;
+    int rc = posix_spawnp(&pid, av[0], &fa, nullptr, av.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    close(pfd[1]);
+    if (rc != 0) {
+        close(pfd[0]);
+        return -1;
+    }
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(pfd[0], buf, sizeof buf)) > 0)
+        if (out) out->append(buf, (size_t)n);
+    close(pfd[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+#if !defined(__APPLE__)
+bool have(const char* tool) {
+    std::string out;
+    return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &out) == 0 && !out.empty();
+}
+/* 0 = first button, 1 = second, 2 = third, -1 = closed (SDL message box) */
+int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr, const char* b2 = nullptr) {
+    SDL_MessageBoxButtonData bt[3];
+    int n = 0;
+    bt[n++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, b0};
+    if (b1) bt[n++] = {0, 1, b1};
+    if (b2) bt[n++] = {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, b2};
+    SDL_MessageBoxData d = {};
+    d.flags = SDL_MESSAGEBOX_INFORMATION;
+    d.title = title.c_str();
+    d.message = msg.c_str();
+    d.numbuttons = n;
+    d.buttons = bt;
+    int r = -1;
+    if (!SDL_ShowMessageBox(&d, &r)) {
+        fprintf(stderr, "fe9-app: %s: %s\n", title.c_str(), msg.c_str());
+        return -1;
+    }
+    return r;
+}
+/* file / folder chooser (zenity, else kdialog); "" = cancelled */
+std::string choose(bool folder) {
+    std::string out;
+    int rc = -1;
+    if (have("zenity")) {
+        std::vector<std::string> a = {"zenity", "--file-selection"};
+        if (folder) {
+            a.push_back("--directory");
+            a.push_back("--title=Choose the extracted Path of Radiance disc (the folder with files and sys)");
+        } else {
+            a.push_back("--title=Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)");
+            a.push_back("--file-filter=GameCube disc images | *.iso *.gcm *.ISO *.GCM");
+            a.push_back("--file-filter=All files | *");
+        }
+        rc = run(a, &out);
+    } else if (have("kdialog")) {
+        const char* home = getenv("HOME");
+        if (folder)
+            rc = run({"kdialog", "--title", "Choose the extracted Path of Radiance disc (the folder with files and sys)",
+                      "--getexistingdirectory", home ? home : "."}, &out);
+        else
+            rc = run({"kdialog", "--title", "Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)",
+                      "--getopenfilename", home ? home : ".", "*.iso *.gcm *.ISO *.GCM|GameCube disc images"}, &out);
+    } else {
+        alert("Fire Emblem: Path of Radiance", "No file chooser found (install zenity or kdialog).\n\n"
+              "Alternatively start the game once with FE9_DISC=/path/to/your/disc.iso set.", "OK");
+        exit(1);
+    }
+    if (rc != 0) return "";
+    return trim(out);
+}
+#else
+CFStringRef cf(const std::string& s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); }
+/* 0 = first button, 1 = second, 2 = third, -1 = closed */
+int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr, const char* b2 = nullptr) {
+    CFStringRef t = cf(title), m = cf(msg), c0 = cf(b0), c1 = b1 ? cf(b1) : nullptr, c2 = b2 ? cf(b2) : nullptr;
+    CFOptionFlags r = 0;
+    CFUserNotificationDisplayAlert(0, kCFUserNotificationNoteAlertLevel, nullptr, nullptr, nullptr, t, m, c0, c1, c2, &r);
+    for (CFStringRef s : {t, m, c0, c1, c2})
+        if (s) CFRelease(s);
+    switch (r & 3) {
+    case kCFUserNotificationDefaultResponse: return 0;
+    case kCFUserNotificationAlternateResponse: return 1;
+    case kCFUserNotificationOtherResponse: return 2;
+    default: return -1;
+    }
+}
+std::string choose(bool folder) {
+    std::string script = folder
+        ? "POSIX path of (choose folder with prompt \"Choose your extracted Fire Emblem: Path of Radiance disc (the folder with files and sys):\")"
+        : "POSIX path of (choose file with prompt \"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01, .iso):\")";
+    std::string out;
+    if (run({"/usr/bin/osascript", "-e", script}, &out) != 0) return "";
+    return trim(out);
+}
+#endif
+#endif /* !_WIN32 */
+
+bool automated() {
+    for (const char* v : {"FE9_RUN_SECONDS", "FE9_QUIT_FRAME", "FE9_PAD_SCRIPT", "FE9_INPUT_SIM", "FE9_SHOT"})
+        if (getenv(v)) return true;
+    return false;
+}
+}  // namespace
+
+extern "C" {
+
+const char* fe9_user_dir(void) { return userDir().c_str(); }
+
+/* 1 when running from inside an .app bundle (Contents/MacOS) */
+int fe9_app_mode(void) {
+    if (gApp < 0) {
+#if defined(__APPLE__)
+        char path[4096];
+        uint32_t n = sizeof path;
+        gApp = _NSGetExecutablePath(path, &n) == 0 && strstr(path, ".app/Contents/MacOS/") ? 1 : 0;
+#elif defined(_WIN32)
+        /* FE9_APP=1/0 decides; otherwise app mode when the console was made for this process
+           alone (started from Explorer, not from a terminal): that console is then hidden */
+        const char* e = getenv("FE9_APP");
+        if (e && *e) gApp = strcmp(e, "0") ? 1 : 0;
+        else {
+            DWORD pids[2];
+            gApp = GetConsoleWindow() == NULL || GetConsoleProcessList(pids, 2) == 1 ? 1 : 0;
+        }
+        if (gApp && GetConsoleWindow() && (!e || !*e)) FreeConsole();
+#else
+        const char* e = getenv("FE9_APP");   /* set by AppRun (AppImage / package folder) */
+        gApp = e && *e && strcmp(e, "0") ? 1 : 0;
+#endif
+    }
+    return gApp;
+}
+
+const char* fe9_setting(const char* key) {
+    loadSettings();
+    auto it = gSettings.find(key);
+    return it == gSettings.end() ? nullptr : it->second.c_str();
+}
+void fe9_setting_set(const char* key, const char* value) {
+    loadSettings();
+    gSettings[key] = value;
+    saveSettings();
+}
+/* ---- typed settings ---- */
+const char* fe9_setting_str(const char* key, const char* def) {
+    const char* v = fe9_setting(key);
+    return v && *v ? v : def;
+}
+int fe9_setting_int(const char* key, int def) {
+    const char* v = fe9_setting(key);
+    return v && *v ? atoi(v) : def;
+}
+float fe9_setting_float(const char* key, float def) {
+    const char* v = fe9_setting(key);
+    return v && *v ? (float)atof(v) : def;
+}
+int fe9_setting_bool(const char* key, int def) {
+    const char* v = fe9_setting(key);
+    if (!v || !*v) return def;
+    if (!strcmp(v, "on") || !strcmp(v, "1") || !strcmp(v, "yes") || !strcmp(v, "true")) return 1;
+    if (!strcmp(v, "off") || !strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "false")) return 0;
+    return def;
+}
+
+
+/* the files root for fe9_set_files_root (see the header); exits when the player gives up */
+const char* fe9_app_setup(int argc, char** argv) {
+    static std::string root;
+    const char* arg = argc > 1 && strncmp(argv[1], "-psn_", 5) != 0 ? argv[1] : nullptr;
+    if (!fe9_app_mode()) return arg ? arg : "orig/GFEE01/files";
+    if (!getenv("FE9_LOG")) {   /* FE9_LOG=stderr keeps the console output */
+        std::string log = userDir() + "/fe9.log";
+        if (freopen(log.c_str(), "w", stderr)) setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+    setenv("FE9_GFX", "metal", 0);   /* "metal" = window mode (Vulkan on Linux, gx_aurora.cpp) */
+    fprintf(stderr, "fe9-app: user directory %s\n", userDir().c_str());
+#if !defined(__APPLE__) && !defined(_WIN32)
+    /* AppImage: mods shipped in the package (FE9_BUNDLED_MODS, AppRun) are linked into the user's
+       mods folder, unless a real folder of that name is there (it replaces the bundled one) */
+    if (const char* b = getenv("FE9_BUNDLED_MODS"); b && *b && isDir(b)) {
+        std::string mods = userDir() + "/mods";
+        mkdirs(mods);
+        std::string out;
+        if (run({"/bin/sh", "-c", "ls -1 \"$0\"", b}, &out) == 0) {
+            size_t pos = 0;
+            while (pos < out.size()) {
+                size_t nl = out.find('\n', pos);
+                std::string n = out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+                pos = nl == std::string::npos ? out.size() : nl + 1;
+                if (n.empty() || !isFile(std::string(b) + "/" + n + "/mod.ini")) continue;
+                std::string dst = mods + "/" + n, src = std::string(b) + "/" + n;
+                struct stat st;
+                if (lstat(dst.c_str(), &st) == 0) {
+                    if (!S_ISLNK(st.st_mode)) continue;   /* the player's own copy wins */
+                    unlink(dst.c_str());                  /* a link from an older AppImage mount */
+                }
+                if (symlink(src.c_str(), dst.c_str()) == 0) fprintf(stderr, "fe9-app: bundled mod %s\n", n.c_str());
+            }
+        }
+    }
+#endif
+    if (arg) return arg;
+    std::string err;
+    for (const char* cand : {(const char*)getenv("FE9_DISC"), fe9_setting("disc")}) {
+        if (!cand || !*cand) continue;
+        err = checkDisc(cand, root);
+        if (err.empty()) {
+            fprintf(stderr, "fe9-app: disc %s\n", root.c_str());
+            return root.c_str();
+        }
+        fprintf(stderr, "fe9-app: %s: %s\n", cand, err.c_str());
+    }
+    if (automated()) {
+        fprintf(stderr, "fe9-app: no usable disc (set FE9_DISC)\n");
+        exit(2);
+    }
+    std::string intro = err.empty()
+        ? "This port needs your own copy of Fire Emblem: Path of Radiance (GameCube, US release GFEE01): "
+          "a disc image (.iso) or an extracted disc (a folder with files and sys). Nothing is copied; "
+          "the app remembers where it is."
+        : "The game files used last time are not usable any more:\n" + err + "\n\nPlease choose them again.";
+    for (;;) {
+        int b = alert("Fire Emblem: Path of Radiance", intro, "Choose Disc Image…", "Choose Extracted Folder…", "Quit");
+        if (b != 0 && b != 1) exit(0);
+        std::string p = choose(b == 1);
+        if (p.empty()) continue;
+        err = checkDisc(p, root);
+        if (err.empty()) {
+            fe9_setting_set("disc", root.c_str());
+            fprintf(stderr, "fe9-app: disc %s (stored)\n", root.c_str());
+            return root.c_str();
+        }
+        fprintf(stderr, "fe9-app: %s: %s\n", p.c_str(), err.c_str());
+        intro = err + "\n\nPlease choose another disc image or folder.";
+    }
+}
+}

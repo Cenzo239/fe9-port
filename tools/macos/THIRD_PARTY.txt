@@ -1,0 +1,18 @@
+Fire Emblem: Path of Radiance (macOS port) - third-party components
+=====================================================================
+
+This app contains no Nintendo or Intelligent Systems game data. It reads the game files from
+the player's own copy of Fire Emblem: Path of Radiance (GameCube, US, GFEE01): a disc image or an
+extracted disc. The game executable contains tables generated at build time from that copy's
+main.dol, so a built app is for the builder's own use only.
+
+Bundled or linked components and their licenses:
+
+- Aurora (GX/VI layer on WebGPU/Metal), https://github.com/encounter/aurora - MIT License.
+  Built with its dependencies: Dawn (WebGPU, BSD-3-Clause), SDL3 (zlib License),
+  Dear ImGui (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause), Tracy (BSD-3-Clause).
+- Homebrew libraries copied into Contents/Frameworks: SDL3 (zlib), libpng (libpng License),
+  zstd (BSD-3-Clause), FreeType (FreeType License), Brotli (MIT), Abseil (Apache-2.0).
+
+The app icon is drawn by tools/macos/make_icon.py for this project (no game artwork).
+The port's own code is under the license of the decompilation project (LICENSE).

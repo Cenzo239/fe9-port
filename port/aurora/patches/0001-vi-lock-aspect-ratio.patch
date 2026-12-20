@@ -1,0 +1,147 @@
+diff --git a/lib/dolphin/vi/vi.cpp b/lib/dolphin/vi/vi.cpp
+index 2f74fa1..fabe5ed 100644
+--- a/lib/dolphin/vi/vi.cpp
++++ b/lib/dolphin/vi/vi.cpp
+@@ -50,4 +50,8 @@ void VISetWindowSize(uint32_t width, uint32_t height) { aurora::window::set_wind
+ void VISetWindowPosition(uint32_t x, uint32_t y) { aurora::window::set_window_position(x, y); }
+ void VICenterWindow() { aurora::window::center_window(); }
+ void VISetFrameBufferScale(float scale) { aurora::window::set_frame_buffer_scale(scale); }
++void VILockAspectRatio(int width, int height) {
++  aurora::window::set_frame_buffer_locked_aspect(width > 0 && height > 0 ? static_cast<double>(width) / height : 0.0);
++}
++void VIUnlockAspectRatio() { aurora::window::set_frame_buffer_locked_aspect(0.0); }
+ }
+diff --git a/lib/gfx/efb.cpp b/lib/gfx/efb.cpp
+index 6764311..bb7dd12 100644
+--- a/lib/gfx/efb.cpp
++++ b/lib/gfx/efb.cpp
+@@ -16,6 +16,7 @@ AuroraWindowSize g_displaySize{};
+ std::optional<State> g_applied;
+ float g_scale = 0.f;
+ bool g_aspectFit = false;
++double g_lockedAspect = 0.0; // VILockAspectRatio (0 = the configured EFB's aspect)
+ 
+ uint32_t extent(double value) {
+   return static_cast<uint32_t>(std::clamp(std::round(value), 1.0, static_cast<double>(UINT32_MAX)));
+@@ -35,7 +36,7 @@ AuroraWindowSize display_size(uint32_t width, uint32_t height, float scale) {
+ } // namespace
+ 
+ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint32_t baseHeight,
+-                                float frameBufferScale, bool aspectFit) noexcept {
++                                float frameBufferScale, bool aspectFit, double lockedAspect) noexcept {
+   baseWidth = std::max(1u, baseWidth);
+   baseHeight = std::max(1u, baseHeight);
+   if (!std::isfinite(size.scale) || size.scale <= 0.f) {
+@@ -50,13 +51,16 @@ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint3
+   if (size.height == 0) {
+     size.height = extent(nativeHeight / static_cast<double>(size.scale));
+   }
+-  const double baseAspect = static_cast<double>(baseWidth) / baseHeight;
++  const double baseAspect =
++      lockedAspect > 0.0 ? lockedAspect : static_cast<double>(baseWidth) / baseHeight;
+   const double nativeAspect = static_cast<double>(nativeWidth) / nativeHeight;
+ 
+   if (std::isfinite(frameBufferScale) && frameBufferScale > 0.f) {
+     size.fb_width = extent(baseWidth * static_cast<double>(frameBufferScale));
+     size.fb_height = extent(baseHeight * static_cast<double>(frameBufferScale));
+-    if (!aspectFit) {
++    if (aspectFit && lockedAspect > 0.0) {
++      size.fb_width = extent(size.fb_height * baseAspect);
++    } else if (!aspectFit) {
+       if (nativeAspect >= baseAspect) {
+         size.fb_width = extent(size.fb_height * nativeAspect);
+       } else {
+@@ -107,6 +111,17 @@ bool set_scale(float scale) {
+   return true;
+ }
+ 
++bool set_locked_aspect(double aspect) {
++  std::lock_guard lock{g_configMutex};
++  aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 0.0;
++  if (g_lockedAspect == aspect) {
++    return false;
++  }
++
++  g_lockedAspect = aspect;
++  return true;
++}
++
+ bool set_aspect_fit(bool fit) {
+   std::lock_guard lock{g_configMutex};
+   if (g_aspectFit == fit) {
+@@ -120,7 +135,7 @@ bool set_aspect_fit(bool fit) {
+ AuroraWindowSize resolve_size(AuroraWindowSize size) {
+   const auto [baseWidth, baseHeight] = vi::configured_fb_size();
+   std::lock_guard lock{g_configMutex};
+-  return calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit);
++  return calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit, g_lockedAspect);
+ }
+ 
+ AuroraWindowSize pending_size() {
+@@ -137,7 +152,7 @@ AuroraWindowSize pending_size() {
+     }
+   }
+ 
+-  return calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit);
++  return calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit, g_lockedAspect);
+ }
+ 
+ AuroraWindowSize applied_size() {
+@@ -177,7 +192,7 @@ State prepare_frame(bool commit) {
+         size.native_fb_height = baseHeight;
+       }
+     }
+-    size = calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit);
++    size = calculate_size(size, baseWidth, baseHeight, g_scale, g_aspectFit, g_lockedAspect);
+   }
+ 
+   webgpu::resize_efb(size.fb_width, size.fb_height);
+diff --git a/lib/gfx/efb.hpp b/lib/gfx/efb.hpp
+index 98f4951..074736b 100644
+--- a/lib/gfx/efb.hpp
++++ b/lib/gfx/efb.hpp
+@@ -28,9 +28,10 @@ AuroraWindowSize applied_size();
+ AuroraWindowSize pending_size();
+ AuroraWindowSize resolve_size(AuroraWindowSize size);
+ AuroraWindowSize calculate_size(AuroraWindowSize size, uint32_t baseWidth, uint32_t baseHeight,
+-                                float frameBufferScale, bool aspectFit) noexcept;
++                                float frameBufferScale, bool aspectFit, double lockedAspect = 0.0) noexcept;
+ void set_display_size(uint32_t width, uint32_t height, float scale);
+ bool set_scale(float scale);
+ bool set_aspect_fit(bool fit);
++bool set_locked_aspect(double aspect);
+ 
+ } // namespace aurora::gfx::efb
+diff --git a/lib/window.cpp b/lib/window.cpp
+index 8ff7027..c7f7cb3 100644
+--- a/lib/window.cpp
++++ b/lib/window.cpp
+@@ -800,6 +800,17 @@ void set_frame_buffer_aspect_fit(bool fit) {
+   notify_frame_buffer_change();
+ }
+ 
++void set_frame_buffer_locked_aspect(double aspect) {
++#ifdef AURORA_ENABLE_GX
++  if (!gfx::efb::set_locked_aspect(aspect)) {
++    return;
++  }
++  notify_frame_buffer_change();
++#else
++  (void)aspect;
++#endif
++}
++
+ void set_background_input(bool value) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, value ? "1" : "0"); }
+ 
+ } // namespace aurora::window
+diff --git a/lib/window.hpp b/lib/window.hpp
+index 518610e..9e18188 100644
+--- a/lib/window.hpp
++++ b/lib/window.hpp
+@@ -68,5 +68,6 @@ void center_window();
+ void notify_frame_buffer_change();
+ void set_frame_buffer_scale(float scale);
+ void set_frame_buffer_aspect_fit(bool fit);
++void set_frame_buffer_locked_aspect(double aspect);
+ void set_background_input(bool value);
+ }; // namespace aurora::window

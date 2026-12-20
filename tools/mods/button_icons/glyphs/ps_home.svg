@@ -1,0 +1,5 @@
+<svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+  <!-- own drawing (CC0): PlayStation home button as a round button labelled PS -->
+  <circle cx="32" cy="32" r="24" fill="#FFFFFF"/>
+  <text x="32" y="40.5" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial" font-weight="bold" font-size="23" fill="#3A3F58">PS</text>
+</svg>

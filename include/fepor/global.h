@@ -1,0 +1,14 @@
+extern u16 gMenuCmdStrings;
+extern u16 gUiClassNames[];
+//extern u16 gUnits[];
+extern u16 gSoundSys[4976];
+extern f32 lbl_80369CB4;
+extern u16 gMenuCmdStrings;
+extern u8 __TRKThreadQueue[8];
+extern u8* __TRKWritequeue;
+extern u8* __TRKReadqueue;
+extern u8 __TRKWritequeue_start[];
+extern u8 __TRKReadqueue_start[];
+extern u16 gUiClassNames[];
+extern u16 gSoundSys[4976];
+extern u16 lbl_80312BD0[];

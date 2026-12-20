@@ -1,0 +1,28 @@
+Fire Emblem: Path of Radiance (Windows x64 port) - third-party components
+=======================================================================
+
+This package contains no Nintendo or Intelligent Systems game data. It reads the game files from
+the player's own copy of Fire Emblem: Path of Radiance (GameCube, US, GFEE01). The game executable
+contains tables generated at build time from that copy's main.dol, so a built package is for
+the builder's own use only.
+
+Bundled or linked components and their licenses:
+
+- Aurora (GX/VI layer on WebGPU/Direct3D 12/Vulkan), https://github.com/encounter/aurora - MIT
+  License. Built with its dependencies: Dawn (WebGPU, BSD-3-Clause; webgpu_dawn.dll), SDL3 (zlib
+  License; SDL3.dll), Dear ImGui (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause),
+  Tracy (BSD-3-Clause), libpng (libpng License; libpng16.dll), zlib (zlib License; libzlib1.dll).
+- DirectX Shader Compiler (dxcompiler.dll, dxil.dll), https://github.com/microsoft/DirectXShaderCompiler
+  - University of Illinois/NCSA Open Source License; dxil.dll is redistributed under Microsoft's
+  terms that ship with it.
+- Zydis v4.1.0 and Zycore (x86 instruction decoder, linked statically),
+  https://github.com/zyantific/zydis - MIT License.
+- LLVM runtime libraries from LLVM-MinGW (libc++.dll, libunwind.dll), https://github.com/mstorsjo/llvm-mingw
+  - Apache-2.0 WITH LLVM-exception; MinGW-w64 runtime (libwinpthread-1.dll and static parts) -
+  ZPL 2.1 / MIT / public domain parts.
+- Microsoft Visual C++ runtime (vcruntime140*.dll, msvcp140.dll), copied from the builder's
+  system by tools/windows/package.ps1 - Microsoft Visual C++ Redistributable license.
+- Mods bundled with -Mods (battle models, button icons, sharp font; tools/mods) are made from
+  the player's own game files: own use only, like the HD texture pack in the user's mods folder.
+
+The port's own code is under the license of the decompilation project (LICENSE).

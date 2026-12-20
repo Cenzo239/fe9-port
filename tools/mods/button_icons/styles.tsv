@@ -1,0 +1,29 @@
+# role -> glyph per style. Kenney "Input Prompts" 1.5 file names (<set>/Vector/<name>.svg);
+# "own:NAME" = glyphs/NAME.svg (drawn for this mod, CC0); "a+b" = union of both renders.
+# Roles are the port's binding names (south/east/west/north = Xbox A/B/X/Y). With
+# input.pad_labels = label (default) the port maps Nintendo controllers by LABEL: the button
+# labelled A acts as "south" although it sits on the right. So the Switch glyphs carry the same
+# letters as Xbox: Wii 2 = confirm -> Switch A, Wii 1 -> B, Wii A -> X, Wii B -> Y.
+#role	Xbox	PlayStation	Switch
+south	xbox_button_color_a	playstation_button_color_cross	switch_button_a
+east	xbox_button_color_b	playstation_button_color_circle	switch_button_b
+west	xbox_button_color_x	playstation_button_color_square	switch_button_x
+north	xbox_button_color_y	playstation_button_color_triangle	switch_button_y
+start	xbox_button_menu	own:ps_options	switch_button_plus
+back	xbox_button_view	own:ps_create	switch_button_minus
+guide	xbox_guide	own:ps_home	switch_button_home
+lb	xbox_lb	playstation_trigger_l1	switch_button_l
+rb	xbox_rb	playstation_trigger_r1	switch_button_r
+lt	xbox_lt	playstation_trigger_l2	switch_button_zl
+rt	xbox_rt	playstation_trigger_r2	switch_button_zr
+dpad	xbox_dpad	playstation_dpad	switch_dpad
+dpad_v	xbox_dpad_vertical	playstation_dpad_vertical	switch_dpad_vertical
+dpad_h	xbox_dpad_horizontal	playstation_dpad_horizontal	switch_dpad_horizontal
+dpad_all	xbox_dpad_all	playstation_dpad_all	switch_dpad_all
+ls	xbox_stick_l	playstation_stick_l	switch_stick_l
+ls_v	xbox_stick_l_vertical	playstation_stick_l_vertical	switch_stick_l_vertical
+ls_h	xbox_stick_l_horizontal	playstation_stick_l_horizontal	switch_stick_l_horizontal
+ls_all	xbox_stick_l_vertical+xbox_stick_l_horizontal	playstation_stick_l_vertical+playstation_stick_l_horizontal	switch_stick_l_vertical+switch_stick_l_horizontal
+rs	xbox_stick_r	playstation_stick_r	switch_stick_r
+rs_v	xbox_stick_r_vertical	playstation_stick_r_vertical	switch_stick_r_vertical
+rs_h	xbox_stick_r_horizontal	playstation_stick_r_horizontal	switch_stick_r_horizontal

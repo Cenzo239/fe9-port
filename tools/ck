@@ -1,0 +1,3 @@
+#!/bin/sh
+# tools/ck NAME.c[pp] [lines]: check build/match/ok/NAME with an instruction diff (short output)
+cd "$(dirname "$0")/.." && python3 tools/check_func.py build/match/ok/$1 -d 2>&1 | grep -v "^  SKIP\|not in symbols" | head -${2:-40}

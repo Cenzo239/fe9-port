@@ -1,0 +1,39 @@
+#include "m2c_prelude.h"
+#include "game/protos.h"
+extern const f32 lbl_8036A184;
+extern const f32 lbl_8036A18C;
+extern const f32 lbl_8036A190;
+
+/* string pool of this translation unit (other functions' strings as padding, see docs/MATCHING.md) */
+#define S_38B "%s"
+static void StringPool_80273DF8(const char **p) {
+    *p = "-\000C\000B\000A\000\216\251\214R\000\223G\214R\000\222\206\227\247\000\226\241\225\373\000\000EID_CLOUDOFDUST\000EID_WATERSPLASH2\000EID_CLOUDOFSNOW\000no\000eff\000EID_CLOUDOFDUST2\000EID_WATERSPLASH3\000EID_CLOUDOFSNOW2\000EID_CLOUDOFDUST4\000EID_WATERSPLASH5\000EID_CLOUDOFSNOW4\000EID_CLOUDOFDUST5\000EID_WATERSPLASH6\000EID_CLOUDOFSNOW5\000l_hand\000r_hand\000_\000\221\226\202\350\000flash\000amr1\000amr2\000gen1\000gen2\000geb1\000EID_CLOUDOFDUST3\000EID_WATERSPLASH4\000EID_CLOUDOFSNOW3\000kni1\000kni2\000misv\000SFX_BTL_MOVE_HORSE1\000pal1\000pal2\000pal3\000timt\000SFX_BTL_MOVE_HORSE3\000beli\000bet1\000bet2\000SFX_BTL_MOVE_BEAST1\000bec1\000bec2\000SFX_BTL_MOVE_BEAST2\000wht1\000red1\000red2\000SFX_BTL_MOVE_DRAGON1\000dren\000SFX_BTL_MOVE_HUMAN1\000SFX_BTL_MOVE_HUMAN2\000neps\000neph\000mist\000leto\000lear\000SFX_BTL_MOVE_HUMAN3\000war1\000brm1\000bam1\000helg\000tig1\000tig2\000SFX_BTL_MOVE_HUMAN4\000SFX_BTL_MOVE_SAND2\000SFX_BTL_MOVE_SAND1\000SFX_BTL_MOVE_WATER2\000SFX_BTL_MOVE_WATER1\000SFX_BTL_MOVE_SNOW2\000SFX_BTL_MOVE_SNOW1\000SFX_BTL_DAMAGE_SPECIAL2\000SFX_BTL_DAMAGE_FINISH1\000SFX_BTL_DAMAGE_SPECIAL1\000SFX_BTL_DAMAGE_DOWN1\000SFX_BTL_DAMAGE_UP1\000SFX_BTL_DAMAGE_THRUST1";
+    *p = S_38B;
+}
+
+const char *fn_800C93EC(void *);
+const char *fn_800DDB94(void *, void *);
+int sprintf(char *, const char *, ...);
+void fn_80007858(f32, f32);
+void fn_80007124(const char *);
+void fn_8000727C(f32);
+void fn_80007290(s32, s32, s32, s32);
+static inline void Draw(const char *s, s32 x, s32 y) {
+    fn_80007898(5);
+    fn_80007858(x, y);
+    fn_80007124(s);
+    fn_8000727C(lbl_8036A190);
+    fn_80007290(0xff, 0xff, 0xff, 0xff);
+    fn_80007884();
+}
+void fn_801126A4(u8 *self, s32 x, s32 y) {
+    char buf[0x80];
+    fn_8000A258();
+    fn_80009D74(lbl_8036A184, lbl_8036A184, lbl_8036A184, lbl_8036A18C);
+    fn_8000A174(0, 0x13);
+    fn_8000A248();
+    sprintf(buf, S_38B, fn_800C93EC(self + 0xbc));
+    Draw(buf, x, y);
+    sprintf(buf, S_38B, fn_800DDB94(*(void **)(self + 0xdc), self + 0xbc));
+    Draw(buf, x, y + 0x10);
+}

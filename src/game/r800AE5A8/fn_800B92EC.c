@@ -1,0 +1,14 @@
+#include "m2c_prelude.h"
+
+extern u32 lbl_80367110;
+void *fn_801CF760(u32);
+void fn_801CFDBC(void *, s32);
+s32 fn_800B92EC(u32 p, s32 v) {
+    void *o;
+    if (p < 0x80000000 || p >= 0x81800000) return 0;
+    if (lbl_80367110 & 1) return 0;
+    o = fn_801CF760(p);
+    if (o == 0) return 0;
+    fn_801CFDBC(o, v);
+    return 1;
+}
