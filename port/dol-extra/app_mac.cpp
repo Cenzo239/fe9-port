@@ -317,7 +317,7 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     return r;
 }
 /* file / folder chooser (the shell's open dialog); "" = cancelled */
-std::string choose(bool folder) {
+std::string choose(bool folder, const char* prompt = nullptr) {
     std::string res;
     HRESULT co = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     IFileOpenDialog* dlg = nullptr;
@@ -403,14 +403,14 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     return r;
 }
 /* file / folder chooser (zenity, else kdialog); "" = cancelled */
-std::string choose(bool folder) {
+std::string choose(bool folder, const char* prompt = nullptr) {
     std::string out;
     int rc = -1;
     if (have("zenity")) {
         std::vector<std::string> a = {"zenity", "--file-selection"};
         if (folder) {
             a.push_back("--directory");
-            a.push_back("--title=Choose the extracted Path of Radiance disc (the folder with files and sys)");
+            a.push_back(std::string("--title=") + (prompt ? prompt : "Choose the extracted Path of Radiance disc (the folder with files and sys)"));
         } else {
             a.push_back("--title=Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)");
             a.push_back("--file-filter=GameCube disc images | *.iso *.gcm *.ISO *.GCM");
@@ -420,7 +420,7 @@ std::string choose(bool folder) {
     } else if (have("kdialog")) {
         const char* home = getenv("HOME");
         if (folder)
-            rc = run({"kdialog", "--title", "Choose the extracted Path of Radiance disc (the folder with files and sys)",
+            rc = run({"kdialog", "--title", prompt ? prompt : "Choose the extracted Path of Radiance disc (the folder with files and sys)",
                       "--getexistingdirectory", home ? home : "."}, &out);
         else
             rc = run({"kdialog", "--title", "Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)",
@@ -449,8 +449,10 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     default: return -1;
     }
 }
-std::string choose(bool folder) {
-    std::string script = folder
+std::string choose(bool folder, const char* prompt = nullptr) {
+    std::string script = folder && prompt
+        ? std::string("POSIX path of (choose folder with prompt \"") + prompt + ":\")"
+        : folder
         ? "POSIX path of (choose folder with prompt \"Choose your extracted Fire Emblem: Path of Radiance disc (the folder with files and sys):\")"
         : "POSIX path of (choose file with prompt \"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01, .iso):\")";
     std::string out;
@@ -470,6 +472,15 @@ bool automated() {
 extern "C" {
 
 const char* fe9_user_dir(void) { return userDir().c_str(); }
+
+/* a folder chooser for the mod builder's HD texture folder (modbuild.cpp; blocks, call it off
+   the game thread). Returns 1 and the path in out, 0 when cancelled. */
+int fe9_choose_folder(const char* prompt, char* out, int n) {
+    std::string p = choose(true, prompt);
+    if (p.empty() || n <= 0) return 0;
+    snprintf(out, (size_t)n, "%s", p.c_str());
+    return 1;
+}
 
 /* 1 when running from inside an .app bundle (Contents/MacOS) */
 int fe9_app_mode(void) {

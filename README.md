@@ -25,7 +25,7 @@ battle models on the map and more (see [Features](#features)).
 ## Bring your own game – no game data included
 
 This repository contains **source code only**: no disc image, no `main.dol`, no textures,
-models, audio, video, game script or saves, and no prebuilt app. To build and play it you need **your
+models, audio, video, game script or saves. To build and play it you need **your
 own, legally obtained copy** of *Fire Emblem: Path of Radiance* for the GameCube (US version,
 game ID `GFEE01`), the build and the app check the game ID and the SHA-1 of `main.dol`
 (`9d00d7d407750b82cb1cfccc56f8aa8a89cc8851`).
@@ -36,6 +36,24 @@ identical to a local game file.
 
 This project is not affiliated with, endorsed or sponsored by Nintendo or Intelligent Systems.
 *Fire Emblem* is a trademark of Nintendo.
+
+## Download
+
+Ready-made builds are on the [Releases](../../releases) page:
+
+| | |
+|---|---|
+| `fepor-macOS-arm64.dmg` | macOS on Apple Silicon: open it and drag *Path of Radiance* to Applications |
+| `fepor-linux-x86_64.AppImage` | Linux x86-64: make it executable (`chmod +x`) and start it |
+
+They contain **no game data**. On the first start the app asks for your own disc of the game
+(a GameCube `.iso`, or an extracted disc folder) and reads the game's data from it at every
+start; nothing is copied. Then a window offers to build the extras that are made from your
+disc (sharp font, controller button icons, battle models on the map) and lets you choose a
+folder with an HD texture pack in Dolphin format. Both are also in the mod menu later.
+
+The builds are not signed by Apple: on the first start, right-click the app and choose
+*Open*. Details: [docs/port/RELEASE.md](docs/port/RELEASE.md).
 
 ## Features
 
@@ -136,8 +154,9 @@ tools/linux/install_desktop.sh                                               # m
 - Mods: battle models, button icons and the sharp font can be bundled (`--mods`); the HD texture
   pack goes into the user folder's `mods/`.
 - Fullscreen: F11 or Alt+Return.
-- The package contains tables generated from your main.dol and mods made from your disc: for your
-  own use only.
+- The game's data is read from your disc at start; mods bundled with `--mods` are made from your
+  disc: such a package is for your own use only. `--release` makes the package without mods
+  (docs/port/RELEASE.md).
 
 Design and test results: docs/port/LINUX.md.
 
@@ -155,7 +174,7 @@ powershell -ExecutionPolicy Bypass -File tools\windows\package.ps1 -Zip     # di
 
 - User folder: `%APPDATA%\Path of Radiance`; portable mode with a folder `Path of Radiance Data`
   next to the executable.
-- The package contains tables generated from your main.dol: for your own use only.
+- Windows is not yet tested with the game data read from the disc at start (docs/port/RELEASE.md).
 
 Design and test results: docs/port/WINDOWS.md.
 

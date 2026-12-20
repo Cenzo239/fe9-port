@@ -5,6 +5,9 @@
 HERE="$(dirname "$(readlink -f "$0")")"
 export FE9_BUNDLED_MODS="$HERE/usr/share/path-of-radiance/mods"
 export FE9_APP=1
+# the mod builder of a release package (usr/share/fe9/modbuilder, port/dol-extra/modbuild.cpp):
+# the AppImage runtime sets APPDIR, the unpacked folder does not
+export APPDIR="${APPDIR:-$HERE}"
 LIBS="$HERE/usr/lib"
 # the bundled libstdc++ / libgcc_s only where the system's are older than the build machine's
 need_compat() {

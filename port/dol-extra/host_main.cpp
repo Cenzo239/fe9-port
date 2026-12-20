@@ -55,6 +55,7 @@ int fe9_game_main(void);
 int fe9_gfx_init(int argc, char** argv);   /* gx_aurora.cpp / weak default in os_dol.cpp */
 void fe9_os_dump(void);
 const char* fe9_app_setup(int argc, char** argv);   /* app_mac.cpp */
+void fe9_data_from_disc(const char* files);          /* dol_data.cpp */
 }
 
 /* ASan (host_build.sh --sanitize): same-named globals of several game files are merged on
@@ -192,6 +193,7 @@ int main(int argc, char** argv) {
     const char* files = fe9_app_setup(argc, argv);
     fprintf(stderr, "fe9-boot: host init (window, static data)\n");
     fe9_host_init();
+    fe9_data_from_disc(files);     /* the game's static data from the player's main.dol */
     fe9_set_files_root(files);
     fprintf(stderr, "fe9-boot: window at %#lx, files from %s\n", (unsigned long)fe9_win, files);
     pthread_t w;

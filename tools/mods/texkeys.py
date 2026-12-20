@@ -34,7 +34,8 @@ PoR specifics:
   copies are listed as "system.cmp:Fonts/talk.gcf".
 
 Usage: texkeys.py [--files DIR] OUT.tsv [prefix ...]
-Needs a C compiler (builds a tiny XXH64 helper from Aurora's vendored xxhash.h).
+XXH64: a tiny C helper (prebuilt in a package, else built from Aurora's vendored xxhash.h),
+or the pure-Python xxh64_py when neither is available.
 """
 import ctypes
 import os
@@ -51,8 +52,60 @@ from lz10 import load  # noqa: E402
 CI = {0x8: "CI4", 0x9: "CI8", 0xA: "CI14X2"}
 
 
+_M64 = (1 << 64) - 1
+_P1, _P2, _P3, _P4, _P5 = (0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9,
+                           0x85EBCA77C2B2AE63, 0x27D4EB2F165667C5)
+
+
+def _rotl(x, r):
+    return ((x << r) | (x >> (64 - r))) & _M64
+
+
+def _round(acc, v):
+    return (_rotl((acc + v * _P2) & _M64, 31) * _P1) & _M64
+
+
+def xxh64_py(b, seed=0):
+    """XXH64 in Python (no compiler or library needed; slower than the C helper)"""
+    b = bytes(b)
+    n, i = len(b), 0
+    if n >= 32:
+        v1, v2, v3, v4 = (seed + _P1 + _P2) & _M64, (seed + _P2) & _M64, seed, (seed - _P1) & _M64
+        lim = n - 32
+        while i <= lim:
+            a, c, d, e = struct.unpack_from("<4Q", b, i)
+            v1, v2, v3, v4 = _round(v1, a), _round(v2, c), _round(v3, d), _round(v4, e)
+            i += 32
+        h = (_rotl(v1, 1) + _rotl(v2, 7) + _rotl(v3, 12) + _rotl(v4, 18)) & _M64
+        for v in (v1, v2, v3, v4):
+            h = ((h ^ _round(0, v)) * _P1 + _P4) & _M64
+    else:
+        h = (seed + _P5) & _M64
+    h = (h + n) & _M64
+    while i + 8 <= n:
+        k = _round(0, struct.unpack_from("<Q", b, i)[0])
+        h = (_rotl(h ^ k, 27) * _P1 + _P4) & _M64
+        i += 8
+    if i + 4 <= n:
+        h = (_rotl(h ^ (struct.unpack_from("<I", b, i)[0] * _P1 & _M64), 23) * _P2 + _P3) & _M64
+        i += 4
+    while i < n:
+        h = (_rotl(h ^ (b[i] * _P5 & _M64), 11) * _P1) & _M64
+        i += 1
+    h ^= h >> 33
+    h = h * _P2 & _M64
+    h ^= h >> 29
+    h = h * _P3 & _M64
+    return h ^ (h >> 32)
+
+
 def _xxh_lib():
-    out = os.path.join(ROOT, "build", "mods", "libxxh64.dylib")
+    """the C helper: prebuilt next to this file in a package (the app's mod builder), else built
+    from Aurora's vendored xxhash.h; None: use xxh64_py"""
+    name = "libxxh64.dylib" if sys.platform == "darwin" else "libxxh64.so"
+    out = os.path.join(HERE, name)
+    if not os.path.exists(out):
+        out = os.path.join(ROOT, "build", "mods", name)
     if not os.path.exists(out):
         cands = [os.environ.get("XXHASH_DIR", ""),
                  os.path.join(ROOT, "build", "port-aurora", "_deps", "xxhash-src"),
@@ -61,13 +114,18 @@ def _xxh_lib():
                               "xxhash-src")]
         inc = next((c for c in cands if os.path.exists(os.path.join(c, "xxhash.h"))), None)
         if inc is None:
-            sys.exit("xxhash.h not found (configure the Aurora build first)")
+            return None
+        if sys.platform == "darwin" and subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode:
+            return None     # no developer tools: `cc` would open an install dialog
         os.makedirs(os.path.dirname(out), exist_ok=True)
         src = os.path.join(os.path.dirname(out), "xxh64.c")
         with open(src, "w") as f:
             f.write('#define XXH_INLINE_ALL\n#include "xxhash.h"\n'
                     "unsigned long long fe9_xxh64(const void* p, size_t n) { return XXH64(p, n, 0); }\n")
-        subprocess.check_call(["cc", "-O2", "-shared", "-I", inc, "-o", out, src])
+        try:
+            subprocess.check_call(["cc", "-O2", "-shared", "-I", inc, "-o", out, src])
+        except (OSError, subprocess.CalledProcessError):
+            return None
     lib = ctypes.CDLL(out)
     lib.fe9_xxh64.restype = ctypes.c_ulonglong
     lib.fe9_xxh64.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
@@ -80,7 +138,9 @@ _lib = None
 def xxh64(b):
     global _lib
     if _lib is None:
-        _lib = _xxh_lib()
+        _lib = _xxh_lib() or False
+    if not _lib:
+        return xxh64_py(b)
     return _lib.fe9_xxh64(bytes(b), len(b))
 
 

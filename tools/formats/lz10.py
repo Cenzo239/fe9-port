@@ -18,11 +18,16 @@ def _fast_lib():
     global _fast
     if _fast is None:
         here = os.path.dirname(os.path.abspath(__file__))
-        out = os.path.join(here, "..", "..", "build", "mods",
-                           "lz10.dll" if sys.platform == "win32" else "liblz10.dylib")
+        name = "lz10.dll" if sys.platform == "win32" else "liblz10.dylib" if sys.platform == "darwin" else "liblz10.so"
+        # a package (the app's mod builder) ships the library prebuilt next to this file and
+        # never compiles: on a Mac without the developer tools `cc` opens an install dialog
+        packaged = os.path.join(here, name)
+        out = packaged if os.path.exists(packaged) else os.path.join(here, "..", "..", "build", "mods", name)
         try:
             src = os.path.join(here, "lz10_fast.c")
-            if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src):
+            if out != packaged and (not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src)):
+                if sys.platform == "darwin" and subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode:
+                    raise OSError("no developer tools")
                 os.makedirs(os.path.dirname(out), exist_ok=True)
                 subprocess.check_call([os.environ.get("CC", "clang" if sys.platform == "win32" else "cc"), "-O2", "-shared", "-o", out,
                                        os.path.join(here, "lz10_fast.c")])

@@ -22,6 +22,7 @@ float fe9_setting_float(const char* key, float def);
 
 /* mods.cpp: overlay menu (F1) */
 int fe9_mods_menu_open(void);
+int fe9_mods_settings_open(void);   /* the menu without the mod builder window */
 int fe9_mods_gamemenu_mouse(void);   /* the game-styled mod menu takes the mouse (mouse.cpp) */
 void fe9_mods_menu_toggle(void);
 void fe9_mods_flip_textures(void);

@@ -40,6 +40,10 @@
 #include "fe9/gamemenu.h"
 #include "fe9/mods.h"
 
+void fe9_modbuild_frame(int frame);   /* modbuild.cpp */
+int fe9_modbuild_open(void);
+void fe9_modbuild_show(void);
+
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
@@ -73,6 +77,7 @@ std::atomic<bool> gRewindOpen{false};   /* rewind overlay (rewind.cpp points) */
 std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
 std::string gModsRoot;
+const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
 struct Mod {
     std::string id;
@@ -143,6 +148,11 @@ void fillDirs(Mod& m) {
     fs::path root = m.variant.empty() ? m.base : m.base / m.variant;
     m.hasFiles = fs::is_directory(root / "files", ec);
     fs::path tex = root / "textures";
+    if (m.id == kHdFolderMod && !fs::is_directory(tex, ec)) {
+        /* a Dolphin-format pack chosen by the player: any layout, all of it "other" */
+        if (fs::is_directory(root, ec)) m.otherDirs.push_back(root);
+        return;
+    }
     if (!fs::is_directory(tex, ec)) return;
     for (auto& d : fs::directory_iterator(tex, ec)) {
         if (!fs::is_directory(d.path(), ec)) continue;
@@ -358,6 +368,7 @@ void modsMenu() {
         ImGui::TextDisabled("%zu textures active%s", n, m.hasFiles ? ", game files (restart)" : "");
     }
     ImGui::TextDisabled("Folder: %s", gModsRoot.c_str());
+    if (ImGui::Button("Build Mods from Disc / HD Texture Folder...")) fe9_modbuild_show();
 }
 
 void tempoMenu() {
@@ -513,6 +524,20 @@ void rewindOverlay() {
     }
 }
 
+/* the player's HD texture pack folder (settings.ini mods.hd_folder) as the mod "hd-folder" */
+void addHdFolder() {
+    const char* p = fe9_setting("mods.hd_folder");
+    std::error_code ec;
+    if (!p || !*p || !fs::is_directory(p, ec)) return;
+    Mod m;
+    m.id = kHdFolderMod;
+    m.base = p;
+    readModIni(m);
+    fillDirs(m);
+    gMods.push_back(std::move(m));
+    fprintf(stderr, "fe9-mods: HD texture folder %s\n", p);
+}
+
 bool header(const char* name, bool defaultOpen = true) {
     static const char* only = getenv("FE9_MENU_ONLY");
     if (only && *only) ImGui::SetNextItemOpen(strcmp(only, name) == 0, ImGuiCond_Always);
@@ -599,7 +624,11 @@ void fe9_mods_init(void) {
     fs::path root = getenv("FE9_MODS_DIR") ? fs::path(getenv("FE9_MODS_DIR")) : fs::path(fe9_user_dir()) / "mods";
     gModsRoot = root.string();
     std::error_code ec;
-    if (!fs::is_directory(root, ec)) return;
+    addHdFolder();
+    if (!fs::is_directory(root, ec)) {
+        apply();
+        return;
+    }
     for (auto& e : fs::directory_iterator(root, ec)) {
         if (!fs::is_directory(e.path(), ec) || e.path().filename().string()[0] == '.') continue;   /* follows symlinks */
         Mod m;
@@ -650,6 +679,7 @@ void fe9_mods_frame(int frame) {
         menu();
         rewindOverlay();
         badge();
+        fe9_modbuild_frame(frame);
     }
     if (!gInit) return;
     int n = gFlipRequests.exchange(0);
@@ -668,7 +698,22 @@ void fe9_mods_frame(int frame) {
     if (gDirty.exchange(false)) apply();
 }
 
-int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load(); }
+/* modbuild.cpp: mods.hd_folder changed (game thread): drop the old "hd-folder" mod, load the new */
+void fe9_mods_hd_folder_changed_c(void) {
+    for (auto it = gMods.begin(); it != gMods.end(); ++it)
+        if (it->id == kHdFolderMod) {
+            for (int c = 0; c < kNumCats; c++)
+                if (it->loaded[c]) aurora::texture::unregister_replacements(it->group[c]);
+            gMods.erase(it);
+            break;
+        }
+    addHdFolder();
+    gDirty = true;
+}
+
+int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || fe9_modbuild_open(); }
+/* the menu itself (gamemenu.cpp draws it): not the mod builder's window, which only blocks input */
+int fe9_mods_settings_open(void) { return gMenu.load() || gRewindOpen.load(); }
 /* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
 int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !fe9_gamemenu_classic(); }
@@ -800,7 +845,7 @@ void fe9_rows_mods(GRows& r) {
     for (Mod& m : gMods) {
         GRow t;
         t.kind = GRow::Toggle;
-        t.label = m.id == "hd-textures" ? "HD textures" : m.id == "sharp-font" ? "Sharp font" : m.id == "battle-models" ? "Battle models on the map"
+        t.label = m.id == "hd-textures" ? "HD textures" : m.id == "hd-folder" ? "HD texture folder" : m.id == "sharp-font" ? "Sharp font" : m.id == "battle-models" ? "Battle models on the map"
                 : m.id == "button-icons" ? "Button icons" : m.id;
         t.names = {"Off", "On"};
         t.cur = modOn(m) ? 1 : 0;
@@ -821,6 +866,16 @@ void fe9_rows_mods(GRows& r) {
         if (m.id == "battle-models" && modOn(m))
             r.push_back(grow_section("Battle Models", "Battle Models", "Size, weapons and motions of the battle models on the map."));
     }
+    r.push_back(grow_action("Build Mods from Disc...", [] {
+        gMenu = false;
+        fe9_modbuild_show();
+    }, "Builds the sharp font, the controller button icons and the battle models from your own disc."));
+    const char* hd = fe9_setting("mods.hd_folder");
+    r.push_back(grow_action("HD Texture Folder...", [] {
+        gMenu = false;
+        fe9_modbuild_show();
+    }, std::string("A Dolphin-format texture pack anywhere on your computer, used in place. ") +
+       (hd && *hd ? std::string("Now: ") + hd : std::string("No folder chosen."))));
     r.push_back(grow_info("Folder: " + gModsRoot));
 }
 
@@ -894,3 +949,5 @@ void fe9_rows_rewind(GRows& r) {
                           (left >= 99 ? std::string("unlimited uses") : left == 1 ? std::string("1 use left") : std::to_string(left) + " uses left") +
                           ". Also in the map menu, or the R key / left stick button."));
 }
+
+void fe9_mods_hd_folder_changed(void) { fe9_mods_hd_folder_changed_c(); }

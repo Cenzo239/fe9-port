@@ -280,6 +280,89 @@ def dol_reader(path):
     return rd
 
 
+# Data from the player's disc (release builds, docs/port/RELEASE.md): the program holds no bytes
+# of main.dol. For every same-size object the generator emits copy ops (window address, GameCube
+# address, length, swap width) that fe9_data_from_disc (dol_data.cpp) runs at start on the
+# player's main.dol; the template keeps only what main.dol does not hold (window addresses in
+# pointer words). FE9_DATA_EMBED=1: the old full templates (for comparisons).
+DATA_EMBED = bool(os.environ.get('FE9_DATA_EMBED'))
+
+
+def swap_run(b, w):
+    if w == 1:
+        return bytes(b)
+    return b''.join(bytes(reversed(b[i:i + w])) for i in range(0, len(b), w))
+
+
+def dol_ops(H, D, kind):
+    """ops (offset, length, width) that rebuild H from D (main.dol bytes at the object's
+    address), and the residual template R (H with every op-covered byte zeroed). Chunks whose
+    bytes are zero need no op (window memory starts zeroed)."""
+    n = len(H)
+    cov = [0] * n           # width per byte, 0 = residual
+    i = 0
+
+    def same(o, ln, w):
+        return o + ln <= len(D) and H[o:o + ln] == swap_run(D[o:o + ln], w)
+    while i < n:
+        # 8-byte units: doubles, and 8-byte fields of data_layouts.txt (e.g. u64 flag tables)
+        if i + 8 <= n and H[i:i + 8] != D[i:i + 8] and same(i, 8, 8) and not same(i, 4, 4):
+            cov[i:i + 8] = [8] * 8
+            i += 8
+            continue
+        if i + 4 <= n:
+            if same(i, 4, 1):
+                cov[i:i + 4] = [1] * 4
+            elif same(i, 4, 4):
+                cov[i:i + 4] = [4] * 4
+            else:
+                for h in (i, i + 2):
+                    if same(h, 2, 1):
+                        cov[h:h + 2] = [1, 1]
+                    elif same(h, 2, 2):
+                        cov[h:h + 2] = [2, 2]
+                    else:
+                        for q in (h, h + 1):
+                            if same(q, 1, 1):
+                                cov[q] = 1
+            i += 4
+            continue
+        # tail shorter than 4 bytes (also whole 2-byte objects): a 2-byte unit first
+        if i + 2 <= n and same(i, 2, 1):
+            cov[i:i + 2] = [1, 1]
+            i += 2
+            continue
+        if i + 2 <= n and same(i, 2, 2):
+            cov[i:i + 2] = [2, 2]
+            i += 2
+            continue
+        if same(i, 1, 1):
+            cov[i] = 1
+        i += 1
+    R = bytearray(H)
+    for q in range(n):
+        if cov[q]:
+            R[q] = 0
+    # runs of one width; units of w bytes, zero units dropped
+    ops, q = [], 0
+    while q < n:
+        w = cov[q]
+        if not w:
+            q += 1
+            continue
+        if not any(D[q:q + w]):
+            q += w
+            continue
+        s = q
+        while q < n and cov[q] == w and any(D[q:q + w]):
+            q += w
+        if ops and ops[-1][2] == w and ops[-1][0] + ops[-1][1] == s:
+            ops[-1] = (ops[-1][0], ops[-1][1] + q - s, w)
+        else:
+            ops.append((s, q - s, w))
+    return ops, R
+
+
 def cbytes(b):
     return ', '.join('0x%02X' % x for x in b)
 
@@ -843,9 +926,36 @@ class HostGen:
         head = 'FE9_DATA %s fe9_img_%s%s' % (ty, self.cname(n), dim)
         if k == 'bss':
             return '/* %s: %s, GC size 0x%X, host size x2, zero window memory */\n' % (n, sec, size)
-        if k == 'raw-dol':
-            return '/* %s: %s 0x%X bytes from main.dol (no relocation info) */\n%s = { %s };\n' % (
-                n, sec, size, head, cbytes(e['blob']))
+        if k in SAME_SIZE_KINDS:
+            return self.same_size_body(n, head)
+        if k in ('pointers', 'vtable'):
+            rel = e['relocs']
+            slots = [self.ref(*rel[i * 4]) if i * 4 in rel else '0' for i in range(e['nwords'])]
+            if k == 'vtable':
+                return '/* %s: %s MWCC vtable, %d slots; host vptr points at slot 0 */\n%s = { %s };\n' % (
+                    n, sec, e['nwords'] - 2, head, ', '.join(slots[2:]))
+            return '/* %s: %s pointer table, %d slots widened to host pointers */\n%s = { %s };\n' % (
+                n, sec, e['nwords'], head, ', '.join(slots))
+        if k == 'ptmf':
+            # Itanium PTMF adjustment: 2*delta on arm64 (bit 0 = virtual flag lives in adj), delta on x86-64
+            adj = e['delta'] if IS_X86 else 2 * e['delta']
+            return ('/* %s: %s MWCC pointer to member function {%d, -1, %s}: host form {function, %s} */\n'
+                    '%s = { %s, %d };\n' % (n, sec, e['delta'], e['relocs'][8][0], 'delta' if IS_X86 else '2*delta',
+                                             head, self.ref(*e['relocs'][8]), adj))
+        inits = [self.ref(*m[1]) if m[0] == 'p' else '{ %s }' % cbytes(m[1]) for m in e['members']]
+        return ('/* %s: %s mixed object, GC size 0x%X, %d pointer word(s) widened (GC->host offsets: %s) */\n%s = { %s };\n'
+                % (n, sec, size, sum(1 for m in e['members'] if m[0] == 'p'),
+                   ' '.join('%X->%X' % (wo, ho) for wo, _l, ho in e['segs']), head, ', '.join(inits)))
+
+    # --- same-size objects: host image (the bytes the window holds at start) and, unless
+    # FE9_DATA_EMBED=1, the ops that take them from the player's main.dol at start
+    def host_image(self, n):
+        """the object's initial window bytes (host byte order where the host reads it natively,
+        32-bit window addresses in pointer words); computed once (ref32 notes fix-ups)"""
+        e = self.objs[n]
+        if 'H' in e:
+            return e['H']
+        k = e['kind']
         if k in ('wptrs', 'wmixed'):
             b = bytearray(e['blob'])
             base = self.place[n]
@@ -879,47 +989,75 @@ class HostGen:
             for off, (t, add) in sorted(relocs.items()):
                 v = self.ref32(t, add, base + off)
                 b[off:off + 4] = struct.pack('<I', v)
-            return '/* %s: %s, GameCube layout, %d pointer word(s) as 32-bit window addresses */\n%s = { %s };\n' % (
-                n, sec, len(relocs), head, cbytes(bytes(b)))
-        if k == 'bytes' and e.get('swap'):
+            e['what'] = 'GameCube layout, %d pointer word(s) as 32-bit window addresses' % len(relocs)
+            e['ptrwords'] = sorted(relocs)
+            H = bytes(b)
+        elif k == 'bytes' and e.get('swap'):
             w = e['swap']
             b = e['blob']
             ws = [w] if isinstance(w, int) else w
-            out, i, k = bytearray(), 0, 0
+            out, i, j = bytearray(), 0, 0
             while i < len(b):
-                fw = ws[k % len(ws)]
+                fw = ws[j % len(ws)]
                 out += bytes(reversed(b[i:i + fw]))
                 i += fw
-                k += 1
-            what = '%d-byte words in host byte order (dtk access hint)' % w if isinstance(w, int) else \
+                j += 1
+            e['what'] = '%d-byte words in host byte order (dtk access hint)' % w if isinstance(w, int) else \
                 'fields in host byte order (data_layouts.txt)'
-            return '/* %s: %s, 0x%X bytes, %s */\n%s = { %s };\n' % (n, sec, size, what, head, cbytes(bytes(out[:len(b)])))
-        if k in ('string', 'bytes'):
-            return '/* %s: %s, 0x%X bytes, big-endian as on disc */\n%s = { %s };\n' % (n, sec, size, head, cbytes(e['blob']))
-        if k == 'float':
-            vals = [struct.unpack('>f', e['blob'][i:i + 4])[0] for i in range(0, size, 4)]
-            return '/* %s: %s, host byte order */\n%s = { %s };\n' % (n, sec, head, ', '.join(fmt_float(v, 'f') for v in vals))
-        if k == 'double':
-            vals = [struct.unpack('>d', e['blob'][i:i + 8])[0] for i in range(0, size, 8)]
-            return '/* %s: %s, host byte order */\n%s = { %s };\n' % (n, sec, head, ', '.join(fmt_float(v, '') for v in vals))
-        if k in ('pointers', 'vtable'):
-            rel = e['relocs']
-            slots = [self.ref(*rel[i * 4]) if i * 4 in rel else '0' for i in range(e['nwords'])]
-            if k == 'vtable':
-                return '/* %s: %s MWCC vtable, %d slots; host vptr points at slot 0 */\n%s = { %s };\n' % (
-                    n, sec, e['nwords'] - 2, head, ', '.join(slots[2:]))
-            return '/* %s: %s pointer table, %d slots widened to host pointers */\n%s = { %s };\n' % (
-                n, sec, e['nwords'], head, ', '.join(slots))
-        if k == 'ptmf':
-            # Itanium PTMF adjustment: 2*delta on arm64 (bit 0 = virtual flag lives in adj), delta on x86-64
-            adj = e['delta'] if IS_X86 else 2 * e['delta']
-            return ('/* %s: %s MWCC pointer to member function {%d, -1, %s}: host form {function, %s} */\n'
-                    '%s = { %s, %d };\n' % (n, sec, e['delta'], e['relocs'][8][0], 'delta' if IS_X86 else '2*delta',
-                                             head, self.ref(*e['relocs'][8]), adj))
-        inits = [self.ref(*m[1]) if m[0] == 'p' else '{ %s }' % cbytes(m[1]) for m in e['members']]
-        return ('/* %s: %s mixed object, GC size 0x%X, %d pointer word(s) widened (GC->host offsets: %s) */\n%s = { %s };\n'
-                % (n, sec, size, sum(1 for m in e['members'] if m[0] == 'p'),
-                   ' '.join('%X->%X' % (wo, ho) for wo, _l, ho in e['segs']), head, ', '.join(inits)))
+            H = bytes(out[:len(b)])
+        elif k in ('float', 'double'):
+            # host byte order: the big-endian items byte-swapped (= the value, NaN payloads kept)
+            w = 4 if k == 'float' else 8
+            b = e['blob']
+            H = b''.join(bytes(reversed(b[i:i + w])) for i in range(0, len(b), w))
+            e['what'] = 'host byte order'
+        elif k == 'raw-dol':
+            H = bytes(e['blob'])
+            e['what'] = 'from main.dol (no relocation info)'
+        else:   # string, bytes
+            H = bytes(e['blob'])
+            e['what'] = 'big-endian as on disc'
+        e['H'] = H
+        return H
+
+    def same_size_body(self, n, head):
+        e = self.objs[n]
+        H = self.host_image(n)
+        if DATA_EMBED:
+            e['tmpl'] = True
+            # the template as bytes (H is the host image; a float/double head would take each
+            # byte as one element)
+            return '/* %s: %s, 0x%X bytes, %s */\nFE9_DATA uint8_t fe9_img_%s[0x%X] = { %s };\n' % (
+                n, e['sec'], e['size'], e['what'], self.cname(n), max(e['size'], 1), cbytes(H))
+        a = self.addr_of(n)
+        D = self.rd(a, len(H)) if a is not None else None
+        ops, R = dol_ops(H, D or b'', e['kind'])
+        # self-check: zero memory + residual template + ops from main.dol = the host image
+        sim = bytearray(R)
+        for off, ln, w in ops:
+            sim[off:off + ln] = swap_run(D[off:off + ln], w)
+        if bytes(sim) != H:
+            raise SystemExit('gen_data: data-from-disc ops of %s do not rebuild its image' % n)
+        place = self.place[n]
+        for off, ln, w in ops:
+            self.dolops.append((place + off, a + off, ln, w))
+        e['disc_bytes'] = sum(ln for _o, ln, _w in ops)
+        nz = [i for i, x in enumerate(R) if x]
+        pw = set()
+        for q in e.get('ptrwords', ()):
+            pw.update(range(q, q + 4))
+        e['resid'] = len(nz)
+        e['resid_data'] = [i for i in nz if i not in pw]     # residual bytes outside pointer words
+        if not nz:
+            e['tmpl'] = False
+            return ''
+        e['tmpl'] = True
+        # what stays in the program: pointer words (window addresses) and bytes main.dol does
+        # not hold; everything else is zero here and comes from the player's main.dol
+        last = max(nz) + 1
+        ty = 'uint8_t'
+        return '/* %s: %s, 0x%X bytes, %s; %d byte(s) from main.dol at start */\nFE9_DATA uint8_t fe9_img_%s[0x%X] = { %s };\n' % (
+            n, e['sec'], e['size'], e['what'], e['disc_bytes'], self.cname(n), max(e['size'], 1), cbytes(R[:last]))
 
     def host_size(self, n):
         e = self.objs[n]
@@ -1029,6 +1167,7 @@ class HostGen:
             raise SystemExit('gen_data: widened statics overflow the region')
         self.place = place
         self.fixups = []
+        self.dolops = []
         bodies = [self.body(n) for n in sorted(self.objs)]
         with open(out_data, 'w') as f:
             f.write('/* GENERATED by tools/port/gen_data.py (host mode) from the dtk asm split and main.dol. '
@@ -1061,9 +1200,16 @@ class HostGen:
                     'struct fe9_win_image { unsigned addr, size; const void* src; };\n'
                     'const struct fe9_win_image fe9_win_images[] = {\n')
             for n in sorted(self.objs):
-                if self.objs[n]['kind'] != 'bss':
+                if self.objs[n]['kind'] != 'bss' and self.objs[n].get('tmpl', True):
                     f.write('  { 0x%08X, sizeof(fe9_img_%s), &fe9_img_%s },\n' % (place[n], self.cname(n), self.cname(n)))
             f.write('  { 0, 0, 0 } };\n')
+            # data from the player's main.dol (fe9_data_from_disc, dol_data.cpp): window address,
+            # GameCube address, length, swap width (1 = as on disc, 2/4/8 = byte-swapped units)
+            f.write('struct fe9_dol_op { unsigned win, gc, len, width; };\n'
+                    'const struct fe9_dol_op fe9_dol_ops[] = {\n')
+            for w_, g_, l_, k_ in self.dolops:
+                f.write('  { 0x%08X, 0x%08X, 0x%X, %d },\n' % (w_, g_, l_, k_))
+            f.write('  { 0, 0, 0, 0 } };\nconst unsigned fe9_dol_nops = %d;\n' % len(self.dolops))
             # pointer words of GameCube-layout objects that point at host-defined C data: filled
             # at init with the 32-bit form of the host address (fe9_c32: image alias)
             f.write('struct fe9_win_fixup { unsigned addr; const void* p; };\n'
@@ -1105,7 +1251,7 @@ class HostGen:
             f.write('void (*const fe9_ctors[])(void) = { %s };\n' % ', '.join([self.cname(c) for c in ctors] + ['0']))
             f.write('const char* const fe9_ctor_names[] = { %s };\n' % ', '.join(['"%s"' % c for c in ctors] + ['0']))
         self.stubs -= self.defined
-        self.stubs -= {'fe9_data_table', 'fe9_data_count', 'fe9_win_images', 'fe9_fn_table', 'fe9_fn_count'}
+        self.stubs -= {'fe9_data_table', 'fe9_data_count', 'fe9_win_images', 'fe9_fn_table', 'fe9_fn_count', 'fe9_dol_ops', 'fe9_dol_nops'}
         self.mangled_defs = {}
         for d in self.defined:
             m = re.match(r'_Z(\d+)', d)
@@ -1174,6 +1320,21 @@ class HostGen:
             f.write('generated: %d %s\n' % (len(self.objs), sorted(kinds.items())))
             f.write('generated, game range: %d %s\n' % (sum(gkinds.values()), sorted(gkinds.items())))
             f.write('widened region used: 0x%X bytes\n' % (wide - WIDE_BASE))
+            if DATA_EMBED:
+                f.write('data from disc: off (FE9_DATA_EMBED=1, full templates)\n')
+            else:
+                ss = [e for e in self.objs.values() if 'disc_bytes' in e]
+                f.write('data from disc: %d objects, 0x%X bytes in %d ops; %d templates left, %d nonzero '
+                        'template bytes, %d of them outside pointer words\n' % (
+                            len(ss), sum(e['disc_bytes'] for e in ss), len(self.dolops),
+                            sum(1 for e in ss if e['tmpl']), sum(e['resid'] for e in ss),
+                            sum(len(e['resid_data']) for e in ss)))
+                for n in sorted(self.objs):
+                    e = self.objs[n]
+                    if e.get('resid_data'):
+                        f.write('template data %s %s: %d byte(s) at %s\n' % (
+                            e['kind'], n, len(e['resid_data']),
+                            ' '.join('+%X' % q for q in e['resid_data'][:16])))
             f.write('ctors: %d game, %d library skipped (%s), %d game without definition skipped (%s)\n' % (
                 len(ctors), len(ctors_lib), ' '.join(ctors_lib), len(ctors_undef), ' '.join(ctors_undef)))
             f.write('stubs: %d (of which %d forwards to host implementations, %d inert)\n'

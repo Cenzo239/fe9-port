@@ -854,7 +854,7 @@ void rowsMain(GRows& r) {
 }
 
 void closeMenu() {
-    if (fe9_mods_menu_open()) fe9_mods_menu_toggle();
+    if (fe9_mods_settings_open()) fe9_mods_menu_toggle();
 }
 
 bool edge(uint32_t now, int a) { return (now & (1u << a)) && !(gPrev & (1u << a)); }
@@ -978,7 +978,7 @@ void drawAndHandle(bool ui) {
     else if (edge(now, A_CONFIRM)) activate(rows[sel]);
     if (sel != oldSel) sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
     gPrev = now;
-    if (gPage != oldPage || !fe9_mods_menu_open() || gClassic) return;   /* drawn next frame */
+    if (gPage != oldPage || !fe9_mods_settings_open() || gClassic) return;   /* drawn next frame */
 
     /* ---- layout (picture units, 448 high) ---- */
     View v = ui ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
@@ -1072,7 +1072,7 @@ void drawAndHandle(bool ui) {
             int ns = step(rows, sel, mWheel > 0 ? -1 : 1);
             if (ns != sel) sel = ns, sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
         }
-        if (gPage != oldPage || !fe9_mods_menu_open() || gClassic) return;
+        if (gPage != oldPage || !fe9_mods_settings_open() || gClassic) return;
         /* keep the selection visible after a wheel step */
         selTop = ry[sel], selBot = ry[sel] + rh[sel];
         if (sel == firstSel(rows)) selTop = 0;
@@ -1290,7 +1290,7 @@ int fe9_gamemenu_pad(void* status) {
 }
 
 void fe9_gamemenu_frame(int drawUi) {
-    bool open = fe9_mods_menu_open() != 0;
+    bool open = fe9_mods_settings_open() != 0;
     static bool sInit;
     if (!sInit) {
         sInit = true;
@@ -1328,7 +1328,7 @@ void fe9_gamemenu_frame(int drawUi) {
     if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
     gRec = std::make_shared<Frame>();
     drawAndHandle(drawUi != 0);
-    if (fe9_mods_menu_open() && !gClassic && !gRec->cmds.empty()) {
+    if (fe9_mods_settings_open() && !gClassic && !gRec->cmds.empty()) {
         if (drawUi) emitImGui(*gRec);
         gLast = gRec;
     } else {

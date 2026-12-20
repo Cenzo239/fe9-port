@@ -160,7 +160,7 @@ endif()
 # GX layer (dol-extra/gx_aurora.cpp); fe9_gx_test is a standalone check without the game:
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
-set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/gamemenu.cpp)
+set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/gamemenu.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)
   add_library(fe9_gfx OBJECT ${FE9_GFX_SOURCES})
@@ -208,7 +208,7 @@ if(FE9_HOST)
   # by name when they are ready.
   set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp
       dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
-      dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
+      dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
       dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp
       dol-extra/battlemodels.cpp dol-extra/mouse.cpp)
   if(FE9_X64)
@@ -247,6 +247,14 @@ if(FE9_HOST)
 
   set(HGEN ${CMAKE_CURRENT_BINARY_DIR}/hostgen)
   file(GENERATE OUTPUT ${HGEN}/game_objects.txt CONTENT "$<JOIN:$<TARGET_OBJECTS:fe9_game_all>,\n>\n")
+  # FE9_DATA_EMBED (gen_data.py, docs/port/RELEASE.md) comes from the environment: a stamp that
+  # changes with it makes a switch between embedded and from-disc data regenerate host_data.c
+  if("$ENV{FE9_DATA_EMBED}" STREQUAL "")
+    set(FE9_DATA_MODE disc)
+  else()
+    set(FE9_DATA_MODE embed)
+  endif()
+  file(CONFIGURE OUTPUT ${HGEN}/data_mode.txt CONTENT "${FE9_DATA_MODE}\n")
   set(FE9_LINK_ENV)
   if(FE9_WIN_BASE)
     # game window address (fe9/host.h; gen_data.py reads it from the environment)
@@ -262,7 +270,7 @@ if(FE9_HOST)
             --objects-list ${HGEN}/game_objects.txt --out-dir ${HGEN}
             --host $<TARGET_OBJECTS:fe9_host_rt> ${FE9_GFX_OBJECTS} ${FE9_EXTERN_LIBS}
     DEPENDS $<TARGET_OBJECTS:fe9_game_all> $<TARGET_OBJECTS:fe9_host_rt> ${FE9_GFX_OBJECTS}
-            ${HGEN}/game_objects.txt
+            ${HGEN}/game_objects.txt ${HGEN}/data_mode.txt
             ${FE9_ROOT}/tools/port/host_link.py ${FE9_ROOT}/tools/port/gen_data.py
             ${FE9_ROOT}/tools/port/data_layouts.txt
     COMMAND_EXPAND_LISTS

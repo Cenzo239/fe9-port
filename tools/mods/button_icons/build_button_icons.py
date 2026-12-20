@@ -6,7 +6,8 @@ menu (F1 -> Textures -> Button icons). Model: the FE10 port's tools/mods/button_
 
     build_button_icons.py --kenney DIR --keys texkeys.tsv --src PNG [--hd PNG] --out MODDIR
 
---kenney  the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg")
+--kenney  the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg"), or a
+          folder of pre-rendered glyphs (prerender_glyphs.py; then no swiftc is needed)
 --keys    tools/mods/texkeys.py output (source, index, w, h, fmt, key, png)
 --src     folder with the decoded original textures (upscale/work/src, searched recursively,
           names as the texkeys "png" column)
@@ -16,7 +17,8 @@ menu (F1 -> Textures -> Button icons). Model: the FE10 port's tools/mods/button_
 --out     mod folder; writes <style>/textures/icons/<key>.png, mod.ini, README.md, LICENSE.txt
 
 SVGs are rendered with svg2png (svg2png.swift next to this file, macOS AppKit; built on first
-use into the output folder's .build/), so no Python SVG library is needed. Needs Pillow.
+use into a temp folder), so no Python SVG library is needed; pre-rendered PNG glyphs are used
+where present. Needs Pillow.
 No game data is stored in the repo; everything game-derived is written to --out only.
 """
 import argparse
@@ -57,30 +59,45 @@ def read_tsv(name, ncols):
 
 
 class Renderer:
-    def __init__(self, build_dir):
-        self.tool = os.path.join(build_dir, "svg2png")
-        if not os.path.exists(self.tool):
-            os.makedirs(build_dir, exist_ok=True)
-            subprocess.run(["swiftc", "-O", os.path.join(HERE, "svg2png.swift"), "-o", self.tool], check=True)
-        self.tmp = tempfile.mkdtemp()
+    """SVG -> PNG with svg2png (swiftc, macOS), or pre-rendered PNG glyphs (prerender_glyphs.py:
+    <glyphs>/<Kenney set>/<name>.png and <glyphs>/own/<name>.png, 512 px) resized with Pillow,
+    so a package needs no compiler"""
+    def __init__(self):
+        self.tool = None
+        self.tmp = tempfile.mkdtemp(prefix="fe9-glyphs-")
 
     def svg(self, path, size):
+        if not self.tool:
+            self.tool = os.path.join(self.tmp, "svg2png")
+            subprocess.run(["swiftc", "-O", os.path.join(HERE, "svg2png.swift"), "-o", self.tool], check=True)
         out = os.path.join(self.tmp, "g.png")
         subprocess.run([self.tool, path, out, str(size)], check=True)
         im = Image.open(out).convert("RGBA")
         im.load()
         return im
 
+    def png(self, path, size):
+        """fits into size x size like svg2png (longer side = size), transparent"""
+        im = Image.open(path).convert("RGBA")
+        k = size / max(im.size)
+        return im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+
+    def glyph(self, kenney, style, name, size):
+        own = name.startswith("own:")
+        base = name[4:] if own else name
+        pre = os.path.join(kenney, "own" if own else KENNEY_SET[style], base + ".png")
+        if os.path.isfile(pre):
+            return self.png(pre, size)
+        if own:
+            return self.svg(os.path.join(HERE, "glyphs", base + ".svg"), size)
+        return self.svg(os.path.join(kenney, KENNEY_SET[style], "Vector", base + ".svg"), size)
+
 
 def render_glyph(r, kenney, style, names, size):
     """names: "a+b" = union (first wins colour); "own:NAME" = glyphs/NAME.svg"""
     out = None
     for name in names.split("+"):
-        if name.startswith("own:"):
-            path = os.path.join(HERE, "glyphs", name[4:] + ".svg")
-        else:
-            path = os.path.join(kenney, KENNEY_SET[style], "Vector", name + ".svg")
-        im = r.svg(path, size)
+        im = r.glyph(kenney, style, name, size)
         if out is None:
             out = im
         else:
@@ -156,7 +173,7 @@ def main():
 
     mapping = read_tsv("mapping.tsv", 6)
     styles = {p[0]: dict(zip(STYLES, p[1:4])) for p in read_tsv("styles.tsv", 4)}
-    r = Renderer(os.path.join(args.out, ".build"))
+    r = Renderer()
     ring = 3
     previews = [("Original", orig.crop((168, CELL, 624, 2 * CELL)).resize((456 * SCALE, CELL * SCALE), Image.NEAREST))]
     for style in STYLES:
