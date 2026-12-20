@@ -103,6 +103,14 @@ Python (PATH without Homebrew), Restart Now, the HD folder (22 textures two fold
 loaded. A file under ~/Documents, ~/Desktop or ~/Downloads (disc image, HD pack or links into
 them) makes macOS ask the player once for access to that folder.
 
+No folders of the build machine either: a release strips fe9_host's debug map (`strip -S`, the
+symbol table stays for the crash dialog), links the two helpers without debug map and with an
+`@loader_path` install name, drops the bytecode and console scripts that the build's Python runs
+leave behind, and then runs tools/windows/check_paths.py on the app with the checkout and $HOME
+(as package.ps1 and package.sh do). A uv-managed Python as FE9_RELEASE_PYTHON fails that check
+(uv writes its install folder into libpython and sysconfig); use the pinned python-build-standalone
+archive. Rebuilt 2026-12-20 that way: .dmg 42 MB, no build paths, 600 frames from the disc ok.
+
 ## Linux package (AppImage)
 
 ```sh

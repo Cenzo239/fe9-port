@@ -94,6 +94,9 @@ rm -rf "$A"
 mkdir -p "$A/usr/bin" "$A/usr/lib" "$A/usr/share/path-of-radiance/mods" \
          "$A/usr/share/applications" "$A/usr/share/icons/hicolor/256x256/apps"
 cp "$EXE" "$A/usr/bin/fe9_host"
+# release: no debug info (it holds the build machine's source paths); the symbol table stays for
+# the function names in crash reports
+if [ $RELEASE = 1 ]; then strip --strip-debug "$A/usr/bin/fe9_host"; fi
 cp "$ROOT/LICENSE" "$A/usr/share/path-of-radiance/LICENSE"
 cp "$ROOT/tools/linux/THIRD_PARTY.txt" "$A/usr/share/path-of-radiance/THIRD_PARTY.txt"
 
@@ -256,6 +259,9 @@ if (( APPIMAGE )); then
     python3 -I "$ROOT/tools/port/check_release.py" --dol "$DOL" \
         --third-party '/usr/lib/(compat/)?[^/]+\.so[.0-9]*$' --third-party '/modbuilder/python/' "$A" ||
       { echo "error: check_release.py found game data in $A: not packaged" >&2; exit 1; }
+    # nor the folders (and user name) of the machine it was built on
+    python3 -I "$ROOT/tools/windows/check_paths.py" "$A" "$ROOT" "$HOME" ||
+      { echo "error: paths of this machine in $A: not packaged" >&2; exit 1; }
     F="$OUT/fepor-linux-x86_64.AppImage"
   else
     F="$OUT/Path_of_Radiance-x86_64.AppImage"
