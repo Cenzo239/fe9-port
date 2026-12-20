@@ -4,8 +4,7 @@ An unofficial native PC port of *Fire Emblem: Path of Radiance* (GameCube, US re
 `GFEE01`). The game code comes from the
 [Path of Radiance decompilation](https://github.com/Cenzo239/path-of-radiance-decomp), compiled
 with clang and linked into one native program. Graphics go through
-[Aurora](https://github.com/encounter/aurora) (the GameCube's GX on WebGPU), sound through a
-native mixer, input through SDL3 (keyboard, mouse, Xbox/PlayStation/Switch controllers). Saves
+[Aurora](https://github.com/encounter/aurora) sound through a native mixer, input through SDL3 (keyboard, mouse, Xbox/PlayStation/Switch controllers). Saves
 use the GameCube memory card format, so Dolphin saves can be copied in and out.
 
 It is the sister project of the Radiant Dawn port
@@ -26,17 +25,12 @@ battle models on the map and more (see [Features](#features)).
 ## Bring your own game – no game data included
 
 This repository contains **source code only**: no disc image, no `main.dol`, no textures,
-models, audio, video, game script or saves, and no prebuilt app. The only game text in it
-is a list of about 90 short labels (chapter titles, stat names such as "Atk") in
-`tools/mods/textgfx_labels.json`, which the HD texture builder uses to redraw text graphics. To build and play it you need **your
+models, audio, video, game script or saves, and no prebuilt app. To build and play it you need **your
 own, legally obtained copy** of *Fire Emblem: Path of Radiance* for the GameCube (US version,
-game ID `GFEE01`), dumped from your disc (for example with CleanRip, as `.iso`). Other regions
-are not supported; the build and the app check the game ID and the SHA-1 of `main.dol`
+game ID `GFEE01`), the build and the app check the game ID and the SHA-1 of `main.dol`
 (`9d00d7d407750b82cb1cfccc56f8aa8a89cc8851`).
 
-The build generates data tables from your `main.dol`, so **a built app is for your own use: do
-not share it**, and do not share game files or mods made from them (HD texture packs, the
-battle-models mod). A game-data guard (`tools/guard/`, local commit and push hooks plus a GitHub
+A game-data guard (`tools/guard/`, local commit and push hooks plus a GitHub
 workflow) refuses disc files, Nintendo container formats, media files, binaries and anything
 identical to a local game file.
 
