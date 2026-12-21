@@ -324,6 +324,12 @@ void fn_8002D4B8(void)
     fn_8005C7C8((u8 *)lbl_80269210 + 0x1AF);
     fn_800C4B8C();
     fn_800C4B8C();
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        void fe9_restart_map_ended(void);
+        fe9_restart_map_ended();
+    }
+#endif
 }
 #pragma global_optimizer off
 void fn_8002D548(void)

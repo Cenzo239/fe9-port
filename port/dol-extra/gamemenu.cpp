@@ -821,6 +821,7 @@ const Page kPages[] = {
     {"Controls", fe9_rows_controls},
     {"Battle Models Settings", fe9_rows_battle_models},
     {"Saves", fe9_rows_saves},
+    {"Restart Chapter", fe9_rows_restart},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
 enum { P_MAIN = 0 };
@@ -859,6 +860,7 @@ void rowsMain(GRows& r) {
     sec(4, "Turbo key and the speed of battles, enemy phases and the EXP / level-up windows.");
     sec(5, "Instant text, auto-advance and the danger zone of the enemies.");
     sec(6, "Undo your last actions on the map.");
+    sec(11, "Start this chapter again from the battle preparations or the base.");
     sec(7, "How level-ups decide stat gains.");
     sec(8, "Keys and controller buttons.");
     sec(10, "Export your saves, import saves from a file or from Dolphin.");

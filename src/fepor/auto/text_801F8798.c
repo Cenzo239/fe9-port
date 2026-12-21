@@ -262,6 +262,10 @@ void fn_801F8798(s32 arg0) {
 
 s32 fn_801F87C4(void) {
     extern u8 lbl_80330708[];
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    void fe9_restart_chapter(void);
+    fe9_restart_chapter();
+#endif
     return lbl_80330708[0x10] == 0x20;
 }
 

@@ -436,6 +436,7 @@ void ctlParse(const std::string& line) {
     if (cmd == "rewind-open") { gCtl.push_back({0, 0, 0, "", 'o'}); return; }
     if (cmd == "modmenu") { gCtl.push_back({0, 0, 0, "", 'Y'}); return; }
     if (cmd == "danger") { gCtl.push_back({0, 0, 0, "", 'Z'}); return; }
+    if (cmd == "restart") { gCtl.push_back({0, 0, 0, std::string(rest), 'v'}); return; }
     if (cmd == "rewind") { gCtl.push_back({(uint32_t)atoi(rest), 0, 0, "", 'R'}); return; }
     if (cmd == "debug-weaken") { gCtl.push_back({0, 0, 0, "", 'k'}); return; }
     if (cmd == "debug-shield") { gCtl.push_back({0, 0, 0, "", 'K'}); return; }
@@ -746,6 +747,7 @@ uint16_t padCtlRun(uint32_t n) {
             if (fe9_mods_menu_toggle) fe9_mods_menu_toggle();
             fprintf(stderr, "fe9-ctl: read %u modmenu\n", n);
         }
+        else if (s.kind == 'v') fprintf(stderr, "fe9-ctl: read %u restart %s%s\n", n, s.text.c_str(), fe9_restart_cmd(s.text.c_str()) ? "" : " (not possible)");
         else if (s.kind == 'R') fprintf(stderr, "fe9-ctl: read %u rewind %u -> point %d\n", n, s.hold, fe9_rewind_back((int)s.hold));
         else if (s.kind == 'k') fprintf(stderr, "fe9-ctl: read %u debug-weaken %d enemies at 1 HP\n", n, debugWeaken());
         else if (s.kind == 'K') fprintf(stderr, "fe9-ctl: read %u debug-shield %d player units at 99 HP\n", n, debugWeaken(1));

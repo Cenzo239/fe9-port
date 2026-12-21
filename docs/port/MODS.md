@@ -119,6 +119,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
 | Game rules | `rules.levelups` original \| fixed \| max | original | level-up gains rewritten after the rolls (`fn_80034130`): fixed = growth × level rounded (Blossom: 1−(1−p)²), max = every stat with growth > 0; caps stay |
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
+| Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |
 | Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger` |
 
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
@@ -167,6 +168,28 @@ and phase steps): with rewind on, `rewind.gameover` (default on), a point and a 
 (+0x1A0 bit 0, so the enemies stop moving) and the newest point comes back on the next free cursor
 (one use). Test: `FE9_REWIND_TEST_GAMEOVER=N` sets the flag in the N-th frame of the next enemy
 phase.
+
+### Restart chapter
+
+Mod menu page **Restart Chapter** (free map cursor of the player phase) and a list on the **Game Over**
+screen (`restart.gameover`, default on; B there only moves to "Back to the title screen"). Choices:
+"From battle preparations", "From the base"; without either (prologue) "From the start of the chapter";
+on a later map of a chapter (e.g. Ch.17) "From the start of this map". The preparations' own "Go Back"
+already leads to the base. Code: `port/dol-extra/restart.cpp`.
+
+- **Images**: the game's own save slot (0x4000 bytes, `fn_801E1CB4`) written to memory each time the
+  base menu (`fn_80169AF0`) or the preparations menu (`fn_8011A470`) is up, at the chapter start
+  (`fn_801F87C4`) and at the start of a later map (`fn_8002D3A0`). Base and preparations therefore
+  come back as the player last left them (shopping, line-up).
+- **Restart**: the map ends as for Suspend (`fn_8002D780(6)`) or as after a Game Over; at the end of
+  `fn_8002D4B8` the image becomes the chosen slot and the game script continues at label 0x1D, the
+  slot loader of the title's "Restart Chapter" (`fn_80005F04`). The memory card is neither read nor
+  written. The game options stay as set now; the rewind points start again.
+- **Suspend / quit**: the images of a written slot are kept in `<user dir>/restart/<hash>.img`,
+  `index.txt` maps the slot's CRC to them (300 slots at most, unused images removed). A slot from
+  before this feature has none: the page says so until the next base or preparations.
+- **Tests**: regress `natural_ch12_restart`; FE9_PAD_CTL `restart start|base|prep`,
+  `FE9_TRACE_MODS=restart`, Game Over with `FE9_REWIND_TEST_GAMEOVER=N`.
 
 ### Button icons
 

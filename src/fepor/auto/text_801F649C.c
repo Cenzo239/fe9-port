@@ -203,6 +203,18 @@ void fn_801F64F4(s32 arg0) {
     extern void *lbl_80367240;
     s32 temp_r5;
 
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        s32 fe9_restart_gameover(void);
+        s32 r = fe9_restart_gameover();
+        if (r == 1) return;
+        if (r == 2) {
+            fn_8000C188(arg0);
+            fn_801480D8(0x1388);
+            return;
+        }
+    }
+#endif
     temp_r5 = M2C_FIELD(lbl_80367240, s32 *, 4);
     if (temp_r5 & (M2C_FIELD(lbl_80367240, s32 *, 8) ^ temp_r5) & 0x300) {
         fn_8000C188(arg0);

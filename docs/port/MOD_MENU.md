@@ -74,7 +74,7 @@ the menu the same way, so it can be tested and screenshotted without a window.
 Main page "Mod Settings": Graphics, Textures (categories, Load HD Textures, sharp font, button
 icons), Mods (Battle Models Settings, Generate / Regenerate Battle Models, Build Mods from Disc),
 Speed (turbo + scene speeds), Text and Battles (text, danger zone), Rewind (with "Rewind now" during the
-player phase), Game Rules, Controls (bindings of input.ini, read only; "Reload input.ini";
+player phase), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (bindings of input.ini, read only; "Reload input.ini";
 Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).

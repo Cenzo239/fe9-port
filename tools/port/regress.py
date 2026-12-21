@@ -323,6 +323,19 @@ SCEN = {
             rep(['b', 'wait 45'], 40) + ['mark ens', 'quit'],
         env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0'},
         need=[r'Scripts/C05\.cmb', r'mark atprep', r'mark onmap', r'mark endturn', r'EID_PHASEENEMY', r'mark ens']),
+    'natural_ch12_restart': dict(
+        desc='natural save (Ch.12 base) -> preparations -> Fight -> restart from the preparations -> Fight -> '
+             'restart from the base (docs/port/MODS.md "Restart chapter")',
+        natural='ch12_base', nocompare=True, timeout=600, stall_after=r'mark done',
+        ctl=BOOT_TO_FILEMENU[:-3] + ['a', 'settle 60', 'wait 200', 'a', 'settle 240 3000', 'wait 300', 'shot base',
+             'up', 'wait 20', 'a', 'wait 60', 'a', 'settle 120 3000', 'wait 300'] + rep(['a', 'wait 40'], 200) +
+            rep(['b', 'wait 30'], 4) + ['settle 120 3000', 'wait 60', 's', 'wait 100', 'a', 'settle 240 3000',
+             'wait 200', 'mapidle 60 15000 b', 'wait 60', 'restart prep', 'wait 120', 'settle 240 3000', 'wait 300',
+             'shot prep2', 'mark reprep', 's', 'wait 100', 'a', 'settle 240 3000', 'wait 200', 'mapidle 60 15000 b',
+             'wait 60', 'restart base', 'wait 120', 'settle 240 3000', 'wait 300', 'shot base2', 'mark done',
+             'wait 30', 'quit'],
+        env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0'},
+        need=[r'again from prep', r'mark reprep', r'again from base', r'mark done']),
     'natural_ch09_report': dict(
         desc='natural suspend (own playthrough, Ch.9 turn 9) -> Resume -> Ike seizes the gate -> no save -> '
              'base: the real chapter report (BasesReportProc, fn_801DE474)',

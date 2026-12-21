@@ -143,7 +143,7 @@ void fn_80028FE4(void *proc) {
 #ifdef __cplusplus
 extern "C" {
 #endif
-void fe9_free_cursor(void);
+int fe9_free_cursor(void);
 #ifdef __cplusplus
 }
 #endif
@@ -176,7 +176,7 @@ void fn_800291D8(void *proc) {
     u8 changed;
 
 #if TARGET_PC
-    fe9_free_cursor();   /* mods: danger zone redraw, rewind points */
+    if (fe9_free_cursor()) return;   /* mods: danger zone redraw, rewind points, chapter restart */
 #endif
     if (!(lbl_80367110 & 0x80)) {
         keys = lbl_80367240[1] & (lbl_80367240[2] ^ lbl_80367240[1]);

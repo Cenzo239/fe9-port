@@ -52,6 +52,7 @@ void fe9_rows_tempo(GRows& r);
 void fe9_rows_text(GRows& r);
 void fe9_rows_rules(GRows& r);
 void fe9_rows_rewind(GRows& r);
+void fe9_rows_restart(GRows& r);
 void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);
 void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */

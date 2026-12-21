@@ -51,6 +51,20 @@ int fe9_rewind_uses_left(void);
 void fe9_rewind_label(int i, char* buf, int n);
 void fe9_rewind_request(int i);
 int fe9_rewind_back(int n);
+void fe9_rewind_reset(void);   /* the chapter starts again: no points, all uses */
+
+/* restart.cpp (the list is in mods.cpp) */
+void fe9_restart_frame(void);
+int fe9_restart_cursor(void);              /* free cursor: 1 = no input, the map is being left */
+int fe9_restart_ready(void);
+int fe9_restart_options(int* out);         /* up to 3 image numbers; returns how many */
+const char* fe9_restart_label(int k);
+int fe9_restart_request(int k);
+int fe9_restart_cmd(const char* s);
+#ifdef __cplusplus
+__attribute__((weak)) void fe9_mods_restart_list(int gameOver);   /* mods.cpp (Aurora build): open the list */
+__attribute__((weak)) int fe9_mods_restart_list_open(void);
+#endif
 void fe9_mods_danger_key(void);             /* mods.cpp: danger-zone key pressed (input thread) */
 void fe9_mods_rewind_key(void);             /* mods.cpp: rewind action pressed (input thread) */
 

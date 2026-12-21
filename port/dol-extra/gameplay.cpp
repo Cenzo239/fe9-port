@@ -162,6 +162,7 @@ float fe9_gameplay_frame(void) {
     bool first = !gCfgLoaded;
     refresh();
     fe9_rewind_frame();
+    fe9_restart_frame();
     const Cfg& c = gCfg;
     if (!first && c.danger != dangerBefore) gDangerDirty = true;   /* redrawn on the free cursor */
     bool talk = alive(lbl_8028FE50);                                /* E_Talk */
@@ -192,12 +193,14 @@ float fe9_gameplay_frame(void) {
 }
 
 /* free map cursor of the player phase (fn_800291D8, every frame it runs) */
-void fe9_free_cursor(void) {
+int fe9_free_cursor(void) {   /* 1: the cursor takes no input this frame (restart.cpp) */
+    if (fe9_restart_cursor()) return 1;
     fe9_rewind_cursor();
-    if (!gDangerDirty) return;
+    if (!gDangerDirty) return 0;
     gDangerDirty = false;
     if (trace("danger")) fprintf(stderr, "fe9-mods: danger zone %s: map layers rebuilt\n", cfg().danger ? "on" : "off");
     fn_8002297C(lbl_802CA518);
+    return 0;
 }
 
 int fe9_gamespeed(int v) { return cfg().mapFast ? 1 : v; }

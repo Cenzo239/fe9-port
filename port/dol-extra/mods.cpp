@@ -533,6 +533,78 @@ void rewindOverlay(bool ui) {   /* the logic every frame, the window only with D
     }
 }
 
+/* "Restart Chapter": the list of restart.cpp's choices, from the mod menu (closes on B) or on the
+   Game Over screen (last entry: back to the title) */
+std::atomic<int> gRestartWant{0};    /* 1 menu, 2 Game Over */
+std::atomic<bool> gRestartOpen{false};
+void restartOverlay(bool ui) {
+    static int sel, waited, held;
+    static bool over;
+    static uint32_t prev;
+    uint32_t now = fe9_gamemenu_pad_actions();
+    if (int w = gRestartWant.load(); w && !gRestartOpen.load()) {
+        if (fe9_restart_ready() && fe9_restart_options(nullptr) > 0) {
+            over = w == 2;
+            gRestartOpen = true;
+            gRestartWant = 0;
+            sel = waited = held = 0;
+            prev = now;
+            fe9_sound("SFX_SYS_WINDOW_OPEN1");
+            fprintf(stderr, "fe9-mods: restart list open (%s)\n", over ? "Game Over" : "menu");
+        } else if (++waited > 90) {
+            fe9_sound("SFX_SYS_MISS1");
+            gRestartWant = waited = 0;
+        }
+    }
+    if (!gRestartOpen.load()) return;
+    int k[4], n = fe9_restart_options(k);
+    if (!fe9_restart_ready() || n == 0) {
+        gRestartOpen = false;
+        return;
+    }
+    std::vector<const char*> items;
+    for (int i = 0; i < n; i++) items.push_back(fe9_restart_label(k[i]));
+    if (over) items.push_back("Back to the title screen");
+    int count = (int)items.size();
+    auto edge = [&](int b) { return (now & (1u << b)) && !(prev & (1u << b)); };
+    held = now & 0xF ? held + 1 : 0;
+    bool rep = held > 20 && held % 5 == 0;
+    int step = edge(0) || (rep && (now & 1)) ? -1 : edge(1) || (rep && (now & 2)) ? 1 : 0;
+    if (step && sel + step >= 0 && sel + step < count) {
+        sel += step;
+        fe9_sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
+    }
+    bool ok = edge(4), cancel = edge(5);
+    prev = now;
+    const char* help = sel >= n ? "Leave the chapter, as the game does after a Game Over."
+                     : over ? "Play this chapter again from there. Your save files stay as they are."
+                            : "Everything since then in this chapter is lost. Your save files stay as they are.";
+    fe9_gamemenu_picker(ui, "Restart Chapter", items.data(), count, sel, nullptr, help, sel >= n ? "Confirm" : "Restart");
+    if (ok && sel < n) {
+        fe9_restart_request(k[sel]);
+        gRestartOpen = false;
+        fe9_sound("SFX_SYS_SELECT1");
+    } else if (ok) {
+        gRestartOpen = false;
+        fe9_sound("SFX_SYS_SELECT1");
+    } else if (cancel && over) {   /* Game Over: B only goes to "Back to the title screen", A confirms it */
+        sel = n;
+        fe9_sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
+    } else if (cancel) {
+        gRestartOpen = false;
+        fe9_sound("SFX_SYS_CANCEL1");
+    }
+}
+void restartMenu() {   /* Advanced View */
+    onOff("Offer it on the Game Over screen", "restart.gameover", "After a Game Over, choose where to start the chapter again.", 1);
+    ImGui::BeginDisabled(!fe9_restart_ready() || fe9_restart_options(nullptr) == 0);
+    if (ImGui::Button("Restart chapter...")) {
+        gMenu = false;
+        gRestartWant = 1;
+    }
+    ImGui::EndDisabled();
+}
+
 /* the player's HD texture pack folder (settings.ini mods.hd_folder) as the mod "hd-folder" */
 void addHdFolder() {
     const char* p = fe9_setting("mods.hd_folder");
@@ -575,6 +647,7 @@ void menu() {
         if (header("Text and battles")) textMenu();
         if (header("Game rules", false)) rulesMenu();
         if (header("Rewind", false)) rewindMenu();
+        if (header("Restart chapter", false)) restartMenu();
         if (header("Controls", false)) fe9_input_menu();
         if (header("Saves", false)) fe9_saves_menu();
     }
@@ -722,6 +795,7 @@ void fe9_mods_frame(int frame) {
     fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
     fe9_gamemenu_frame(ui);   /* the game-styled menu: also without a window (screenshots) */
     if (ui) menu();
+    restartOverlay(ui);
     rewindOverlay(ui);   /* drawn after the Advanced View, as before; its logic also offscreen */
     if (ui) {
         badge();
@@ -765,7 +839,7 @@ void fe9_mods_hd_folder_changed_c(void) {
     gDirty = true;
 }
 
-int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || fe9_modbuild_open(); }
+int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRestartOpen.load() || fe9_modbuild_open(); }
 /* the menu itself (gamemenu.cpp draws it): not the mod builder's window, which only blocks input */
 /* the game-styled menu (gamemenu.cpp) opens on this alone: with the rewind window in it too, that
    window opened the mod menu's main page under it, which took its A / B (B "closed" the menu by
@@ -773,7 +847,7 @@ int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || fe9_
 int fe9_mods_settings_open(void) { return gMenu.load(); }
 /* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
-int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !fe9_gamemenu_classic(); }
+int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !gRestartOpen.load() && !fe9_gamemenu_classic(); }
 /* game thread: the map menu's "Mod Settings" entry (rewind.cpp) */
 void fe9_mods_menu_from_game(void) {
     if (gMenu.load()) return;
@@ -788,8 +862,14 @@ void fe9_mods_settings_changed(void) {
 /* input thread: the rewind action (opens the overlay on the next frame, if a point is there) */
 void fe9_mods_rewind_key(void) {
     if (gRewindOpen.exchange(false)) return;   /* the key again: close */
-    if (fe9_rewind_enabled() && !gMenu.load()) gRewindWant = true;
+    if (fe9_rewind_enabled() && !gMenu.load() && !gRestartOpen.load()) gRewindWant = true;
 }
+/* game thread: open the "Restart Chapter" list (restart.cpp on the Game Over screen) */
+void fe9_mods_restart_list(int gameOver) {
+    gMenu = false;
+    gRestartWant = gameOver ? 2 : 1;
+}
+int fe9_mods_restart_list_open(void) { return gRestartOpen.load() || gRestartWant.load() != 0; }
 void fe9_mods_menu_toggle(void) {
     gMenu = !gMenu.load();
     fprintf(stderr, "fe9-mods: menu %s\n", gMenu.load() ? "open" : "closed");
@@ -1022,6 +1102,18 @@ void fe9_rows_rewind(GRows& r) {
     r.push_back(grow_info(std::to_string(fe9_rewind_count()) + " points this chapter, " +
                           (left >= 99 ? std::string("unlimited uses") : left == 1 ? std::string("1 use left") : std::to_string(left) + " uses left") +
                           ". Also in the map menu, or the " + fe9_input_binding_text("rewind") + "."));
+}
+
+void fe9_rows_restart(GRows& r) {
+    GRow a = grow_action("Restart now", [] { fe9_mods_restart_list(0); },
+                         "Closes this menu and asks where to start: battle preparations, base or chapter start.");
+    int n = fe9_restart_options(nullptr);
+    a.enabled = fe9_restart_ready() && n > 0;
+    r.push_back(a);
+    r.push_back(grow_toggle("Offer on Game Over", "restart.gameover",
+                            "After a Game Over, choose where to start the chapter again instead of going to the title.", 1));
+    if (!fe9_restart_ready()) r.push_back(grow_info("Only on the map, in your own phase."));
+    else if (n == 0) r.push_back(grow_info("Not possible for this save: it was made before this option existed."));
 }
 
 void fe9_mods_hd_folder_changed(void) { fe9_mods_hd_folder_changed_c(); }

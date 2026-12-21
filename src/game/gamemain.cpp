@@ -157,6 +157,10 @@ void fn_800060F8();
 void fn_80006118();
 void fn_800061CC(ScriptContext*);
 void fn_8005BCAC();
+#if TARGET_PC
+s32 fe9_restart_slot_loading(const void*);
+void fe9_restart_slot_loaded(void);
+#endif
 }
 
 const char* lbl_802832E0[] = {"\x93\xfa\x96{\x8c\xea", "English", "German", "French", "Spanish", "Italian", "Dutch"};
@@ -536,6 +540,9 @@ void fn_80005ED4() { fn_800C50FC("BATTLE_FILE", 0xB00000); }
 void fn_80005F04() {
     ScriptContext* c;
     Unit* u = lbl_803682F0.x4;
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    fe9_restart_slot_loading(u);
+#endif
     fn_801ED3D4();
     fn_80121414();
     fn_801E379C(u);
@@ -595,6 +602,9 @@ void fn_80005F04() {
         c->state = 0x12;
         break;
     }
+#if TARGET_PC
+    fe9_restart_slot_loaded();
+#endif
 }
 
 void fn_800060F8() { fn_80016DE0(); }

@@ -1116,6 +1116,12 @@ void fn_801E3CA8(void *arg0) {
     u8 *tmpl;
     void *name;
 
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        void fe9_restart_slot_writing(void *);
+        fe9_restart_slot_writing(arg0);
+    }
+#endif
     j = 0;
     tmpl = lbl_80331FB8;
     src = tmpl;
@@ -1237,6 +1243,12 @@ void fn_801E3CA8(void *arg0) {
     *(u32 *)((u8 *)arg0 + 0x50) = fn_800EC0A4(buf, dst, *(s32 *)((u8 *)arg0 + 0x4C) - 0x70);
     fn_800C4588(buf);
     ConsolePrintf(lbl_8027E980 + 0x1E9, *(s32 *)((u8 *)arg0 + 0x50));
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        void fe9_restart_slot_written(void *);
+        fe9_restart_slot_written(arg0);
+    }
+#endif
 }
 u32 fn_801E417C(void *arg0);
 

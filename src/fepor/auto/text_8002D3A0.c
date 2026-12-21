@@ -281,6 +281,12 @@ void fn_8002D3A0(void *arg0) {
     extern u8 lbl_80269210[];
     void *str;
 
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        void fe9_restart_part(void);
+        fe9_restart_part();
+    }
+#endif
     switch (lbl_80330708[0x54]) {
     case 5:
         str = lbl_80269210 + 0x148;

@@ -469,6 +469,12 @@ void fn_801698EC(void *arg0);
 void *fn_80169948(void);
 #pragma global_optimizer reset
 void fn_80169AF0(void) {
+#if TARGET_PC /* mod "restart chapter" (port/dol-extra/restart.cpp) */
+    {
+        void fe9_restart_base(void);
+        fe9_restart_base();
+    }
+#endif
     return;
 }
 

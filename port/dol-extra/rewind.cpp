@@ -514,6 +514,16 @@ void fe9_rewind_cursor(void) {
 
 int fe9_rewind_enabled(void) { return enabled(); }
 
+/* restart.cpp: the chapter starts again */
+void fe9_rewind_reset(void) {
+    gPoints.clear();
+    gUsed = 0;
+    gPendingSig = 0;
+    gStableFrames = 0;
+    gRequest = -1;
+    gGameOver = false;
+}
+
 /* the map's flag check (fn_800BE2F4, after every action and phase step) found gf_gameover: with
    rewind on ("rewind.gameover", default on), a point and a use left, the flag is cleared (1) and
    the newest point comes back on the next free cursor. The phase in progress ends at once: every
