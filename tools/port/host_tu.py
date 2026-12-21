@@ -3911,11 +3911,14 @@ def apply_layout_groups(lines, src, lang, fixes, report, fn, key):
 def apply_wstruct(lines, src, lang, fixes, report):
     base = "\n".join(lines)
     # bit-field order and local pointer arrays: game code only (MusyX 0x8023xxxx-0x8026xxxx and
-    # the libraries after it, and the sound units under r800AE5A8, keep clang's order: the host
+    # the libraries after it, and for the arrays the units under r800AE5A8, keep clang's order: the host
     # sound code in port/dol-extra shares their structs)
     am = re.search(r"_(8[0-9A-F]{7})\.c", src)
-    lib = bool(am and int(am.group(1), 16) >= 0x80230000) or "/r800AE5A8/" in src
-    groups = [] if os.environ.get("HTU_NO_BITFIX") or lib else bitfix_groups(base)
+    snd = bool(am and int(am.group(1), 16) >= 0x80230000)
+    lib = snd or "/r800AE5A8/" in src
+    # (r800AE5A8 is not only sound: its bit-field structs are the item slots of the event
+    # script functions UnitSetWeaponAway / UnitSetAccAway / UnitItemSetDrop / UnitQueryEquip)
+    groups = [] if os.environ.get("HTU_NO_BITFIX") or snd else bitfix_groups(base)
     if lang == "c++":
         groups += wstruct_groups(base) + wdecl_groups(base)
         if not os.environ.get("HTU_NO_VCONV"):
