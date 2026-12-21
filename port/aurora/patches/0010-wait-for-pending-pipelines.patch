@@ -1,0 +1,44 @@
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+index 46a9903..12b2a22 100644
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -24,6 +24,7 @@
+ #include <ranges>
+ #include <variant>
+ #include <thread>
++#include <chrono>
+ 
+ #include <SDL3/SDL_iostream.h>
+ #include <absl/container/flat_hash_map.h>
+@@ -1200,9 +1201,29 @@ void end_pipeline_frame() {
+   }
+ }
+ 
++// A pipeline used for the first time is compiled on the worker thread. Skipping its draws until it
++// is ready leaves objects out for a few frames (a fighter's body after a camera cut), so the frame
++// waits for it. MaxPipelineWait bounds the wait per frame; after that draws are skipped again.
++static constexpr auto MaxPipelineWait = std::chrono::milliseconds(500);
++
+ bool get_pipeline(PipelineRef ref, CompiledPipeline& pipeline) {
+-  std::lock_guard guard{g_pipelineMutex};
+-  const auto it = g_pipelines.find(ref);
++  std::unique_lock guard{g_pipelineMutex};
++  auto it = g_pipelines.find(ref);
++  if (it == g_pipelines.end() && g_hasPipelineThread && g_pendingPipelines.contains(ref)) {
++    static uint32_t waitFrame = UINT32_MAX;
++    static std::chrono::steady_clock::duration waited{};
++    if (waitFrame != current_frame()) {
++      waitFrame = current_frame();
++      waited = {};
++    }
++    if (waited < MaxPipelineWait) {
++      const auto start = std::chrono::steady_clock::now();
++      g_pipelineReadyCv.wait_for(guard, MaxPipelineWait - waited,
++                                 [=] { return g_pipelines.contains(ref) || g_pipelineThreadEnd; });
++      waited += std::chrono::steady_clock::now() - start;
++      it = g_pipelines.find(ref);
++    }
++  }
+   if (it == g_pipelines.end() || !it->second.main) {
+     return false;
+   }
