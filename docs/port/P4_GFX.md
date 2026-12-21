@@ -19,6 +19,12 @@ DVD/CARD/THP/RmlUi off. `port/aurora/aurora.cmake` points FetchContent at RD's a
 fetched sources (`fe10-port/build/port-gfx/_deps`, override with `-DFE9_AURORA_DEPS=`); SDL3,
 abseil, zstd, sqlite, libpng come from Homebrew. Nothing is downloaded.
 
+Two patches come from PoR: 0008 (HD textures, see MODS.md) and 0009: a colour channel that takes
+its colour from a vertex colour the format does not carry is opaque white, like in Dolphin. The
+battle shadows need it: the characters' flattened copies are drawn into the EFB alpha, then
+fn_80059A4C darkens the screen by that alpha with a quad without vertex colours. With Aurora's
+(0, 0, 0, 0) the alpha test dropped the quad and battles had no ground shadows.
+
 ```
 # standalone check (no game): build/port-aurora
 cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR="$HOME/Documents/Coding/RD decomp/deps/aurora"

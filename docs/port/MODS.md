@@ -56,6 +56,13 @@ Map terrain fixes (2026-12-17, prologue map review), repaired copies in `../upsc
   alpha = bicubic of the original alpha + Gaussian 1.2 px, so the cut-out contour is the round
   shape the original's bilinear filter gave, without stair steps (16 keys). Silhouette edges
   stay aliased per screen pixel: Aurora has no alpha-to-coverage, MSAA does not smooth alpha tests.
+- Upscaled CMPR textures (`..._14.png`) carry alpha noise around the original's 1-bit values:
+  1..5 where it is 0 (most cut-outs are drawn with alpha compare > 0, so the holes were filled:
+  Ike's frayed cape hem in battle became smooth) and 240..254 where it is 255 (speckles). About a
+  fifth of the pack's `_14` textures have cut-outs, nearly all of them with this noise (all 147 of
+  the battle models'). Aurora
+  sets alpha < 32 to 0 and >= 240 to 255 when it loads such a replacement
+  (`port/aurora/patches/0008-cmpr-replacement-alpha.patch`); the pack stays as it is.
 
 PoR portraits: base 0 with alpha-0 holes, mouth 1-6, eyes 7-9 and 10-12, 13 = 64x64 mini
 portrait (not in `L_` files). `face_ctx.py` detects this layout.
@@ -328,6 +335,9 @@ in his walk: the cape swings out behind like the map model's cape.
   model's size from units.txt (foot 1.8, mounted 1.15, wyvern 1.0) times
   `map.battle_models_scale` / 1.8. Mounted units (horse, pegasus, wyvern and rider) are
   also multiplied by `map.battle_models_mount_scale` (default 1.1, 0.5..3.0; picked by Enzo).
+* Menus (status screen, unit lists, ...) draw a clone of the map actor through fn_80069F04, not
+  the unit, so size, rider scale, hidden parts and the hand weapon are applied there again
+  (`fe9_bm_ui_begin` / `fe9_bm_ui_end`; the clone's parent pointer leads back to the unit).
 * Rider size: `map.battle_models_rider_scale` (default 1.3, 0.5..3.0; picked by Enzo) makes the rider of a
   mounted unit bigger or smaller than the mount. The unit's joint matrices are posed when it
   is queued for drawing and the meshes are drawn from them later, so right after queuing the

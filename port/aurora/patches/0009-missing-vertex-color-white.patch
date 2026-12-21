@@ -1,0 +1,16 @@
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+index d31b1dd..f06b44b 100644
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -566,7 +566,10 @@ std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+       return "vec3f(1.0, 0.0, 0.0)"s;
+     }
+     if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
+-      return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
++      // The channel takes its colour from a vertex colour the format does not carry (Path of
++      // Radiance darkens the battle shadows with such a quad). Like Dolphin, use opaque white:
++      // with alpha 0 the alpha test drops the whole draw.
++      return "vec4f(1.0, 1.0, 1.0, 1.0)"s;
+     }
+     if (attr >= GX_VA_TEX0 && attr <= GX_VA_TEX7) {
+       // A texgen reads a texture coordinate the vertex format does not carry (a textured

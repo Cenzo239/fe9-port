@@ -1,0 +1,54 @@
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 03dda46..b45eb34 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -627,6 +627,32 @@ struct VirtualTextureSource {
+   std::optional<gfx::ConvertedTexture> load_mip() { return decode(); }
+ };
+ 
++// CMPR (GX format 14) has one alpha bit, and games cut such textures out with "alpha > 0" or draw
++// texels below 255 as soft edges. Upscaled packs leave noise around both values: 1..31 fills the
++// cut-outs (frayed cape hems, leaves), 240..254 speckles the solid part. Snap both ends back.
++void snap_cmpr_alpha(gfx::ConvertedTexture& texture, std::string_view name) noexcept {
++  const size_t slash = name.find_last_of("/\\");
++  if (slash != std::string_view::npos) {
++    name.remove_prefix(slash + 1);
++  }
++  const size_t end = name.find_first_of(".");
++  name = name.substr(0, end);
++  if (const size_t mip = name.find("_mip"); mip != std::string_view::npos) {
++    name = name.substr(0, mip);
++  }
++  if (texture.format != wgpu::TextureFormat::RGBA8Unorm || !name.ends_with("_14")) {
++    return;
++  }
++  uint8_t* data = texture.data.data();
++  for (size_t i = 3; i < texture.data.size(); i += 4) {
++    if (data[i] < 32) {
++      data[i] = 0;
++    } else if (data[i] >= 240) {
++      data[i] = 255;
++    }
++  }
++}
++
+ template <typename Source>
+ std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noexcept {
+   auto base = src.load_base();
+@@ -643,6 +669,8 @@ std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noex
+     return std::nullopt;
+   }
+ 
++  snap_cmpr_alpha(*base, src.name());
++
+   if (base->mips > 1) {
+     return base;
+   }
+@@ -672,6 +700,7 @@ std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noex
+       Log.warn("texture_replacement: could not slice first mip {}", src.mip_name());
+       break;
+     }
++    snap_cmpr_alpha(*lvl, src.mip_name());
+     more.push_back(std::move(*lvl));
+   }
+ 

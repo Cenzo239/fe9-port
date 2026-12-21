@@ -208,6 +208,7 @@ struct UnitState {
     std::vector<int> clothRoot;   /* cloth chain roots (node indices) */
     uint32_t riderPack = 0;
     float riderHips[12];          /* the rider hips matrix as last scaled (not scaled twice) */
+    float riderHipsUi[12] = {};   /* the same for the menus' copy of the unit model */
     float riderS = 1.f;           /* the scale the rider's matrices carry now */
     std::vector<int> spine;       /* wyverns: the mount's spine and neck joints, tail to head */
     int wing = -1;                /* wyverns: the left wing root joint */
@@ -694,6 +695,23 @@ void armPose(UnitState& us, const Model* md, uint8_t* ua, float* mats, float* en
 }
 
 /* fn_8004D3A4, right after the unit model was queued for drawing */
+/* The actor the parts below belong to: the unit's own on the map (unit +0x1C) or, while a menu
+   draws it (fe9_bm_ui_begin), the menu's copy: an actor with the unit's as its parent (+4) and
+   its own matrix and pose (status screen fn_80137F14 / fn_80138808, shops, base menus). */
+static uint8_t* gUi;
+static uint8_t* actorOf(void* unit) { return gUi ? gUi : (uint8_t*)unit + 0x1C; }
+extern "C" void fn_80069F2C(int32_t, void*);
+
+/* a part's actor, posed: queued with the map's units, or drawn at once in a menu (the menu's
+   depth mode, not the map's flags) */
+static void partDraw(Weapon& w) {
+    if (!gUi) { fn_8006CAD4((uint8_t*)w.actor); return; }
+    uint32_t f = rd32(w.actor, 0);
+    wr32(w.actor, 0, (f & ~0x70000000u) | (rd32(gUi, 0) & 0x70028400u));
+    fn_80069F2C(-1, w.actor);
+    wr32(w.actor, 0, f);
+}
+
 /* map.battle_models_rider_scale: the rider of a mounted unit, relative to the mount, scaled
    about the rider's hips (so it stays in the saddle). The unit's node matrices (model space,
    unit +0x1C +0x60) were just posed by fn_8006CAD4 / fn_80060638, the meshes are drawn from
@@ -719,7 +737,7 @@ void riderScale(UnitState& us, void* unit) {
     int armMode = 0, lanceK = 0;
     armSettings(md, &armMode, &lanceK);
     if (s == 1.f && seat == 0.f && !saddle && !armMode) return;
-    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint8_t* ua = actorOf(unit);
     uint32_t buf = rd32(ua, 0x60);
     if (!buf) return;
     if (us.riderPack != rd32(unit, 0x164)) {
@@ -747,6 +765,7 @@ void riderScale(UnitState& us, void* unit) {
             } else if (us.rider.empty()) break;   /* no hips */
         }
         memset(us.riderHips, 0, sizeof us.riderHips);
+        memset(us.riderHipsUi, 0, sizeof us.riderHipsUi);
         us.spine.clear();
         static const char* const kSpine[] = {"prefix_Hips", "prefix_Spine", "prefix_Spine1", "prefix_Spine2",
                                              "prefix_Neck", "prefix_Neck1", "prefix_Neck2", "prefix_Head"};
@@ -774,7 +793,8 @@ void riderScale(UnitState& us, void* unit) {
     if (us.rider.empty()) return;
     float* mats = (float*)fe9_p32(buf);
     float* h = mats + us.rider[0] * 12;
-    if (!memcmp(h, us.riderHips, sizeof us.riderHips)) {
+    float* hips = gUi ? us.riderHipsUi : us.riderHips;
+    if (!memcmp(h, hips, sizeof us.riderHips)) {
         us.riderS = s;
         return;
     }
@@ -886,7 +906,7 @@ void riderScale(UnitState& us, void* unit) {
         }
     }
     if (armMode && env) armPose(us, md, ua, mats, env, armMode, lanceK);
-    memcpy(us.riderHips, h, sizeof us.riderHips);
+    memcpy(hips, h, sizeof us.riderHips);
     if (env && anim && rd32(fe9_p32(anim), 0x48)) fn_8006D378(ua);
 }
 
@@ -1000,7 +1020,7 @@ bool mapAxeDraw(UnitState& us, void* unit, const void* item) {
 
 void mapPartDraw(UnitState& us, void* unit, Weapon& w) {
     if (!w.actor) return;
-    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint8_t* ua = actorOf(unit);
     uint32_t buf = rd32(ua, 0x60);
     if (!buf) return;
     const float* node = (const float*)((uint8_t*)fe9_p32(buf) + w.node * 0x30);
@@ -1021,11 +1041,11 @@ void mapPartDraw(UnitState& us, void* unit, Weapon& w) {
     mtxMul((const float*)(ua + 0x10), m, m);
     memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
     memcpy((uint8_t*)w.actor + 8, ua + 8, 3);
-    if (rd32(unit, 0x1A0) & 1)
+    if (!gUi && (rd32(unit, 0x1A0) & 1))
         for (int k = 0; k < 3; k++) ((uint8_t*)w.actor)[8 + k] = (uint8_t)(((uint8_t*)w.actor)[8 + k] * 0.5f);
     fn_8005F7B0(w.actor, ua[0xB]);
     fn_800609DC((uint8_t*)w.actor);
-    fn_8006CAD4((uint8_t*)w.actor);
+    partDraw(w);
 }
 
 /* battle-model parts not drawn on the map: their joints' skin matrices (+0x64, world x
@@ -1035,7 +1055,7 @@ void mapPartDraw(UnitState& us, void* unit, Weapon& w) {
    FE9_BM_HIDE="model:node,node;..." overrides the list for tuning */
 void hideParts(UnitState& us, void* unit) {
     static const struct { const char* model; const char* node; } kHide[] = {{"sase", "mantoM1"}, {"sase", "mantoM2"}, {"sase", "mantoM3"}, {"sase", "mantoM4"}};
-    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint8_t* ua = actorOf(unit);
     uint32_t envp = 0, anim = 0;
     for (void* a = ua; a && !envp; a = fe9_p32(rd32(a, 4))) envp = rd32(a, 0x64);
     for (void* a = ua; a && !anim; a = fe9_p32(rd32(a, 4))) anim = rd32(a, 0x48);
@@ -1112,8 +1132,10 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     if (!gOn) return;
     auto it = gUnits.find((uint32_t)(uintptr_t)unit);
     if (it == gUnits.end() || !it->second.model) return;
-    riderScale(it->second, unit);
-    hideParts(it->second, unit);
+    if (!gUi) {   /* a menu: done by fe9_bm_ui_begin, before the model was drawn */
+        riderScale(it->second, unit);
+        hideParts(it->second, unit);
+    }
     shieldDraw(it->second, unit);
     static int on = -1;
     if (on < 0) on = fe9_setting_bool("map.battle_models_weapons", 1);
@@ -1131,7 +1153,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     }
     Weapon& w = us.w;
     if (!w.actor) return;
-    uint8_t* ua = (uint8_t*)unit + 0x1C;
+    uint8_t* ua = actorOf(unit);
     uint32_t buf = rd32(ua, 0x60);
     if (!buf) return;
     const float* node = (const float*)((uint8_t*)fe9_p32(buf) + w.node * 0x30);
@@ -1189,7 +1211,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     mtxMul((const float*)(ua + 0x10), m, m);
     memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
     memcpy((uint8_t*)w.actor + 8, ua + 8, 3);   /* colour */
-    if (rd32(unit, 0x1A0) & 1) {
+    if (!gUi && (rd32(unit, 0x1A0) & 1)) {
         /* a greyed-out unit (moved): its material callback (fn_8004B3DC) draws it from the
            texture's green channel; that callback needs the unit's army texture atlas, which
            the weapon has not, so the weapon is dimmed with the actor colour instead */
@@ -1197,7 +1219,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     }
     fn_8005F7B0(w.actor, ua[0xB]);
     fn_800609DC((uint8_t*)w.actor);
-    fn_8006CAD4((uint8_t*)w.actor);
+    partDraw(w);
     if (trace()) {
         static int n;
         if (n++ % 600 == 0)
@@ -1209,6 +1231,36 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
                     node[3], node[7], node[11], nrm(node, 0), nrm(node, 1), nrm(node, 2), nrm(fix, 0));
         }
     }
+}
+
+/* fn_80069F04, the menus' callback that draws an actor: a copy of a unit's model gets the size
+   the unit has on the map and its weapon. The menus scale the map models by a constant, so
+   Ike stood small and unarmed on the status screen (Enzo, 2026-12-21). The menu sets the
+   actor's matrix anew every frame; it is put back after the draw all the same. */
+static float gUiMtx[12];
+extern "C" void fe9_bm_ui_begin(void* actor) {
+    gUi = nullptr;
+    if (!gOn || !actor) return;
+    uint32_t parent = rd32(actor, 4);
+    if (!parent) return;
+    auto it = gUnits.find(parent - 0x1C);
+    if (it == gUnits.end() || !it->second.model) return;
+    void* unit = fe9_p32(parent - 0x1C);
+    float* m = (float*)((uint8_t*)actor + 0x10);
+    memcpy(gUiMtx, m, sizeof gUiMtx);
+    float k = fe9_unit_model_scale(unit);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) m[r * 4 + c] *= k;
+    gUi = (uint8_t*)actor;
+    riderScale(it->second, unit);
+    hideParts(it->second, unit);
+}
+extern "C" void fe9_bm_ui_end(void* actor) {
+    if (!gUi || gUi != (uint8_t*)actor) return;
+    void* unit = fe9_p32(rd32(actor, 4) - 0x1C);
+    fe9_bm_weapon_draw(unit);
+    memcpy((uint8_t*)actor + 0x10, gUiMtx, sizeof gUiMtx);
+    gUi = nullptr;
 }
 
 /* ---- model gallery (test aid; docs/port/MODS.md "Model gallery") ----
