@@ -14,6 +14,7 @@
 #                               archive below is downloaded and its SHA-256 checked
 #           FE9_RELEASE_SITE    a site-packages with Pillow and numpy for that Python (cp311 arm64
 #                               wheels); unset: pip installs the pinned versions
+#           FE9_RELEASE_VERSION the release's number for the Finder (unset: the default below, 0.1.1)
 #           FE9_RELEASE_GLYPHS  pre-rendered glyphs (tools/mods/button_icons/prerender_glyphs.py),
 #                               or FE9_RELEASE_KENNEY = the Kenney Input Prompts folder to render
 #
@@ -176,6 +177,7 @@ iconutil -c icns "$ICONSET" -o "$B/Resources/AppIcon.icns"
 
 # --- Info.plist -----------------------------------------------------------------------------
 VERSION="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
+SHORT_VERSION="${FE9_RELEASE_VERSION:-0.1.1}"   # the version Finder shows (the release's number)
 cat > "$B/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -187,7 +189,7 @@ cat > "$B/Info.plist" <<EOF
   <key>CFBundleExecutable</key><string>fe9_host</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.role-playing-games</string>
