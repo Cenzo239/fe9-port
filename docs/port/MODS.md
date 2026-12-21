@@ -171,7 +171,8 @@ phase.
 
 ### Restart chapter
 
-Mod menu page **Restart Chapter** (free map cursor of the player phase) and a list on the **Game Over**
+Map menu entry **Restart** (between Rewind and Mods; greyed for a save without images), mod menu page
+**Restart Chapter** (both on the free map cursor of the player phase) and a list on the **Game Over**
 screen (`restart.gameover`, default on; B there only moves to "Back to the title screen"). Choices:
 "From battle preparations", "From the base"; without either (prologue) "From the start of the chapter";
 on a later map of a chapter (e.g. Ch.17) "From the start of this map". The preparations' own "Go Back"

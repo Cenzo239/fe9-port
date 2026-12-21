@@ -18,7 +18,7 @@ rows next to their settings (`fe9_rows_*` in `mods.cpp` and `input.cpp`, row typ
 
 | Where | How |
 |---|---|
-| map menu (player phase, free cursor, **Z**) | entry **Mods** between Rewind and End |
+| map menu (player phase, free cursor, **Z**) | entry **Mods** between Restart and End |
 | anywhere (title, map, talks, movies) | **F1**, the controller's Back / View / Select button (input.ini `menu = F1, back`), or **Start held 1 s** on the controller (a short Start reaches the game on release); again to close. No Guide / Share: on Windows they open the Xbox Game Bar (2026-12-20) |
 | title screen's file menu (main list) | a line at the bottom right, "Mod Settings: Press Select or hold Start (F1) anywhere"; a click on it opens the menu (`fe9_title_menu_tick` from `fn_801D3D3C`, drawn by `gamemenu.cpp` `titleHint`; not in scripted runs unless `FE9_TITLE_HINT=1`). The file list has room for 6 entries only, so no real entry (Enzo, 2026-12-20) |
 | FE9_PAD_CTL | `modmenu` (toggles, like F1) |
@@ -33,7 +33,7 @@ rows next to their settings (`fe9_rows_*` in `mods.cpp` and `input.cpp`, row typ
 - The map menu entry uses the Rewind mechanism (MODS.md "Rewind"): a second copy of End's vtable
   (`lbl_8028706C`, 0x54 bytes) with name / help / state / select on host functions
   (`fe9_fn_register`), inserted before End in the new entry list of `lbl_8036737C`. The list is
-  now `Unit, Guide, Options, Suspend, Rewind (hidden while rewind is off), Mods, End`. Select
+  now `Unit, Guide, Options, Suspend, Rewind (hidden while rewind is off), Restart, Mods, End`. Select
   returns 5 (close the map menu); the mod menu opens on the next frame, and the map is back at
   the free cursor when it closes. The entry is hidden (state 3) in a build without the menu.
 
@@ -112,7 +112,7 @@ Suspend, End; Rewind is hidden while rewind is off). With Mods before End they n
 
 | Test | Result |
 |---|---|
-| map menu, no mods (`FE9_MODS=off`) | Unit, Guide, Options, Suspend, Mods, End; Mods opens the menu (disc art) |
+| map menu, no mods (`FE9_MODS=off`) | Unit, Guide, Options, Suspend, Restart, Mods, End; Mods opens the menu (disc art) |
 | main page -> Graphics -> back -> Map -> Danger zone On -> B, B | `map.danger_zone = on` saved, map back at the free cursor, map menu works again |
 | `modmenu` (F1 path) -> B | opens and closes; the B does not reach the game |
 | with the user's mods (HD pack, sharp font, battle models; FE9_MODS_DIR read only) | window art, gauntlet, font and glyphs HD; Textures -> Other = Original switches the menu's own art to the disc images at once, back to HD |
