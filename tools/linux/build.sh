@@ -115,11 +115,19 @@ A="deps/aurora"
 aurora_ok() {
   [[ -d "$A/.git" ]] || return 1
   [[ "$(git -C "$A" rev-parse HEAD 2>/dev/null)" == "$AURORA_COMMIT" ]] || return 1
-  local p
+  # the files must equal the pinned commit + all patches in order (a later patch may change
+  # lines next to an earlier one, so the patches cannot be checked one by one)
+  local p idx rc=0
+  idx="$(mktemp -d)"
+  export GIT_INDEX_FILE="$idx/index"
+  git -C "$A" read-tree HEAD || rc=1
   for p in port/aurora/patches/*.patch; do
-    git -C "$A" apply -R --check "$ROOT/$p" >/dev/null 2>&1 || { echo "   $(basename "$p") is not applied"; return 1; }
+    git -C "$A" apply --cached "$ROOT/$p" >/dev/null 2>&1 || { echo "   $(basename "$p") does not apply"; rc=1; break; }
   done
-  return 0
+  if [[ $rc == 0 ]] && ! git -C "$A" diff --quiet --ignore-submodules; then echo "   the patches are not applied"; rc=1; fi
+  unset GIT_INDEX_FILE
+  rm -rf "$idx"
+  return $rc
 }
 if ! aurora_ok; then
   echo "== 3. Aurora $AURORA_COMMIT + patches"
