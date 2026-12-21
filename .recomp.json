@@ -1,0 +1,17 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Fire Emblem: Path of Radiance",
+  "wikidata": "Q2463814",
+  "system": "GameCube",
+  "type": "port",
+  "original": { "region": "USA", "serial": "GFEE01", "sha1": "9d00d7d407750b82cb1cfccc56f8aa8a89cc8851" },
+  "project": "fe9-port",
+  "status": "released",
+  "targets": ["Windows", "Linux", "macOS"],
+  "toolchain": "Aurora",
+  "approach": "Native build of the matching decompilation (clang), GX via Aurora",
+  "maintainers": [{ "name": "Cenzo239", "link": "https://github.com/Cenzo239" }],
+  "links": [{ "label": "Decompilation", "url": "https://github.com/Cenzo239/path-of-radiance-decomp" }],
+  "tags": ["mods", "hd-textures", "mouse", "rewind"],
+  "notes": "Playable start to finish on macOS, Linux and Windows. Game data is read from your own disc image at first start; optional mods (sharp font, battle models on the map, HD texture packs) are built from your disc."
+}
