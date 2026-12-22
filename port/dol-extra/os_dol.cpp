@@ -852,6 +852,7 @@ __attribute__((weak)) int fe9_gfx_init(int, char**) { return 0; }
 __attribute__((weak)) int fe9_gfx_active(void) { return 0; }
 __attribute__((weak)) int fe9_gfx_pump(void) { return 1; }
 __attribute__((weak)) void fe9_gfx_frame(void) {}
+__attribute__((weak)) void fe9_gfx_mem_free(const void*, uint32_t) {}
 /* the setup pages before the game (setup.cpp); without the Aurora build there are none */
 __attribute__((weak)) int fe9_setup_needed(int) { return 0; }
 __attribute__((weak)) const char* fe9_setup_disc(void) { return nullptr; }

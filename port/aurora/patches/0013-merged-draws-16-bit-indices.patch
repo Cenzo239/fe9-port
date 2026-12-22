@@ -1,0 +1,14 @@
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index 041e9f4..f78f53c 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -536,7 +536,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+   const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 &&
+                           prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS;
+   auto* lastDraw = cleanState ? gfx::get_last_draw_command<DrawData>() : nullptr;
+-  const bool canMerge = lastDraw != nullptr && lastDraw->instanceCount == 1;
++  // Indices are 16 bits wide: a merged draw must not grow past them.
++  const bool canMerge = lastDraw != nullptr && lastDraw->instanceCount == 1 && lastDraw->vtxCount + vtxCount <= 0xFFFF;
+ 
+   // Push raw vertex data to buffer. Merged draws must remain contiguous with the previous range.
+   gfx::Range vertRange = gfx::push_verts(vertexData.data(), vtxCount * vtxSize, canMerge ? 0 : 4);

@@ -1,0 +1,68 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+index f4d25f2..924e37f 100644
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -202,6 +202,13 @@ void AuroraGetRenderSize(u32* width, u32* height);
+  */
+ void AuroraGXSync(void);
+ 
++/**
++ * Wait until the FIFO processor has read every draw issued so far (fe9 port). Unlike AuroraGXSync, the FIFO
++ * is left alone, so any thread may call this at any time, also between GXBegin and GXEnd of another one.
++ * Call it before memory a draw may still read (vertex arrays, matrices, textures) is freed or reused.
++ */
++void AuroraGXWaitDraws(void);
++
+ /**
+  * When true, GX draws block and wait for their pipeline compilation to complete, if not already done.
+  * When false, GX draws are skipped if their pipeline is not yet compiled.
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+index 4a733da..4f47a7d 100644
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -51,6 +51,8 @@ void AuroraGXSync() {
+   aurora::gx::fifo::drain();
+ }
+ 
++void AuroraGXWaitDraws() { aurora::gx::fifo::wait_published(); }
++
+ void AuroraSetDrawsBlocking(bool blocking) {
+   GX_WRITE_AURORA(GX_AURORA_SET_DRAWS_BLOCKING);
+   GX_WRITE_U8(blocking);
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index 3c62a6d..a740248 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -269,6 +269,18 @@ void drain() {
+   sPendingDraws = 0;
+ }
+ 
++void wait_published() noexcept {
++  if (sProcessingMode != ProcessingMode::Thread) {
++    return;
++  }
++  const uint64_t target = sPublished.load(std::memory_order_acquire);
++  uint64_t processed = sProcessed.load(std::memory_order_acquire);
++  while (processed < target) {
++    sProcessed.wait(processed, std::memory_order_acquire);
++    processed = sProcessed.load(std::memory_order_acquire);
++  }
++}
++
+ const uint8_t* get_buffer_data() { return detail::sBufferData; }
+ uint32_t get_buffer_size() { return detail::sBufferSize; }
+ 
+diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
+index c7a319a..4c1a973 100644
+--- a/lib/gx/fifo.hpp
++++ b/lib/gx/fifo.hpp
+@@ -107,6 +107,9 @@ bool in_display_list();
+ // Ensure all buffered commands have been processed.
+ void drain();
+ 
++// Wait until everything published so far is processed; leaves the buffer as it is (any thread)
++void wait_published() noexcept;
++
+ // Internal buffer inspection
+ const uint8_t* get_buffer_data();
+ uint32_t get_buffer_size();

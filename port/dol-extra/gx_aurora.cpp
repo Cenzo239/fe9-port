@@ -441,6 +441,8 @@ int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) 
         cfg.cachePath = ec ? userPath.c_str() : cachePath.c_str();
     }
 #endif
+    /* FE9_CACHE_DIR=DIR: shader / pipeline caches there (tests: an empty folder is a first start) */
+    if (const char* d = getenv("FE9_CACHE_DIR"); d && *d) cfg.cachePath = d;
     /* FE9_TEX_DUMP=DIR: Aurora writes every bound texture without a replacement to
        DIR/texture_dumps/tex1_*.dds (replacement keys; docs/port/MODS.md) */
     if (const char* d = getenv("FE9_TEX_DUMP"); d && *d) {
@@ -1304,6 +1306,7 @@ struct PendArr { const void* data; u8 stride; bool dirty; };
 PendArr gPend[GX_VA_MAX_ATTR];
 bool gPendAny;
 std::map<uintptr_t, int> gBases;   /* array base -> last frame it was set */
+std::mutex gArrMu;                 /* gBases: draws and frees come from different game threads */
 u32 arraySize(const void* p) {
     /* Aurora uploads [p, p+size) for every array change: an upper bound, cut at the next
        array base below (an array cannot reach into the next one) and the end of MEM1 */
@@ -1323,6 +1326,7 @@ void flushArrays() {
         a.dirty = false;
         u32 size = 0;
         if (a.data) {
+            std::lock_guard lk{gArrMu};
             size = arraySize(a.data);
             const uintptr_t p = (uintptr_t)a.data;
             auto it = gBases.lower_bound(p + (a.stride ? a.stride : 1));
@@ -1334,6 +1338,22 @@ void flushArrays() {
 }
 } // namespace
 
+/* Before the game frees a heap block (fn_800C53B0; p == NULL: a new heap is laid over old memory,
+   fn_800C4F30 / fn_800C50FC). The game frees models in the middle of a frame, and a new model often
+   gets the same memory at once. Two things then stretched meshes across the screen for a frame:
+   * Aurora reads vertex arrays, matrices and textures on its own thread, a little after the game
+     issued the draw. On a busy CPU it read the block after it had been filled again. So the free
+     waits for the draws issued before it.
+   * The array bases of the old model (this or the previous frame) cut the arrays of the new one
+     short (flushArrays). So they are forgotten here. */
+extern "C" void fe9_gfx_mem_free(const void* p, u32 size) {
+    if (!gActive) return;
+    const uintptr_t lo = (uintptr_t)p;
+    AuroraGXWaitDraws();
+    std::lock_guard lk{gArrMu};
+    if (!p) gBases.clear();
+    else gBases.erase(gBases.lower_bound(lo), gBases.lower_bound(lo + size));
+}
 extern "C" {
 void fe9_GXSetArray(GXAttr attr, const void* data, u8 stride) {
     gArrSets++;
@@ -1344,6 +1364,7 @@ void fe9_GXSetArray(GXAttr attr, const void* data, u8 stride) {
     a = {data, stride, true};
     gPendAny = true;
     if (data) {
+        std::lock_guard lk{gArrMu};
         if (gBases.size() > 200000) gBases.clear();
         gBases[(uintptr_t)data] = gFrameNo;
     }

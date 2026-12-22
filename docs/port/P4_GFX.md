@@ -25,7 +25,7 @@ battle shadows need it: the characters' flattened copies are drawn into the EFB 
 fn_80059A4C darkens the screen by that alpha with a quad without vertex colours. With Aurora's
 (0, 0, 0, 0) the alpha test dropped the quad and battles had no ground shadows.
 
-0010: a frame waits (at most 0.5 s) for pipelines that are still being compiled. Aurora skipped
+0010 (and 0011, see "Missing and stretched geometry while loading"): a frame waits for pipelines that are still being compiled. Aurora skipped
 their draws, so on the first visit to a scene, with no pipeline cache yet, objects were missing for
 some frames (prologue: Boyd's body after the camera cut to his attack).
 
@@ -593,3 +593,27 @@ Open, next steps:
 * Affects every draw-list sprite cut from an atlas: the talk windows and small talk bubbles
   (frame pieces), HP bars and the digit sheet of the map battle window, level-up arrows and
   stat plates. Text glyphs (type 5, fn_80008C24) and other renderers are untouched.
+
+## Missing and stretched geometry while loading (2026-12-22)
+
+Report from a Windows tester: "when stuff is being loaded in, you can have a lot of missing geometry and vertex
+explosions". GPU, version, mods and scene of the tester are unknown. The code is shared, so Mac and Linux are affected too.
+
+**Missing geometry: reproduced and fixed.** Patch 0010 let a frame wait at most 0.5 s for pipelines that are still
+being compiled, on one compiler thread; after that the draws were skipped again. With an empty cache (first start, new
+version, new GPU driver) a new scene needs more: the first Chapter 14 map scene lost 7891 and 7688 draws in two frames,
+Chapter 12 about 585 (i7-13700, RTX 4080); with compiles made four times slower the gaps spread over more frames.
+Regression runs share a filled cache and never showed it. Patch 0011: up to four compiler threads, and the frame waits
+until the pipeline is there. The picture stands still instead, once per new scene.
+
+**Stretched geometry: mechanism found and closed, not seen on screen here.** Aurora reads vertex arrays, matrices and
+textures on its FIFO thread, a little after the game issued the draw. The game frees models in the middle of a frame
+while such draws are still queued. Seen with a delayed FIFO thread: the chapter restart (a 1 MB block with 23 vertex
+arrays, no mods), opening the unit list with battle models, battle scenes. In every such frame captured
+(Chapter 4 with restart, prologue battles) the picture was black or intact, so nothing was visible. In Radiant Dawn the same fault stretched triangles across the screen. Now every
+free of the game's heap (fn_800C53B0) and every new heap (fn_800C4F30, fn_800C50FC) waits for the draws issued so far
+(`fe9_gfx_mem_free`, `AuroraGXWaitDraws`, patch 0012) and forgets the array bases in the block.
+
+Patch 0013 is a precaution: merged draws no longer grow past 65535 vertices (16-bit indices); not observed.
+
+`FE9_CACHE_DIR=DIR` puts the pipeline and shader caches there: an empty folder is a first start.
