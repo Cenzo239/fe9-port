@@ -895,6 +895,13 @@ extern "C" int fe9_input_push_mouse(int kind, int b, float u, float v, int d) {
 }
 
 int fe9_input_turbo(void) { return gTurboOn.load() ? 1 : 0; }
+/* test aid (FE9_PAD_CTL "turbo"): the turbo key in toggle mode, also without a window */
+void fe9_input_turbo_key(void) {
+    std::lock_guard lk{gMtx};
+    gTurboToggled = !gTurboToggled;
+    gTurboOn = gTurboToggled;
+    applyTurbo();
+}
 void fe9_input_set_scene_speed(float f) {
     if (gSceneSpeed.exchange(f) == f) return;
     if (getenv("FE9_TRACE_TEMPO")) fprintf(stderr, "fe9-input: scene speed %.1fx\n", f);
