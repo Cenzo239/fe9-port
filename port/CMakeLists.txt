@@ -160,7 +160,7 @@ endif()
 # GX layer (dol-extra/gx_aurora.cpp); fe9_gx_test is a standalone check without the game:
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
-set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
+set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
     dol-extra/savetransfer.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)

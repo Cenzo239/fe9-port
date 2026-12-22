@@ -550,7 +550,8 @@ int fe9_gfx_init(int argc, char** argv) {
      a copy of the whole EFB is stretched over the whole width (GXBegin below);
    - 2D outside the middle is cut off unless this frame has a 3D scene (map icons over units at
      the sides, windows sliding in); painted backgrounds (a full-screen textured quad) and movies
-     keep black sides. */
+     keep black sides, a talk before a painted picture gets an ornament there (sidePattern). */
+void fe9_side_pattern(std::vector<uint8_t>& rgb, int& w, int& h);   /* side_pattern.cpp */
 namespace {
 struct Wide {
     bool on = false;
@@ -568,6 +569,7 @@ struct Wide {
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
     int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
     bool back = false;          /* the element drawn now is a menu's cloth or its handwriting */
+    bool pattern = false;       /* the ornament beside a talk's picture in this frame */
     bool menu = false;          /* a menu background in this frame: drawn over the whole width */
     bool hasProj = false, wideProj = false;   /* wideProj: the loaded projection is proj moved into place */
     float proj[4][4] = {};
@@ -749,6 +751,65 @@ void fadeTopQuad() {
         }
     }
 }
+/* the ornament (side_pattern.cpp) as a texture: RGBA8, tiles of 4x4 */
+GXTexObj* patternTex() {
+    static GXTexObj obj;
+    static std::vector<u8> data;
+    if (data.empty()) {
+        std::vector<uint8_t> rgb;
+        int w = 0, h = 0;
+        fe9_side_pattern(rgb, w, h);
+        data.resize((size_t)w * h * 4);
+        u8* o = data.data();
+        for (int ty = 0; ty < h; ty += 4)
+            for (int tx = 0; tx < w; tx += 4, o += 64)
+                for (int i = 0; i < 16; i++) {
+                    const uint8_t* p = &rgb[((size_t)(ty + i / 4) * w + tx + i % 4) * 3];
+                    o[2 * i] = 0xFF, o[2 * i + 1] = p[0], o[32 + 2 * i] = p[1], o[33 + 2 * i] = p[2];
+                }
+        GXInitTexObj(&obj, data.data(), (u16)w, (u16)h, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+        GXInitTexObjLOD(&obj, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    }
+    return &obj;
+}
+/* the ornament left and right of a talk's picture, drawn like the held quad, the picture itself
+   (same colours and blending, so it fades with it), but at rest when the picture shakes */
+void sidePattern() {
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    if (m[0] == 0.f || m[5] == 0.f) return;
+    const bool painted = gW.painted;
+    gW.pattern = gW.menu = true, gW.painted = false;   /* opens the scissor */
+    wideScissor();
+    GXLoadTexObj(patternTex(), GX_TEXMAP0);
+    auto word = [&](unsigned i, unsigned k) { float f; const u32 b = (u32)gW.w[i * n + k].v; memcpy(&f, &b, 4); return f; };
+    float mx = 0, my = 0, uv[2][2] = {{1e9f, -1e9f}, {1e9f, -1e9f}};   /* the picture's own range: 0..1 or texels */
+    for (unsigned i = 0; i < 4; i++) {
+        mx += word(i, 0) / 4, my += word(i, 1) / 4;
+        for (unsigned c = 0; c < 2; c++) uv[c][0] = std::min(uv[c][0], word(i, n - 2 + c)), uv[c][1] = std::max(uv[c][1], word(i, n - 2 + c));
+    }
+    for (int right = 0; right < 2; right++) {
+        GXBegin(gW.prim, gW.fmt, 4);
+        for (unsigned i = 0; i < 4; i++) {
+            const bool r = (word(i, 0) - mx) * m[0] > 0.f, b = (word(i, 1) - my) * m[5] > 0.f;
+            const float x = right ? (r ? kWideW + kWideM : kWideW) : (r ? 0.f : -kWideM), y = b ? 448.f : 0.f;
+            for (unsigned k = 0; k < n; k++) {
+                Wide::W q = gW.w[i * n + k];
+                float f = 0;
+                const bool set = k < 2 || k >= n - 2;
+                if (k == 0) f = (x - m[3]) / m[0];
+                else if (k == 1) f = (y - m[7]) / m[5];
+                else if (k == n - 2) f = uv[0][r != (right != 0)];   /* mirrored at the right */
+                else f = uv[1][b];
+                if (set) { u32 v; memcpy(&v, &f, 4); q.v = v; }
+                pipeOut(q.size, q.v);
+            }
+        }
+    }
+    GXLoadTexObj(&gBound[0], GX_TEXMAP0);
+    gW.menu = false, gW.painted = painted;
+    wideScissor();
+}
 void wideRelease() {
     if (!gW.pend) return;
     gW.pend = false;
@@ -797,15 +858,19 @@ void wideRelease() {
     if ((tent || cloth) && !gW.menu) gW.menu = true, wideScissor();
     /* a menu's title bar: two mirrored halves */
     const bool bar = tex2d && !gW.painted && x1 - x0 > 303.f && x1 - x0 < 305.f && y1 - y0 > 50.f && y1 - y0 < 70.f && y0 < 60.f;
-    /* menus, title, maps: the whole height; talks: the 296 lines above the window */
-    if (full && !plain && !copy && !gW.nextFull && !tent && !cloth && y0 <= 1.f && y1 >= 290.f && !gW.painted) {
+    /* the picture of a talk: the 296 lines above the window, a few pixels off when it shakes */
+    const bool talk = tex2d && !gW.back && GXGetTexObjWidth(&gBound[0]) == 608 && GXGetTexObjHeight(&gBound[0]) == 296 &&
+                      x1 - x0 > 600.f && std::fabs(x0) < 48.f && std::fabs(y0) < 48.f;
+    /* menus, title, maps: the whole height */
+    if ((talk || (full && !plain && !copy && !gW.nextFull && !tent && !cloth && y0 <= 1.f && y1 >= 290.f)) && !gW.painted) {
         gW.painted = true;
         wideScissor();
     }
-    /* a fade over a painted 4:3 picture stays 4:3: white over the black sides would be grey.
+    if (talk) sidePattern();
+    /* a fade over a painted 4:3 picture with black sides stays 4:3: white over them would be grey.
        With nothing else in the frame it keeps its width */
     const bool fade = full && plain && !gW.nextFull;
-    if (fade && (gW.painted || gW.drawn3d || gW.menu)) gW.veilWide = !gW.painted;
+    if (fade && (gW.painted || gW.drawn3d || gW.menu)) gW.veilWide = !gW.painted || gW.pattern;
     const bool st = full && (plain || copy || gW.nextFull) && !gW.stretch && !(fade && !gW.veilWide);
     gW.nextFull = false;
     if (st) { gW.stretch = true; wideViewport(); wideScissor(); }
@@ -828,7 +893,7 @@ void wideRelease() {
 void wideFrame() {
     const bool on = !strcmp(fe9_aspect(), "16:9");
     wideRelease();
-    gW.scene = gW.painted = gW.drawn3d = gW.menu = gW.back = false;
+    gW.scene = gW.painted = gW.drawn3d = gW.menu = gW.back = gW.pattern = false;
     if (on == gW.on) return;
     gW.on = on;
     gW.copies.clear();

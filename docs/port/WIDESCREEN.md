@@ -24,13 +24,19 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   background (`gW.painted`) everything is cut at the 4:3 edge.
 * Quads as wide as the 4:3 picture that are a plain colour or a full EFB copy (fades, tints) are
   stretched over the whole width; so is the light of a spell, a quad model of 800x600 under the 2D
-  camera (`fe9_GXCallDisplayList`). A fade over a painted 4:3 picture stays 4:3 (white over the black
+  camera (`fe9_GXCallDisplayList`). A fade over a painted 4:3 picture with black sides stays 4:3 (white over the black
   sides would be grey); in a frame with neither a picture nor a drawn 3D scene it keeps its width
   (`gW.veilWide`, `gW.drawn3d`). Quads wholly outside the 16:9 picture are dropped.
 * World to screen (fn_8005A1E8), silhouettes (fn_8004DC54 and others), projected textures
   (C_MTXLightPerspective) and the mouse are adapted.
-* Movies and painted backgrounds keep black sides (the sides show the EFB clear colour).
-
+* Movies, title, maps of the narration and other painted backgrounds keep black sides (the sides show
+  the EFB clear colour).
+* A talk before a painted picture (story scenes, talks in the base) keeps the 4:3 picture and gets an
+  ornament at both sides, in the manner of Radiant Dawn: dark stone with a vine pressed into it.
+  `side_pattern.cpp` draws it at the first use (own design, no game data); `sidePattern()` puts it beside
+  the picture with the picture's own quad (texture 608x296, up to 48 pixels off when it shakes), so it
+  has the same colour and blending and fades with it. It stays still when the picture shakes. Fades over
+  such a frame cover the whole width. Portraits are still cut at the 4:3 edge.
 * Menu backgrounds are drawn larger, so they fill the width and lose about a quarter of the height:
   the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,
   `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
@@ -51,7 +57,8 @@ the look without it). Chapters 1..29 checked; prologue only at its start.
 * Under the sea of chapters 9, 11, 12, 13 and 23 the ground ends; the water goes on, as in 4:3.
 
 ## Known faults
-* A white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
+* A white fade from a painted picture with black sides (a map of the narration) to a 3D scene (or
+  back) changes from 4:3 to the whole width at
   full white.
 * A patch of plain sky beside a building in the battle scenery of chapter 29 (top right): the scenery
   ends there. In 4:3 the same camera has it just outside the picture. Not patched.
