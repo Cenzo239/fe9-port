@@ -658,6 +658,11 @@ static inline HeapC55 *DLExtract_C55(HeapC55 *list, HeapC55 *cell) {
 }
 
 int fn_800C53B0(HeapC55 *heap, HeapC55 *block) {
+#if TARGET_PC
+    /* the renderer may still read the block (gx_aurora.cpp) */
+    void fe9_gfx_mem_free(const void *p, u32 size);
+    fe9_gfx_mem_free(block, (s32)block->size < 0 ? -(s32)block->size : (s32)block->size);
+#endif
     if ((s32)block->size < 0) {
         HeapC55 *next, *prev, *head;
         s32 size;

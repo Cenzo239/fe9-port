@@ -634,6 +634,9 @@ static inline s32 Body_fn_800C4F30(void *arg0, s32 arg1, u32 size)
 s32 fn_800C4F30(void *arg0, s32 arg1) {
     u32 size;
     size = Heap_AlignSize(arg1);
+#if TARGET_PC
+    { void fe9_gfx_mem_free(const void *p, u32 size); fe9_gfx_mem_free(0, 0); } /* a new heap over old memory */
+#endif
     return Body_fn_800C4F30(arg0, arg1, size);
 }
 #pragma always_inline reset
@@ -700,6 +703,9 @@ static inline s32 Body_fn_800C50FC(void *arg0, s32 arg1, u32 size)
 s32 fn_800C50FC(void *arg0, s32 arg1) {
     u32 size;
     size = Heap_AlignSize(arg1);
+#if TARGET_PC
+    { void fe9_gfx_mem_free(const void *p, u32 size); fe9_gfx_mem_free(0, 0); } /* a new heap over old memory */
+#endif
     return Body_fn_800C50FC(arg0, arg1, size);
 }
 #pragma always_inline reset
