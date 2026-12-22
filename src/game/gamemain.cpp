@@ -160,6 +160,7 @@ void fn_8005BCAC();
 #if TARGET_PC
 s32 fe9_restart_slot_loading(const void*);
 void fe9_restart_slot_loaded(void);
+s32 fe9_boot_skip_logos();
 #endif
 }
 
@@ -178,7 +179,11 @@ void* lbl_802832FC[] = {
     (void*)fn_80005DC8,
     (void*)0x54911001,
     (void*)0x00012010,
+#if TARGET_PC /* also at a cold start: label 1 is past the health warning and the logos */
+    (void*)fe9_boot_skip_logos,
+#else
     (void*)fn_80005E2C,
+#endif
     (void*)0x00012102,
     (void*)0x00000000,
     (void*)0x00001001,
@@ -526,6 +531,21 @@ u8 fn_80005E2C() {
     }
     return ret;
 }
+
+#if TARGET_PC
+char* getenv(const char*);
+/* The start goes straight to loading the game data and the opening movie, by the way the game
+   itself takes after its soft reset (docs/port/P3_BOOT.md section 10). fn_80005E2C keeps its
+   answer: the title asks it too and plays the movie first only after a cold start.
+   FE9_LOGOS=1: health warning, logos and progressive-scan prompt as on the console. */
+s32 fe9_boot_skip_logos() {
+    const char* e = getenv("FE9_LOGOS");
+    if (fn_80005E2C()) return 1;
+    if (e && *e == '1') return 0;
+    lbl_803682A4 |= 0x30; /* what E_OpeningLogo leaves: video mode chosen (fn_800C79FC, fn_800C7414) */
+    return 1;
+}
+#endif
 
 #if TARGET_PC /* used through a function pointer called as returning int (x86-64 extends nothing): a full-register result */
 s32 fn_80005E98() { return lbl_80330708.x10 == 0x1d; }
