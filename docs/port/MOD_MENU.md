@@ -74,7 +74,7 @@ the menu the same way, so it can be tested and screenshotted without a window.
 Main page "Mod Settings": Graphics, Textures (categories, Load HD Textures, sharp font, button
 icons), Mods (Battle Models Settings, Generate / Regenerate Battle Models, Build Mods from Disc),
 Speed (turbo + scene speeds), Text and Battles (text, danger zone), Rewind (with "Rewind now" during the
-player phase), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (bindings of input.ini, read only; "Reload input.ini";
+player phase), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
 Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).
@@ -127,6 +127,5 @@ Suspend, End; Rewind is hidden while rewind is off). With Mods before End they n
   clicks on the right arrow (Battle animations: Game option -> Always on -> Always map), clicks
   outside back and close (screenshots mm_*).
 - Base / preparation menus have no entry (F1 / Back work there).
-- Controls is read only (no binding capture page as in the RD port); input.ini is edited by hand.
 - The help area holds two lines; longer help texts are cut.
 - The font has only ASCII glyphs loaded (all texts of the menu are English ASCII).

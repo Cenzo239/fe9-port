@@ -59,6 +59,8 @@ extern "C" __attribute__((weak)) void fe9_mods_menu_toggle(void);
 extern "C" __attribute__((weak)) void fe9_mods_danger_key(void);   /* mods.cpp (Aurora build) */  /* mods.cpp (Aurora build) */
 extern "C" __attribute__((weak)) int fe9_gamemenu_pad(void* status);   /* gamemenu.cpp (Aurora build) */
 
+extern "C" __attribute__((weak)) int fe9_input_sim(const char* name, uint32_t from, uint32_t count);   /* input.cpp (Aurora build) */
+
 namespace {
 struct PADStatus {
     uint16_t button;
@@ -162,6 +164,10 @@ void clampTrigger(uint8_t* t, int min, int max) {
  *   rewind N                mod "rewind": N points back on the next free map cursor
  *                           (rewind.cpp; needs rewind.enabled = on)
  *   rewind-open             the rewind key: opens the rewind window (Aurora build)
+ *   key NAME [N]            the real input NAME (input.ini syntax: Escape, Return, W, south, leftx+)
+ *                           held N reads (default 6), released 4: through the bindings, unlike
+ *                           the button taps above (Aurora build)
+ *   cam                     log the map cursor's cell and the camera target
  *   danger                  the danger-zone key (V): switches map.danger_zone (Aurora build)
  *   modmenu                 the mod menu key (F1): opens / closes the mod menu (Aurora build);
  *                           while it is open the presses go to the menu, not to the game
@@ -436,6 +442,18 @@ void ctlParse(const std::string& line) {
     }
     if (cmd == "rewind-open") { gCtl.push_back({0, 0, 0, "", 'o'}); return; }
     if (cmd == "modmenu") { gCtl.push_back({0, 0, 0, "", 'Y'}); return; }
+    if (cmd == "key") {   /* the last word is the count when it is a number after a name ("Left Shift 20") */
+        std::string name = rest;
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
+        uint32_t cnt = 6;
+        size_t sp = name.rfind(' ');
+        if (sp != std::string::npos && name.find_first_not_of("0123456789", sp + 1) == std::string::npos && name.compare(0, 6, "Keypad") != 0)
+            cnt = (uint32_t)atoi(name.c_str() + sp + 1), name.resize(sp);
+        gCtl.push_back({cnt, 0, 0, name, 'i'});
+        gCtl.push_back({cnt + 4, 0, 0, "", 'w'});
+        return;
+    }
+    if (cmd == "cam") { gCtl.push_back({0, 0, 0, "", '@'}); return; }
     if (cmd == "danger") { gCtl.push_back({0, 0, 0, "", 'Z'}); return; }
     if (cmd == "restart") { gCtl.push_back({0, 0, 0, std::string(rest), 'v'}); return; }
     if (cmd == "rewind") { gCtl.push_back({(uint32_t)atoi(rest), 0, 0, "", 'R'}); return; }
@@ -744,6 +762,16 @@ uint16_t padCtlRun(uint32_t n) {
         else if (s.kind == 'b') {
             int ok = fe9_bm_gallery_cmd ? fe9_bm_gallery_cmd(s.text.c_str()) : 0;
             fprintf(stderr, "fe9-ctl: read %u %s%s\n", n, s.text.c_str(), ok ? "" : " (unknown)");
+        }
+        else if (s.kind == 'i') {
+            bool ok = fe9_input_sim && fe9_input_sim(s.text.c_str(), n + 1, s.hold);
+            fprintf(stderr, "fe9-ctl: %s \"%s\"\n", ok ? "key" : "bad key", s.text.c_str());
+        }
+        else if (s.kind == '@') {
+            const uint8_t* g = (const uint8_t*)fe9_win + 0x80330708u;
+            float v[4];
+            memcpy(v, g + 0x524, 8), memcpy(v + 2, g + 0x52C, 8);
+            fprintf(stderr, "fe9-ctl: read %u cam cursor %.2f,%.2f camera %.2f,%.2f\n", n, v[0], v[1], v[2], v[3]);
         }
         else if (s.kind == 'Z') {
             if (fe9_mods_danger_key) fe9_mods_danger_key();

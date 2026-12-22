@@ -823,6 +823,7 @@ const Page kPages[] = {
     {"Battle Models Settings", fe9_rows_battle_models},
     {"Saves", fe9_rows_saves},
     {"Restart Chapter", fe9_rows_restart},
+    {"Change Control", fe9_rows_control_edit},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
 enum { P_MAIN = 0 };
@@ -863,7 +864,7 @@ void rowsMain(GRows& r) {
     sec(6, "Undo your last actions on the map.");
     sec(11, "Start this chapter again from the battle preparations or the base.");
     sec(7, "How level-ups decide stat gains.");
-    sec(8, "Keys and controller buttons.");
+    sec(8, "Change keys and controller buttons, arrow keys for the camera or the cursor.");
     sec(10, "Export your saves, import saves from a file or from Dolphin.");
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
@@ -1024,7 +1025,7 @@ void drawAndHandle(bool ui, bool input = true) {
     /* value column: as wide as the longest value of the page (plus the arrows) */
     float valW = 0;
     for (const GRow& r : rows)
-        if (r.kind == GRow::Toggle || r.kind == GRow::Choice)
+        if (r.kind != GRow::Info)
             for (const std::string& n : r.names) valW = std::max(valW, textW(toGame(n), sc));
     valW = std::clamp(valW + 40, wU * 0.22f, wU * 0.46f);
 
@@ -1134,7 +1135,7 @@ void drawAndHandle(bool ui, bool input = true) {
         if (on) bar(x0 + 22, top, x1 - 12, top + rowH, kBar);
         float ty = top + (rowH - gFont.lineH * sc) * 0.5f;
         uint32_t lc = !r.enabled ? kGrey : kWhite;
-        float lw = r.kind == GRow::Section || r.kind == GRow::Action ? valR - labelX : valR - labelX - valW - 8;
+        float lw = r.names.empty() ? valR - labelX : valR - labelX - valW - 8;
         text(labelX, ty, sc, ellipsize(lines[i][0], sc, lw), lc);
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
             std::string val = toGame(r.cur >= 0 && r.cur < (int)r.names.size() ? r.names[r.cur] : "");
@@ -1151,7 +1152,12 @@ void drawAndHandle(bool ui, bool input = true) {
                 cmdTri(lx, ay, lx + as * 1.4f, ay - as, lx + as * 1.4f, ay + as, canL ? kGold : off);
                 cmdTri(rx, ay, rx - as * 1.4f, ay - as, rx - as * 1.4f, ay + as, canR ? kGold : off);
             }
-        } else if (r.kind == GRow::Section) {
+        } else if (!r.names.empty()) {   /* Section / Action with a value: right-aligned */
+            float right = valR - (r.kind == GRow::Section ? 14 : 3);
+            std::string val = ellipsize(toGame(r.names[0]), sc, valW - 24);
+            text(right - textW(val, sc), ty, sc, val, !r.enabled ? kGrey : on ? kGold : kDim);
+        }
+        if (r.kind == GRow::Section) {
             float ay = top + rowH * 0.5f, as = 4.f, rx = valR - 3;
             cmdTri(rx, ay, rx - as * 1.3f, ay - as, rx - as * 1.3f, ay + as, on ? kGold : IM_COL32(210, 200, 190, 120));
         }
@@ -1350,7 +1356,10 @@ static float titleHintRun(float x, float y, bool draw) {
     glyph(gArt.padBack, -1, "Select");
     word(" or hold ");
     glyph(gArt.padStart, 18, "Start");   /* sheet row 1, col 18: Start */
-    word(" (F1) anywhere");
+    static std::string key;   /* the mod menu's key, looked up once a second */
+    static int keyFrame = -100;
+    if (gFrames - keyFrame > 60) key = fe9_input_key_name("menu"), keyFrame = gFrames;
+    word(key.empty() ? " anywhere" : (" (" + key + ") anywhere").c_str());
     return x - x0;
 }
 static void titleHintRect(float picW, float* x0, float* y0, float* x1, float* y1) {

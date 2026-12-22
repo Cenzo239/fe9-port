@@ -39,6 +39,8 @@ Open the mod menu with **F1**, the controller's **Select**, or by holding **Star
 - **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier")
 - **Speed:** turbo, faster map and battle animations, instant text
 - **Mouse control** on the map and in menus
+- **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
+  Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
 - **Danger zone** for enemy ranges
 - **Graphics:** higher resolution, MSAA, picture in true 16:9 (the default: more of the scene
   at the sides, HUD at the edges), 4:3 or stretched ("Fill window")
