@@ -1,12 +1,15 @@
 # Fire Emblem: Path of Radiance – native port
 
+**Playable start to finish**, from the prologue to the ending.
+
+[![Install With Decomp Buddy](https://decompbuddy.com/install-button.svg)](https://decompbuddy.com/games/fire-emblem-path-of-radiance-fe9-port-gamecube?install)
+
 Path of Radiance, running natively on Mac, Linux and Windows. No emulator: the game code comes
 from the [Path of Radiance decompilation](https://github.com/Cenzo239/path-of-radiance-decomp)
 and is compiled into a regular program, with modern graphics, sound and controller support.
 
 It's the sister project of the Radiant Dawn port
-([fe10dc-port](https://github.com/Cenzo239/fe10dc-port)). The game has been played through from
-the prologue to the ending on it.
+([fe10dc-port](https://github.com/Cenzo239/fe10dc-port)).
 
 ## You need your own copy
 
