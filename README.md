@@ -27,7 +27,7 @@ Grab the latest build from the [Releases](../../releases) page:
 | | |
 |---|---|
 | **Mac** (Apple Silicon, macOS 13 or later) | `fepor-macOS-arm64.dmg`: drag the app to Applications. The first start is blocked because the app isn't signed by Apple: *System Settings* > *Privacy & Security* > *Open Anyway*. |
-| **Linux** (x86-64, Vulkan, glibc 2.44 or newer) | `fepor-linux-x86_64.AppImage`: make it executable and start it. |
+| **Linux** (x86-64, Vulkan, glibc 2.38 or newer) | `fepor-linux-x86_64.AppImage`: make it executable and start it. |
 | **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
 
 On the first start you pick your disc. Then you can build extras from it (battle models on the
