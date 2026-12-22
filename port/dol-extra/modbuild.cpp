@@ -560,8 +560,8 @@ bool draw(bool setup) {
         hdRow();
         if (setup) {   /* the same choices come back later (Mods page) */
             fe9ui::gap(3);
-            fe9ui::hint("Want to play the original? Turn each mod off, build the mods or choose the mod folder at any "
-                        "time in the mod menu: press F1, or Select on a controller (or hold Start).");
+            fe9ui::hint("Everything here can be changed later in the mod menu: press F1, or Select on your "
+                        "controller. Prefer the original game? Just turn the mods off there.");
         }
         fe9ui::beginFooter();
         if (any) {
