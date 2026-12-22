@@ -82,6 +82,7 @@ std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
 std::atomic<int> gDangerToggles{0};     /* the danger-zone key (input thread -> game thread) */
 std::string gModsRoot;
+constexpr int kFontVersion = 2;   /* sharp-font of today's builder (FONT_VERSION, tools/mods/build_all.py) */
 const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
 struct Mod {
@@ -93,6 +94,7 @@ struct Mod {
     bool ignoreCats = false;           /* mod.ini "categories = ignore": only the mod's own switch
                                           counts, not the texture categories or F2 (button-icons) */
     int priority = 0;
+    int version = 1;                   /* mod.ini "version": which state of the builder made it */
     fs::path catDir[kNumCats];
     std::vector<fs::path> otherDirs;   /* unknown subfolders of textures/ count as "other" */
     aurora::texture::ReplacementGroup group[kNumCats];
@@ -125,6 +127,7 @@ void readModIni(Mod& m) {
         if (eq == std::string::npos) continue;
         std::string k = trimS(l.substr(0, eq)), v = trimS(l.substr(eq + 1));
         if (k == "priority") m.priority = atoi(v.c_str());
+        else if (k == "version") m.version = atoi(v.c_str());
         else if (k == "categories") m.ignoreCats = v == "ignore";
         else if (k == "variants")
             for (size_t p = 0; p <= v.size();) {
@@ -368,6 +371,7 @@ void texturesMenu() {
             fe9_setting_set("mods.sharp-font", on ? "on" : "off");
             gDirty = true;
         }
+        if (m.version < kFontVersion && ImGui::Button("Update HD Sharp Font")) fe9_modbuild_build("font");
     }
     const char* hd = fe9_setting("mods.hd_folder");
     ImGui::BeginDisabled(fe9_modbuild_choosing() != 0);
@@ -1068,6 +1072,14 @@ void fe9_rows_mods(GRows& r) {
             fe9_modbuild_build("font,icons");
         }, "The game's fonts redrawn sharp, and the Xbox, PlayStation and Switch button icons. Built from your disc, "
            "then a restart."));
+    else   /* the font built before the Ancient Language script was part of it */
+        for (const Mod& m : gMods)
+            if (m.id == "sharp-font" && m.version < kFontVersion)
+                r.push_back(grow_action("Update HD Sharp Font", [] {
+                    gMenu = false;
+                    fe9_modbuild_build("font");
+                }, "Your sharp font was built by an older version. Builds it again from your disc, now with the script of "
+                   "the Ancient Language, then a restart."));
     /* a folder of the player's own: an HD texture pack, used in place (the mod "hd-folder") */
     const char* hd = fe9_setting("mods.hd_folder");
     const bool haveHd = hd && *hd;

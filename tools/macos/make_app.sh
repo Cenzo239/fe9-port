@@ -128,7 +128,7 @@ if (( RELEASE )); then
   find "$MB/python" -name __pycache__ -type d -prune -exec rm -rf {} +
   PYTHONDONTWRITEBYTECODE=1 "$PYB" -I -c 'import PIL.Image, numpy; print("  mod builder Python:", __import__("sys").version.split()[0], "Pillow", PIL.__version__, "numpy", numpy.__version__)'
   # scripts (only what tools/mods/build_all.py runs)
-  cp "$ROOT"/tools/mods/{build_all,gcdisc,font_build,pack_replace,texkeys,decode_tpls}.py "$MB/tools/mods/"
+  cp "$ROOT"/tools/mods/{build_all,gcdisc,font_build,font_trace,pack_replace,texkeys,decode_tpls}.py "$MB/tools/mods/"
   cp "$ROOT"/tools/mods/battle_models/*.py "$MB/tools/mods/battle_models/"
   cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,mapping.tsv,styles.tsv,LICENSE.txt} "$MB/tools/mods/button_icons/"
   cp "$ROOT"/tools/mods/button_icons/glyphs/*.svg "$MB/tools/mods/button_icons/glyphs/"
