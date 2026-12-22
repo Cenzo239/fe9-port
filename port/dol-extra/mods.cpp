@@ -1014,7 +1014,7 @@ void fe9_rows_mods(GRows& r) {
         if (m.id == "battle-models") order.push_back(&m);
     for (Mod* mp : order) {
         Mod& m = *mp;
-        if (texturesMod(m.id)) continue;   /* on the Textures page */
+        if (texturesMod(m.id) || m.id == "hd-textures") continue;   /* switched on the Textures page */
         GRow t;
         t.kind = GRow::Toggle;
         t.label = m.id == "hd-textures" ? "HD textures" : m.id == "hd-folder" ? "HD texture folder" : m.id == "battle-models" ? "Battle models on the map"
@@ -1061,16 +1061,13 @@ void fe9_rows_mods(GRows& r) {
         g.indent = 1;
         r.push_back(g);
     }
-    /* the other mods made from the disc: only the ones that are not there */
-    const bool font = !have("sharp-font"), icons = !have("button-icons");
-    if (font || icons) {
-        std::string what = font && icons ? "Sharp Font and Button Icons" : font ? "Sharp Font" : "Button Icons";
-        r.push_back(grow_action("Build " + what, [font, icons] {
+    /* the other mods made from the disc, one package: only while a part of it is not there */
+    if (!have("sharp-font") || !have("button-icons"))
+        r.push_back(grow_action("Build Sharp Font and Button Icons", [] {
             gMenu = false;
-            fe9_modbuild_build(font && icons ? "font,icons" : font ? "font" : "icons");
-        }, std::string(font ? "The game's fonts redrawn sharp" : "") + (font && icons ? ", and the " : icons ? "The " : "") +
-               (icons ? "Xbox, PlayStation and Switch button icons" : "") + ". Built from your disc, then a restart."));
-    }
+            fe9_modbuild_build("font,icons");
+        }, "The game's fonts redrawn sharp, and the Xbox, PlayStation and Switch button icons. Built from your disc, "
+           "then a restart."));
     /* a folder of the player's own: an HD texture pack, used in place (the mod "hd-folder") */
     const char* hd = fe9_setting("mods.hd_folder");
     const bool haveHd = hd && *hd;
@@ -1080,13 +1077,6 @@ void fe9_rows_mods(GRows& r) {
                                (haveHd ? std::string("Now: ") + hd : std::string("No folder chosen yet.")));
     set.enabled = !fe9_modbuild_choosing();
     r.push_back(set);
-    if (haveHd)
-        for (Mod& m : gMods)
-            if (m.id == kHdFolderMod) {
-                GRow t = grow_toggle("HD textures from that folder", "mods.hd-folder", std::string("Your HD texture pack: ") + hd, 1);
-                t.indent = 1;
-                r.push_back(t);
-            }
     r.push_back(grow_action("Show Mod Folder in " FE9_FILE_MANAGER, [] { fe9_reveal_folder(gModsRoot); },
                             "Put your own mods here, one folder each. " + gModsRoot));
 }
