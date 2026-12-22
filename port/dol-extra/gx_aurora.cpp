@@ -550,7 +550,8 @@ int fe9_gfx_init(int argc, char** argv) {
      a copy of the whole EFB is stretched over the whole width (GXBegin below);
    - 2D outside the middle is cut off unless this frame has a 3D scene (map icons over units at
      the sides, windows sliding in); painted backgrounds (a full-screen textured quad) and movies
-     keep black sides, a talk before a painted picture gets an ornament there (sidePattern). */
+     keep black sides, the pictures of story scenes and talks get an ornament there (sidePattern). */
+extern "C" uint8_t lbl_80330708[];   /* BMST: +0x10 chapter (31: the last one) */
 void fe9_side_pattern(std::vector<uint8_t>& rgb, int& w, int& h);   /* side_pattern.cpp */
 namespace {
 struct Wide {
@@ -569,6 +570,7 @@ struct Wide {
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
     int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
     int event = -10;            /* the last frame of a story scene or a talk (E_Event) */
+    bool roll = false;          /* the credits have begun in this scene */
     bool back = false;          /* the element drawn now is a menu's cloth or its handwriting */
     bool pattern = false;       /* the ornament beside a talk's picture in this frame */
     bool menu = false;          /* a menu background in this frame: drawn over the whole width */
@@ -863,17 +865,26 @@ void wideRelease() {
     /* the picture of a talk: the 296 lines above the window, a few pixels off when it shakes */
     const bool talk = tex2d && !gW.back && GXGetTexObjWidth(&gBound[0]) == 608 && GXGetTexObjHeight(&gBound[0]) == 296 &&
                       x1 - x0 > 600.f && std::fabs(x0) < 48.f && std::fabs(y0) < 48.f;
+    /* the haze of a sandstorm or snowstorm over the 3D map: a small texture, repeated */
+    const bool storm = tex2d && full && gW.drawn3d && !gW.painted && GXGetTexObjWidth(&gBound[0]) <= 128;
+    /* the other pictures of a story scene: maps of the narration, places; not the epilogue's (800x448
+       and 608x912, after the last chapter) and the page after the credits */
+    const bool story = tex2d && full && !tent && !cloth && !storm && !gW.roll && gFrameNo - gW.event <= 2 && y0 <= 1.f &&
+                       y1 >= 440.f && GXGetTexObjWidth(&gBound[0]) >= 608 && GXGetTexObjHeight(&gBound[0]) >= 448 &&
+                       !(lbl_80330708[0x10] == 31 && (GXGetTexObjWidth(&gBound[0]) > 664 || GXGetTexObjHeight(&gBound[0]) > 448));
+    /* the shade of the narration's map: stays a while without the map, under a white screen */
+    const bool shade = tex2d && full && gFrameNo - gW.event <= 2 && GXGetTexObjWidth(&gBound[0]) == 256;
     /* menus, title, maps: the whole height */
-    if ((talk || (full && !plain && !copy && !gW.nextFull && !tent && !cloth && y0 <= 1.f && y1 >= 290.f)) && !gW.painted) {
+    if ((talk || (full && !plain && !copy && !gW.nextFull && !tent && !cloth && !storm && !shade && y0 <= 1.f && y1 >= 290.f)) && !gW.painted) {
         gW.painted = true;
         wideScissor();
     }
-    if (talk && fe9_side_pattern_on()) sidePattern();
+    if ((talk || story) && fe9_side_pattern_on()) sidePattern();
     /* a fade over a painted 4:3 picture with black sides stays 4:3: white over them would be grey.
        With nothing else in the frame it keeps its width */
     const bool fade = full && plain && !gW.nextFull;
     if (fade && (gW.painted || gW.drawn3d || gW.menu)) gW.veilWide = !gW.painted || gW.pattern;
-    const bool st = full && (plain || copy || gW.nextFull) && !gW.stretch && !(fade && !gW.veilWide);
+    const bool st = full && (plain || copy || storm || gW.nextFull) && !gW.stretch && !(fade && !gW.veilWide);
     gW.nextFull = false;
     if (st) { gW.stretch = true; wideViewport(); wideScissor(); }
     /* the cloth and its handwriting around the middle */
@@ -957,7 +968,11 @@ void fe9_wide_proc(const u8* proc) {
     }
     const u32 n = rd32(proc, 0x14);
     if (n - 0x80000000u < 0x1800000u && !memcmp(hostPtr((const void*)(uintptr_t)n), "Bases", 5)) gW.bases = gFrameNo;
-    if (n - 0x80000000u < 0x1800000u && !strncmp((const char*)hostPtr((const void*)(uintptr_t)n), "E_Event", 8)) gW.event = gFrameNo;
+    if (n - 0x80000000u < 0x1800000u && !strncmp((const char*)hostPtr((const void*)(uintptr_t)n), "E_Event", 8)) {
+        if (gFrameNo - gW.event > 2) gW.roll = false;
+        gW.event = gFrameNo;
+    }
+    if (n - 0x80000000u < 0x1800000u && !strncmp((const char*)hostPtr((const void*)(uintptr_t)n), "StaffRoll", 9)) gW.roll = true;
     if (!wideTrace()) return;
     if (n - 0x80000000u < 0x1800000u)
         snprintf(gWideProc, sizeof gWideProc, "%.20s/%x", (const char*)hostPtr((const void*)(uintptr_t)n), fn);

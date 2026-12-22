@@ -28,7 +28,7 @@
      graphics.msaa = 1 | 4, graphics.anisotropy = 1 | 4 | 16   at start
      graphics.vsync = on | off (default on)          live; off while turbo / a fast scene runs
      graphics.aspect = 16:9 | 4:3 | stretch            live
-     graphics.side_pattern = on | off (default on)   live; the ornament beside talks in 16:9 */
+     graphics.side_pattern = on | off (default on)   live; the ornament beside painted pictures in 16:9 */
 #include <dolphin/gx.h>
 #include <dolphin/vi.h>
 #include <dolphin/gx/GXAurora.h>
@@ -310,7 +310,7 @@ void graphicsMenu() {
     static const char* kAsN[] = {"16:9", "4:3", "Fill window"};
     radioRow("Aspect ratio", "graphics.aspect", kAsV, kAsN, 3);
     ImGui::BeginDisabled(strcmp(fe9_aspect(), "16:9") != 0);
-    onOff("Side pattern beside talks (16:9; off: black)", "graphics.side_pattern", nullptr, 1);
+    onOff("Side pattern beside painted pictures (16:9; off: black)", "graphics.side_pattern", nullptr, 1);
     ImGui::EndDisabled();
     AuroraWindowSize ws = aurora_get_window_size();
     ImGui::TextDisabled("Frame buffer %ux%u, window %ux%u", ws.fb_width, ws.fb_height, ws.native_fb_width,
@@ -939,7 +939,7 @@ void fe9_rows_graphics(GRows& r) {
     r.push_back(grow_choice("Aspect ratio", "graphics.aspect", {"16:9", "4:3", "stretch"}, {"16:9", "4:3", "Fill window"},
                             "16:9 with more of the scene at the sides, 4:3 as on the GameCube, or the picture stretched to the window.", "16:9"));
     r.push_back(grow_toggle("Side pattern", "graphics.side_pattern",
-                            "16:9 only: an ornament beside talks with a painted background. Off: black.", 1));
+                            "16:9 only: an ornament beside painted pictures (talks, maps, places). Off: black.", 1));
     r.back().enabled = !strcmp(fe9_aspect(), "16:9");
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smooths the edges of 3D models. After a restart.", "1"));
