@@ -28,6 +28,17 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   (C_MTXLightPerspective) and the mouse are adapted.
 * Movies and painted backgrounds keep black sides (the sides show the EFB clear colour).
 
+* Menu backgrounds are drawn larger, so they fill the width and lose about a quarter of the height:
+  the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,
+  `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
+  right). The tent keeps its bottom so that the chest stays; its fade to black at the top is redrawn with
+  vertex colours, because the base's menu column ends in black there, and the candle is hidden behind
+  that column. The tent is told from story pictures, which the same function draws, by a running
+  `Bases...` process and its tint 0xE5. Title bars (two mirrored halves) go on mirrored to the picture
+  edges. Windows, text and portraits keep their place and size, so the mouse needs nothing.
+  Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
+  tent showed the mirror line.
+
 ## Map edges
 fn_80018B24 (camera shift at the edges) is unchanged. Cursor at all four edges / corners, one save
 per chapter, `FE9_TEST_VOID=1` (clear colour magenta; it also hides some walls and roofs, so judge
@@ -37,7 +48,6 @@ the look without it). Chapters 1..29 checked; prologue only at its start.
 * Under the sea of chapters 9, 11, 12, 13 and 23 the ground ends; the water goes on, as in 4:3.
 
 ## Known faults
-* Full-screen menus (status, options, base, file menu) stay 4:3 in the middle with black sides.
 * A white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
   full white.
 * A patch of plain sky beside a building in the battle scenery of chapter 29 (top right): the scenery

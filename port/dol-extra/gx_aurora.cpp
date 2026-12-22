@@ -566,6 +566,9 @@ struct Wide {
     bool drawn3d = false;   /* this frame drew something with the 3D camera (scene: only set it) */
     bool veilWide = true;   /* the last full-screen fade covered the sides too */
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
+    int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
+    bool back = false;          /* the element drawn now is a menu's cloth or its handwriting */
+    bool menu = false;          /* a menu background in this frame: drawn over the whole width */
     bool hasProj = false, wideProj = false;   /* wideProj: the loaded projection is proj moved into place */
     float proj[4][4] = {};
     float shift = 0;            /* of the element drawn now, 4:3 pixels */
@@ -612,7 +615,7 @@ void wideScissor() {
     /* a side at the 4:3 edge means "to the picture edge" (each side alone: portraits are cut at
        one side only), unless the picture has no 3D scene to show there */
     const bool cut = gW.clip || (gW.painted && gW.shift == 0.f);
-    const bool open = gW.stretch || ((gW.persp || gW.scene) && !cut);
+    const bool open = gW.stretch || ((gW.persp || gW.scene || gW.menu) && !cut);
     l = open && l <= 0 ? 0 : (s32)std::floor(kWideX + kWideS * ((float)l + gW.shift));
     r = open && r >= (s32)kWideW ? std::max<s32>(r, (s32)kWideW) : (s32)std::ceil(kWideX + kWideS * ((float)std::min<s32>(r, (s32)kWideW) + gW.shift));
     l = std::max(l, 0), r = std::max(r, l);
@@ -674,13 +677,85 @@ void pipeOut(unsigned size, u64 v) {
     default: GXCmd1u64((u64)v); break;
     }
 }
+/* the held quad again beside the 4:3 picture, mirrored at its left (or right) edge and cut to the
+   visible part. sx: the screen x of the four vertices */
+void mirrorQuad(const float* sx, float x0, float x1, bool left) {
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    if (gW.nw % 4 || n < 5 || gW.w[0].size != 4 || m[0] == 0.f) return;
+    const float edge = left ? x0 : x1, t = kWideM / (x1 - x0);
+    float u[2] = {0, 0};   /* at the edge, at the other side */
+    auto word = [](const Wide::W& w) { float f; const u32 b = (u32)w.v; memcpy(&f, &b, 4); return f; };
+    for (unsigned i = 0; i < 4; i++) u[std::fabs(sx[i] - edge) < 1.f ? 0 : 1] = word(gW.w[i * n + n - 2]);
+    /* mirrored corners in an order that keeps the winding (back faces may be culled) */
+    static const u8 kStrip[4] = {1, 0, 3, 2}, kLoop[4] = {3, 2, 1, 0};
+    GXBegin(gW.prim, gW.fmt, 4);
+    for (unsigned j = 0; j < 4; j++) {
+        const unsigned i = gW.prim == GX_TRIANGLESTRIP ? kStrip[j] : kLoop[j];
+        const bool outer = std::fabs(sx[i] - edge) >= 1.f;
+        for (unsigned k = 0; k < n; k++) {
+            Wide::W w = gW.w[i * n + k];
+            float f = 0;
+            bool set = false;
+            if (k == 0 && outer) f = (edge + (left ? -kWideM : kWideM) - m[3]) / m[0], set = true;
+            else if (k == n - 2 && outer) f = u[0] + (u[1] - u[0]) * t, set = true;
+            if (set) { u32 b; memcpy(&b, &f, 4); w.v = b; }
+            pipeOut(w.size, w.v);
+        }
+    }
+}
+/* a menu background, s times as large, so that it fills the width; cx, cy: the point that stays in place */
+void scaleQuad(float s, float cx, float cy) {
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    if (m[0] == 0.f || m[5] == 0.f) return;
+    for (unsigned i = 0; i < 4; i++)
+        for (unsigned k = 0; k < 2; k++) {
+            const float a = k ? m[5] : m[0], b = k ? m[7] : m[3], c = k ? cy : cx;
+            float f;
+            u32 v = (u32)gW.w[i * n + k].v;
+            memcpy(&f, &v, 4);
+            f = (c + (a * f + b - c) * s - b) / a;
+            memcpy(&v, &f, 4);
+            gW.w[i * n + k].v = v;
+        }
+}
+/* the held quad in three bands, with a fade to black at the top through its vertex colours: the
+   tent's painted one is cut off, and the base's menu column ends in black there */
+void fadeTopQuad() {
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    auto word = [&](unsigned i, unsigned k) { float f; const u32 b = (u32)gW.w[i * n + k].v; memcpy(&f, &b, 4); return f; };
+    unsigned t = 0, b = 0;   /* an upper and a lower corner */
+    for (unsigned i = 1; i < 4; i++) {
+        if (m[5] * word(i, 1) < m[5] * word(t, 1)) t = i;
+        if (m[5] * word(i, 1) > m[5] * word(b, 1)) b = i;
+    }
+    const float ya = m[5] * word(t, 1) + m[7], yb = m[5] * word(b, 1) + m[7], mid = (word(t, 1) + word(b, 1)) / 2;
+    const float ys[4] = {ya, 34.f, 72.f, yb};
+    for (unsigned q = 0; q < 3; q++) {
+        GXBegin(gW.prim, gW.fmt, 4);
+        for (unsigned i = 0; i < 4; i++) {
+            const bool low = m[5] * word(i, 1) > m[5] * mid;
+            const float f = (ys[q + low] - ya) / (yb - ya);
+            for (unsigned k = 0; k < n; k++) {
+                Wide::W w = gW.w[i * n + k];
+                if (k == 1 || k == n - 1) {
+                    const float g = word(t, k) + (word(b, k) - word(t, k)) * f;
+                    u32 v; memcpy(&v, &g, 4); w.v = v;
+                } else if (k >= 3 && k < 6 && q + low < 2) w.v = 0;
+                pipeOut(w.size, w.v);
+            }
+        }
+    }
+}
 void wideRelease() {
     if (!gW.pend) return;
     gW.pend = false;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     bool ok = gW.have == gW.stride * 4;
     unsigned at = 0;
-    float px = 0;
+    float px = 0, sx[4] = {};
     const float* m = gW.mtx[gW.cur];
     for (unsigned i = 0; i < gW.nw && ok; i++) {
         const unsigned in = at % gW.stride, cs = compSize(gW.posType);
@@ -692,6 +767,7 @@ void wideRelease() {
             if (in == 0) px = f;
             else {
                 const float x = m[0] * px + m[1] * f + m[3], y = m[4] * px + m[5] * f + m[7];
+                sx[at / gW.stride] = x;
                 x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
             }
         }
@@ -707,23 +783,44 @@ void wideRelease() {
                 plain ? "plain" : copy ? "copy" : "textured", plain ? 0 : GXGetTexObjWidth(&gBound[0]),
                 plain ? 0 : GXGetTexObjHeight(&gBound[0]), full ? " full" : "", who(gBeginRing[(gBeginPos + 4095) % 4096].ra));
     /* wholly beside the picture */
-    const bool out = ok && gW.vp[2] >= kWideW && !gW.nextFull && (x1 + gW.shift <= -kWideM || x0 + gW.shift >= kWideW + kWideM);
+    const bool out = ok && gW.vp[2] >= kWideW && !gW.nextFull && !gW.back && (x1 + gW.shift <= -kWideM || x0 + gW.shift >= kWideW + kWideM);
     if (const char* t = FE9_ENV_ONCE("FE9_TRACE_WIDE"); out && t && gFrameNo == atoi(t))
         fprintf(stderr, "fe9-wide: f%d outside x %g..%g y %g..%g tex %ux%u\n", gFrameNo, x0, x1, y0, y1,
                 plain ? 0 : GXGetTexObjWidth(&gBound[0]), plain ? 0 : GXGetTexObjHeight(&gBound[0]));
     if (out) return;
+    /* menu backgrounds: the cloth of the full-screen menus (E_BackDraw), the tent of the base (three
+       pictures over each other, tinted 0xE5; story pictures are untinted) */
+    const bool tex2d = ok && !plain && !copy && gW.vp[2] >= kWideW && gW.nw % 4 == 0 && gW.nw / 4 >= 5 && gW.w[gW.nw - 1].size == 4;
+    const bool tent = tex2d && full && gFrameNo - gW.bases <= 2 && y0 <= 1.f && y1 >= 447.f && x1 < kWideW + 1.f && gW.nw / 4 == 9 &&
+                      gW.w[3].size == 1 && gW.w[3].v == 0xE5 && gW.w[4].v == 0xE5 && gW.w[5].v == 0xE5;
+    const bool cloth = tex2d && full && gW.back;
+    if ((tent || cloth) && !gW.menu) gW.menu = true, wideScissor();
+    /* a menu's title bar: two mirrored halves */
+    const bool bar = tex2d && !gW.painted && x1 - x0 > 303.f && x1 - x0 < 305.f && y1 - y0 > 50.f && y1 - y0 < 70.f && y0 < 60.f;
     /* menus, title, maps: the whole height; talks: the 296 lines above the window */
-    if (full && !plain && !copy && !gW.nextFull && y0 <= 1.f && y1 >= 290.f && !gW.painted) {
+    if (full && !plain && !copy && !gW.nextFull && !tent && !cloth && y0 <= 1.f && y1 >= 290.f && !gW.painted) {
         gW.painted = true;
         wideScissor();
     }
     /* a fade over a painted 4:3 picture stays 4:3: white over the black sides would be grey.
        With nothing else in the frame it keeps its width */
     const bool fade = full && plain && !gW.nextFull;
-    if (fade && (gW.painted || gW.drawn3d)) gW.veilWide = !gW.painted;
+    if (fade && (gW.painted || gW.drawn3d || gW.menu)) gW.veilWide = !gW.painted;
     const bool st = full && (plain || copy || gW.nextFull) && !gW.stretch && !(fade && !gW.veilWide);
     gW.nextFull = false;
     if (st) { gW.stretch = true; wideViewport(); wideScissor(); }
+    /* the cloth and its handwriting around the middle */
+    if (gW.back && tex2d) scaleQuad(4.f / 3.f, kWideW / 2, 224.f);
+    /* the tent keeps its bottom (the chest) and ends at the right picture edge; a little larger than
+       needed, which hides the candle wholly behind the base's menu column */
+    if (tent) {
+        const float s = 1.37f;
+        scaleQuad(s, (kWideW * s - kWideW - kWideM) / (s - 1.f), 448.f);
+        fadeTopQuad();
+        return;
+    }
+    if (bar && std::fabs(x0) < 1.f) mirrorQuad(sx, x0, x1, true);
+    if (bar && std::fabs(x1 - kWideW) < 1.f) mirrorQuad(sx, x0, x1, false);
     GXBegin(gW.prim, gW.fmt, 4);
     for (unsigned i = 0; i < gW.nw; i++) pipeOut(gW.w[i].size, gW.w[i].v);
     if (st) { gW.stretch = false; wideViewport(); wideScissor(); }
@@ -731,7 +828,7 @@ void wideRelease() {
 void wideFrame() {
     const bool on = !strcmp(fe9_setting_str("graphics.aspect", "4:3"), "16:9");
     wideRelease();
-    gW.scene = gW.painted = gW.drawn3d = false;
+    gW.scene = gW.painted = gW.drawn3d = gW.menu = gW.back = false;
     if (on == gW.on) return;
     gW.on = on;
     gW.copies.clear();
@@ -757,7 +854,7 @@ int fe9_wide_anchor(int side) {
 /* Which picture edge a 2D element belongs to. The owner decides, when it makes its elements:
    a process (fn_8000C1CC calls fe9_wide_proc before its functions) or a window drawn by a common
    process (fe9_wide_hook). Only over the map and in battle: full-screen menus stay a block. */
-enum WideSide : u8 { kLeft = 0, kMiddle, kRight, kClip /* middle, cut at the 4:3 edges */, kBySide /* battle panels */ };
+enum WideSide : u8 { kLeft = 0, kMiddle, kRight, kClip /* middle, cut at the 4:3 edges */, kBySide /* battle panels */, kBack /* menu background */ };
 static char gWideProc[80];
 static std::unordered_map<const void*, std::string> gWideOwner;   /* FE9_TRACE_NODES */
 static u32 rd32(const void* p, int o) { u32 v; memcpy(&v, (const u8*)p + o, 4); return v; }
@@ -785,13 +882,15 @@ void fe9_wide_proc(const u8* proc) {
     case 0x80091B84u:   /* E_CmdPlate: "Attack / Trainer" */
         gW.anchor = wideMap() ? kRight : kClip;
         break;
-    case 0x800A80F0u:   /* E_BackLetter: the handwriting over painted backgrounds */
-        gW.anchor = kClip;
+    case 0x800A82B0u:   /* E_BackDraw: the cloth behind the full-screen menus */
+    case 0x800A80F0u:   /* E_BackLetter: the handwriting on it */
+        gW.anchor = kBack;
         break;
     default: break;
     }
-    if (!wideTrace()) return;
     const u32 n = rd32(proc, 0x14);
+    if (n - 0x80000000u < 0x1800000u && !memcmp(hostPtr((const void*)(uintptr_t)n), "Bases", 5)) gW.bases = gFrameNo;
+    if (!wideTrace()) return;
     if (n - 0x80000000u < 0x1800000u)
         snprintf(gWideProc, sizeof gWideProc, "%.20s/%x", (const char*)hostPtr((const void*)(uintptr_t)n), fn);
 }
@@ -859,10 +958,11 @@ void fe9_wide_node_draw(const u8* node) {
         side = !panel ? kMiddle : (ax + bx) / 2 < 304.f ? kLeft : kRight;
     }
     const float sh = side == kLeft ? -kWideM : side == kRight ? kWideM : 0.f;
-    const bool clip = side == kClip;
-    if (sh == gW.shift && clip == gW.clip) return;
+    const bool clip = side == kClip, back = side == kBack;
+    if (sh == gW.shift && clip == gW.clip && back == gW.back) return;
     wideRelease();
     gW.clip = clip;
+    gW.back = back;
     gW.shift = sh;
     wideViewport();
     wideScissor();
