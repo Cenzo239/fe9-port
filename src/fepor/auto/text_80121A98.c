@@ -114,7 +114,13 @@ void fn_80057860(u32,s32);
 void fn_80057020(u32);
 
 s32 color;
+#if TARGET_PC
+/* original bug (docs/ORIGINAL_BUGS.md): a log line holds up to 63 characters. On the console the
+   overrun lands in unused stack words, here it hits the frame's guard and ends the game */
+char text[64];
+#else
 char text[32];
+#endif
 s32 row;
 s32 i;
 u8 *line;
@@ -143,7 +149,14 @@ if((s32)line[0]=='-') {
 if((s32)line[1]=='F') {
 fn_80007898(6); fn_80007858(lbl_8036A294,(f32)y);
 color=*fn_8018D900(13); fn_80007668(&color);
+#if TARGET_PC
+{ /* a talk line that itself starts with "-F" has no '*': the console prints from address 1 */
+u8 *star=(u8 *)strrchr(line,42);
+sprintf(text,lbl_80274D20+46,star?star+1:line);
+}
+#else
 sprintf(text,lbl_80274D20+46,(u8 *)strrchr(line,42)+1);
+#endif
 fn_80007124(text); fn_80007884();
 }
 } else {
