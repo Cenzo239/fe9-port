@@ -54,6 +54,7 @@ foreach ($n in 'SDL3.dll', 'webgpu_dawn.dll', 'dxcompiler.dll', 'dxil.dll') {   
     if ($f) { $dlls += $f.FullName } else { Write-Warning "$n not found" }
 }
 $dlls += Get-ChildItem -Recurse "$B/_deps" -Include libpng16.dll, libzlib1.dll -ErrorAction SilentlyContinue | ForEach-Object FullName
+$dlls += Get-ChildItem -Recurse "$B/_deps" -Filter nod.dll -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName   # compressed disc images
 foreach ($n in 'libc++.dll', 'libunwind.dll', 'libwinpthread-1.dll') { $dlls += "$Llvm\x86_64-w64-mingw32\bin\$n" }
 foreach ($d in $dlls) { Copy-Item $d $B -Force }
 Write-Host "== done: $B/fe9_host.exe"

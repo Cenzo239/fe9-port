@@ -13,6 +13,8 @@ Bundled or linked components and their licenses:
   License. Built with its dependencies: Dawn (WebGPU, BSD-3-Clause; webgpu_dawn.dll), SDL3 (zlib
   License; SDL3.dll), Dear ImGui (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause),
   Tracy (BSD-3-Clause), libpng (libpng License; libpng16.dll), zlib (zlib License; libzlib1.dll).
+- nod (compressed disc images), https://github.com/encounter/nod - MIT License or Apache-2.0; with its
+  dependencies (zstd, liblzma, bzip2, zlib code) under their licenses.
 - DirectX Shader Compiler (dxcompiler.dll, dxil.dll), https://github.com/microsoft/DirectXShaderCompiler
   - University of Illinois/NCSA Open Source License; dxil.dll is redistributed under Microsoft's
   terms that ship with it.

@@ -11,6 +11,8 @@ Bundled or linked components and their licenses:
 - Aurora (GX/VI layer on WebGPU/Metal), https://github.com/encounter/aurora - MIT License.
   Built with its dependencies: Dawn (WebGPU, BSD-3-Clause), SDL3 (zlib License),
   Dear ImGui (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause), Tracy (BSD-3-Clause).
+- nod (compressed disc images), https://github.com/encounter/nod - MIT License or Apache-2.0; with its
+  dependencies (zstd, liblzma, bzip2, zlib code) under their licenses.
 - Homebrew libraries copied into Contents/Frameworks: SDL3 (zlib), libpng (libpng License),
   zstd (BSD-3-Clause), FreeType (FreeType License), Brotli (MIT), Abseil (Apache-2.0).
 

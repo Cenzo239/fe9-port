@@ -140,7 +140,7 @@ if(FE9_LINUX)
   find_package(SDL3 REQUIRED CONFIG)   # snd_output.cpp: SDL3 audio stream
 endif()
 if(FE9_X64)
-  set(FE9_AUDIO_LIBS SDL3::SDL3)       # Windows: Aurora's prebuilt SDL3
+  set(FE9_AUDIO_LIBS $<TARGET_NAME_IF_EXISTS:SDL3::SDL3>)   # Windows: Aurora's prebuilt SDL3; none in a build without Aurora (fe9_disc_test)
 endif()
 add_executable(fe9_ax_test EXCLUDE_FROM_ALL tools/ax_test.cpp ${FE9_AUDIO_SOURCES})
 target_include_directories(fe9_ax_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -157,6 +157,26 @@ if(APPLE)
   target_link_options(fe9_card_test PRIVATE -Wl,-undefined,dynamic_lookup)
 else()
   target_link_options(fe9_card_test PRIVATE -Wl,--unresolved-symbols=ignore-all)
+endif()
+
+# fe9_disc_test checks dol-extra/disc_image.cpp without the game (tools/port/test_disc_formats.py):
+#   cmake -S port -B build/port-disc -G Ninja -DFE9_DISC_TEST=ON && ninja -C build/port-disc fe9_disc_test
+option(FE9_DISC_TEST "the target fe9_disc_test" OFF)
+if(FE9_DISC_TEST)
+  include(nod.cmake)
+  add_executable(fe9_disc_test EXCLUDE_FROM_ALL tools/disc_test.cpp dol-extra/disc_image.cpp)
+  if(FE9_WIN)
+    enable_language(RC)
+    target_sources(fe9_disc_test PRIVATE dol-extra/win_posix.cpp dol-extra/fe9.rc)   # fe9.rc: UTF-8 arguments, as fe9_host
+    target_include_directories(fe9_disc_test BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/win)
+    target_link_libraries(fe9_disc_test PRIVATE dbghelp)
+  endif()
+  target_include_directories(fe9_disc_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(fe9_disc_test PRIVATE ${FE9_COMMON} -fno-rtti -Wall)
+  if(FE9_NOD)
+    target_compile_definitions(fe9_disc_test PRIVATE FE9_NOD=1)
+    target_link_libraries(fe9_disc_test PRIVATE fe9_nod)
+  endif()
 endif()
 
 # P4 graphics (docs/port/P4_GFX.md): -DFE9_AURORA_DIR=<Aurora checkout> builds Aurora and the
@@ -211,7 +231,7 @@ if(FE9_HOST)
   # host runtime (port/dol-extra). Files of other work streams (snd_*, aram*, ...) are added
   # by name when they are ready.
   set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp
-      dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
+      dol-extra/disc_image.cpp dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
       dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
       dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp dol-extra/restart.cpp
       dol-extra/battlemodels.cpp dol-extra/mouse.cpp dol-extra/crashreport.cpp)
@@ -247,6 +267,17 @@ if(FE9_HOST)
     else()
       set(FE9_EXTERN_LIBS --extern-libs $<TARGET_FILE:Zydis> $<TARGET_FILE:Zycore>)
     endif()
+  endif()
+
+  # compressed disc images (dol-extra/disc_image.cpp)
+  include(nod.cmake)
+  if(FE9_NOD)
+    target_compile_definitions(fe9_host_rt PRIVATE FE9_NOD=1)
+    target_link_libraries(fe9_host_rt PRIVATE fe9_nod)
+    if(NOT FE9_EXTERN_LIBS)
+      set(FE9_EXTERN_LIBS --extern-libs)
+    endif()
+    list(APPEND FE9_EXTERN_LIBS $<TARGET_LINKER_FILE:fe9_nod>)
   endif()
 
   set(HGEN ${CMAKE_CURRENT_BINARY_DIR}/hostgen)
@@ -293,6 +324,12 @@ if(FE9_HOST)
   if(FE9_AURORA_DIR)
     target_link_libraries(fe9_host PRIVATE ${FE9_AURORA_LIBS})
     add_dependencies(fe9_host_prep aurora_gx aurora_vi aurora_mtx aurora_core imgui)
+  endif()
+  if(FE9_NOD)
+    target_link_libraries(fe9_host PRIVATE fe9_nod)
+    if(FE9_LINUX)
+      set_target_properties(fe9_host PROPERTIES BUILD_RPATH_USE_ORIGIN TRUE)   # nod.cmake
+    endif()
   endif()
   add_dependencies(fe9_host fe9_host_prep)
   if(FE9_WIN)

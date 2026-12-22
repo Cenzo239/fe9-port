@@ -163,6 +163,7 @@ if (( RELEASE )); then
     PYTHONNOUSERSITE=1 "$PYB" -m pip install -q --disable-pip-version-check --no-cache-dir --only-binary=:all: \
       --target "$SITE" "${PIP_PKGS[@]}"
   fi
+  rm -rf "$SITE/bin"   # numpy's command-line scripts: unused, their first line names the build folder
   rm -rf "$SITE"/pip "$SITE"/pip-*.dist-info "$MB/python/bin"/pip* "$MB/python/bin"/idle* "$MB/python/bin"/pydoc* "$MB/python/bin"/2to3*
   find "$MB/python" -name __pycache__ -type d -prune -exec rm -rf {} +
   PYTHONDONTWRITEBYTECODE=1 "$PYB" -I -c 'import PIL.Image, PIL.ImageFont, numpy; print("   mod builder Python:", __import__("sys").version.split()[0], "Pillow", PIL.__version__, "numpy", numpy.__version__)'

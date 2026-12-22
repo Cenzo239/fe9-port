@@ -330,8 +330,7 @@ bool discPage() {
                 "(US release, GFEE01). You can use either of these:");
     fe9ui::gap(8);
     fe9ui::heading("A disc image");
-    fe9ui::hint("An .iso or .gcm file. Dolphin converts other formats such as .rvz to ISO: right click the game, "
-                "then Convert File.");
+    fe9ui::hint("An .iso or .gcm file, or a compressed one: .ciso, .gcz, .rvz or .wia.");
     fe9ui::gap(4);
     fe9ui::heading("An extracted disc");
     fe9ui::hint("The folder with files and sys in it, as Dolphin makes it with Extract Entire Disc.");

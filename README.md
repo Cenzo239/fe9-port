@@ -11,8 +11,8 @@ the prologue to the ending on it.
 ## You need your own copy
 
 There is **no game data** in this repository or in the downloads. You need your own
-GameCube disc of *Fire Emblem: Path of Radiance* (US version, `GFEE01`) as an `.iso` or as an
-extracted disc folder. On the first start the app asks for it and reads the game from it every
+GameCube disc of *Fire Emblem: Path of Radiance* (US version, `GFEE01`) as a disc image
+(`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`) or as an extracted disc folder. On the first start the app asks for it and reads the game from it every
 time; nothing is copied.
 
 Not affiliated with Nintendo or Intelligent Systems. *Fire Emblem* is a trademark of Nintendo.

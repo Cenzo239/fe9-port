@@ -19,6 +19,7 @@
  */
 #include <imgui.h>
 
+#include "fe9/discimage.h"
 #include "fe9/mods.h"
 #include "fe9/setup.h"
 
@@ -407,6 +408,7 @@ void start() {
     /* -B: no .pyc files written into the (signed, maybe read-only) app package */
     std::vector<std::string> a = {b.py, "-B", "-I", "-X", "utf8", b.script, "--disc", fe9_disc_path(), "--mods",
                                   (fs::path(fe9_user_dir()) / "mods").string(), "--only", only};
+    if (std::string nod = fe9_nod_library(); !nod.empty()) a.insert(a.end(), {"--nod", nod});   /* compressed images */
     if (!b.dir.empty()) {
         std::error_code ec;
         fs::path g = fs::path(b.dir) / "glyphs";
