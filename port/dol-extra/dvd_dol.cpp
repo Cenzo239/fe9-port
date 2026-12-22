@@ -13,7 +13,8 @@
  * reads; the asynchronous variants complete through fe9_irq_post (the callback runs later as
  * an interrupt handler, as on the console). FE9_TRACE_DVD=1 logs lookups and reads.
  *
- * The root may also be a GameCube disc image (.iso / .gcm, also NKit .iso; P7 app): then
+ * The root may also be a GameCube disc image (.iso / .gcm, also NKit .iso, or a compressed one:
+ * CISO, GCZ, RVZ, WIA; disc_image.cpp, P7 app): then
  * boot.bin, the FST (boot.bin 0x424 offset, 0x428 size) and every file are read from the image
  * at their disc offsets, nothing is extracted.
  */
@@ -45,6 +46,7 @@
 #include <iconv.h>
 #endif
 
+#include "fe9/discimage.h"
 #include "fe9/host.h"
 
 extern "C" const char* fe9_user_dir(void);           /* app_mac.cpp */
@@ -66,7 +68,7 @@ std::vector<Entry> gFst;
 std::string gRoot = "orig/GFEE01/files";
 uint32_t gCurDir;
 bool gInit;
-int gIso = -1;   /* disc image file (root is an image), else -1 */
+DiscImage& gIso = *new DiscImage;   /* open if the root is a disc image (never freed: reads at exit) */
 std::mutex gDvdMu;
 unsigned gReads;
 bool trace() { static bool t = getenv("FE9_TRACE_DVD") != nullptr; return t; }
@@ -110,16 +112,6 @@ std::string hostName(const std::string& sjis) {
     }
 #endif
     return sjis;
-}
-
-bool isoRead(void* dst, size_t len, uint64_t off) {
-    uint8_t* p = (uint8_t*)dst;
-    while (len) {
-        ssize_t n = pread(gIso, p, len, (off_t)off);
-        if (n <= 0) return false;
-        p += n, len -= (size_t)n, off += (uint64_t)n;
-    }
-    return true;
 }
 
 std::unordered_map<std::string, uint32_t> gVirtual;   /* lower-case path -> entry of a mod-only file */
@@ -220,15 +212,14 @@ void loadFst() {
     std::string from;
     struct stat st;
     if (stat(gRoot.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
-        gIso = open(gRoot.c_str(), O_RDONLY);
-        if (gIso < 0 || !isoRead(boot, sizeof boot, 0)) {
+        if (gIso.open(gRoot) != DiscImage::Ok || !gIso.read(boot, sizeof boot, 0)) {
             fprintf(stderr, "fe9: DVD: cannot read the disc image %s\n", gRoot.c_str());
             exit(2);
         }
         haveBoot = true;
         uint32_t fo = be32(boot + 0x424), fs = be32(boot + 0x428);
         d.resize(fs);
-        if (!fs || fs > (64u << 20) || !isoRead(d.data(), fs, fo)) {
+        if (!fs || fs > (64u << 20) || !gIso.read(d.data(), fs, fo)) {
             fprintf(stderr, "fe9: DVD: no FST in the disc image %s\n", gRoot.c_str());
             exit(2);
         }
@@ -364,8 +355,8 @@ int32_t readEntry(uint32_t ent, void* dst, int32_t len, int32_t off) {
         fseek(f, off, SEEK_SET);
         got = fread(dst, 1, (size_t)len, f);
         fclose(f);
-    } else if (gIso >= 0) {
-        got = isoRead(dst, (size_t)len, (uint64_t)x.offset + (uint32_t)off) ? (size_t)len : 0;
+    } else if (gIso.isOpen()) {
+        got = gIso.read(dst, (size_t)len, (uint64_t)x.offset + (uint32_t)off) ? (size_t)len : 0;
     } else {
         std::string path = gRoot + "/" + x.path;
         FILE* f = fopen(path.c_str(), "rb");
@@ -438,7 +429,7 @@ bool fe9_dvd_read_disc(const std::string& path, std::vector<uint8_t>& out) {
     const Entry& x = gFst[(uint32_t)e];
     out.assign(x.length, 0);
     if (!x.length) return true;
-    if (gIso >= 0 && x.overlay.empty()) return isoRead(out.data(), x.length, x.offset);
+    if (gIso.isOpen() && x.overlay.empty()) return gIso.read(out.data(), x.length, x.offset);
     std::string p = x.overlay.empty() ? gRoot + "/" + x.path : x.overlay;
     FILE* f = fopen(p.c_str(), "rb");
     if (!f) return false;

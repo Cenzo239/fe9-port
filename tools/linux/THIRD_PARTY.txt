@@ -14,6 +14,8 @@ Bundled or linked components and their licenses:
   (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause), Tracy (BSD-3-Clause), abseil
   (Apache-2.0), libpng (libpng License), zlib (zlib License), zstd (BSD-3-Clause), FreeType
   (FreeType License), SQLite (public domain), brotli (MIT), bzip2 (bzip2 License).
+- nod (compressed disc images), https://github.com/encounter/nod - MIT License or Apache-2.0; with its
+  dependencies (zstd, liblzma, bzip2, zlib code) under their licenses.
 - Zydis v4.1.0 and Zycore (x86 instruction decoder, linked statically),
   https://github.com/zyantific/zydis - MIT License.
 - GCC runtime libraries (libstdc++, libgcc_s), used only when the system's are older -

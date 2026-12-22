@@ -31,8 +31,10 @@ open panel through osascript). Accepted:
 
 * a GameCube disc image in ISO format (`.iso` / `.gcm`, NKit `.iso` too): read **in place**,
   nothing extracted (`dvd_dol.cpp`: boot.bin, FST at boot.bin 0x424/0x428, files at their disc
-  offsets). Compressed formats (`.rvz`, `.gcz`, `.ciso`, `.wia`) are refused with a hint (Dolphin
-  "Convert File" to ISO, or extract);
+  offsets);
+* a compressed image (`.ciso`, `.gcz`, `.rvz`, `.wia`): also read in place, through nod
+  (`disc_image.cpp`, `port/nod.cmake`). The mod builder gets nod's path from the app (`--nod`,
+  `tools/mods/gcdisc.py`). Test: `tools/port/test_disc_formats.py`;
 * an extracted disc: the folder with `files/` and `sys/` (Dolphin "Extract Entire Disc"), its
   `files/` folder, or a folder with `DATA/files`.
 

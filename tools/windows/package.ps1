@@ -227,7 +227,7 @@ This folder does NOT contain the game. You need your own copy of Fire Emblem: Pa
 
 How to start
   1. Run fe9_host.exe.
-  2. On first start it asks for your disc image (.iso / .gcm) or an extracted disc folder
+  2. On first start it asks for your disc image (.iso, .gcm, .ciso, .gcz, .rvz, .wia) or an extracted disc folder
      (the one with sys\ and files\). Later starts go straight to the game.
 
 The game starts in fullscreen. F11 (or Alt+Return) switches between fullscreen and a window, and

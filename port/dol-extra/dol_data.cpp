@@ -5,7 +5,7 @@
  * contents. fe9_data_from_disc() runs them once at start, right after fe9_host_init() copied
  * the templates (which keep only what main.dol does not hold: window addresses in pointer
  * words). The DOL comes from the disc the player chose (fe9_app_setup): a disc image (DOL
- * offset at boot.bin 0x420) or an extracted disc (sys/main.dol next to files/). Its SHA-1 must
+ * offset at boot.bin 0x420; plain or compressed, disc_image.cpp) or an extracted disc (sys/main.dol next to files/). Its SHA-1 must
  * be the one of the US release the port is built from.
  *
  * A build with FE9_DATA_EMBED=1 (full templates) has no ops; then this does nothing.
@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "fe9/discimage.h"
 #include "fe9/host.h"
 
 struct fe9_dol_op { unsigned win, gc, len, width; };
@@ -37,6 +38,7 @@ const char kDolSha1[] = "9d00d7d407750b82cb1cfccc56f8aa8a89cc8851";   /* US main
 
 uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
+bool readAt(DiscImage& d, uint64_t off, void* dst, size_t n) { return d.read(dst, n, off); }
 bool readAt(FILE* f, uint64_t off, void* dst, size_t n) {
 #ifdef _WIN32
     if (_fseeki64(f, (long long)off, SEEK_SET)) return false;
@@ -61,7 +63,8 @@ uint64_t dolSize(const uint8_t* h) {
     return end;
 }
 
-bool readDol(FILE* f, uint64_t off, std::vector<uint8_t>& dol) {
+template <class Src>   /* FILE* or DiscImage& */
+bool readDol(Src&& f, uint64_t off, std::vector<uint8_t>& dol) {
     uint8_t h[0x100];
     if (!readAt(f, off, h, sizeof h)) return false;
     uint64_t n = dolSize(h);
@@ -74,13 +77,10 @@ bool readDol(FILE* f, uint64_t off, std::vector<uint8_t>& dol) {
    folder above it) */
 bool loadDol(const std::string& root, std::vector<uint8_t>& dol, std::string& from) {
     if (isFile(root)) {
-        FILE* f = fopen(root.c_str(), "rb");
-        if (!f) return false;
+        DiscImage d;
         uint8_t b[4];
-        bool ok = readAt(f, 0x420, b, 4) && readDol(f, be32(b), dol);
-        fclose(f);
         from = root;
-        return ok;
+        return d.open(root) == DiscImage::Ok && readAt(d, 0x420, b, 4) && readDol(d, be32(b), dol);
     }
     for (const char* rel : {"/../sys/main.dol", "/sys/main.dol", "/DATA/sys/main.dol"}) {
         std::string p = root + rel;

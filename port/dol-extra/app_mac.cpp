@@ -9,7 +9,7 @@
  *                                  folder, or a disc image)
  *   app bundle, no argument        FE9_DISC, else settings.ini `disc`, else it asks: the
  *                                  player's own GameCube disc image (.iso / .gcm, NKit .iso
- *                                  too; read in place, dvd_dol.cpp) or an extracted disc (the
+ *                                  too, or CISO / GCZ / RVZ / WIA; read in place, dvd_dol.cpp) or an extracted disc (the
  *                                  folder with files/ and sys/, e.g. Dolphin's "Extract Entire
  *                                  Disc"). The choice is checked (game ID GFEE01, main.dol
  *                                  SHA-1 of the US release this port is built from) and stored.
@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 
+#include "fe9/discimage.h"
 #include "fe9/setup.h"
 
 #ifndef _WIN32
@@ -210,15 +211,19 @@ void saveSettings() {
 #endif
 }
 
-/* SHA-1 of n bytes from fd at off */
-std::string sha1Range(int fd, uint64_t off, uint64_t n) {
+ssize_t readSome(int fd, void* dst, size_t n, uint64_t off) { return pread(fd, dst, n, (off_t)off); }
+ssize_t readSome(DiscImage& d, void* dst, size_t n, uint64_t off) { return d.read(dst, n, off) ? (ssize_t)n : -1; }
+
+/* SHA-1 of n bytes of a file (descriptor) or disc image at off */
+template <class Src>
+std::string sha1Range(Src& fd, uint64_t off, uint64_t n) {
 #if !defined(__APPLE__)
     fe9_sha1 c;
     fe9_sha1_init(&c);
     std::vector<uint8_t> buf(1 << 20);
     while (n) {
         size_t want = n < buf.size() ? (size_t)n : buf.size();
-        ssize_t got = pread(fd, buf.data(), want, (off_t)off);
+        ssize_t got = readSome(fd, buf.data(), want, off);
         if (got <= 0) return "";
         fe9_sha1_update(&c, buf.data(), (size_t)got);
         off += (uint64_t)got, n -= (uint64_t)got;
@@ -234,7 +239,7 @@ std::string sha1Range(int fd, uint64_t off, uint64_t n) {
     std::vector<uint8_t> buf(1 << 20);
     while (n) {
         size_t want = n < buf.size() ? (size_t)n : buf.size();
-        ssize_t got = pread(fd, buf.data(), want, (off_t)off);
+        ssize_t got = readSome(fd, buf.data(), want, off);
         if (got <= 0) return "";
         CC_SHA1_Update(&c, buf.data(), (CC_LONG)got);
         off += (uint64_t)got, n -= (uint64_t)got;
@@ -281,25 +286,17 @@ std::string checkDisc(const std::string& in, std::string& root) {
     }
     while (p.size() > 1 && p.back() == '/') p.pop_back();
     if (isFile(p)) {
-        int fd = open(p.c_str(), O_RDONLY);
+        DiscImage disc;
         uint8_t boot[0x440], dh[0x100];
-        if (fd < 0 || pread(fd, boot, sizeof boot, 0) != (ssize_t)sizeof boot) {
-            if (fd >= 0) close(fd);
-            return "This file could not be read.";
-        }
-        if (memcmp(boot + 0x1C, "\xC2\x33\x9F\x3D", 4) != 0) {
-            close(fd);
-            return "This is not a GameCube disc image in ISO format (.iso / .gcm). Compressed images "
-                   "(.rvz, .gcz, .ciso, .wia) can be converted to ISO in Dolphin (right click > Convert File), "
-                   "or choose an extracted disc instead.";
-        }
-        if (memcmp(boot, kGameId, 6) != 0) {
-            close(fd);
+        DiscImage::Result r = disc.open(p);
+        if (r == DiscImage::NotADisc)
+            return "This is not a GameCube disc image the game can read. It takes .iso, .gcm, .ciso, .gcz, .rvz and "
+                   ".wia files, or an extracted disc.";
+        if (r != DiscImage::Ok || !disc.read(boot, sizeof boot, 0)) return "This file could not be read.";
+        if (memcmp(boot, kGameId, 6) != 0)
             return "This disc is " + idText(boot) + ". Only the US release of Fire Emblem: Path of Radiance (GFEE01) is supported.";
-        }
         uint32_t dol = be32(boot + 0x420);
-        std::string sha = pread(fd, dh, sizeof dh, dol) == (ssize_t)sizeof dh ? sha1Range(fd, dol, dolSize(dh)) : "";
-        close(fd);
+        std::string sha = disc.read(dh, sizeof dh, dol) ? sha1Range(disc, dol, dolSize(dh)) : "";
         if (sha != kDolSha1)
             return "This GFEE01 disc has a different main.dol (another revision, or a modified disc). "
                    "The port is built for the original US release.";
@@ -346,7 +343,7 @@ std::string choose(bool folder, const char* prompt = nullptr) {
             dlg->SetTitle(title);
         } else {
             dlg->SetTitle(L"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)");
-            COMDLG_FILTERSPEC spec[] = {{L"GameCube disc images (*.iso, *.gcm)", L"*.iso;*.gcm"}, {L"All files", L"*.*"}};
+            COMDLG_FILTERSPEC spec[] = {{L"GameCube disc images (*.iso, *.gcm, *.ciso, *.gcz, *.rvz, *.wia)", L"*.iso;*.gcm;*.ciso;*.gcz;*.rvz;*.wia"}, {L"All files", L"*.*"}};
             dlg->SetFileTypes(2, spec);
         }
         if (SUCCEEDED(dlg->Show((HWND)fe9_gfx_hwnd()))) {
@@ -410,7 +407,7 @@ std::string choose(bool folder, const char* prompt = nullptr) {
             a.push_back(std::string("--title=") + (prompt ? prompt : "Choose the extracted Path of Radiance disc (the folder with files and sys)"));
         } else {
             a.push_back("--title=Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)");
-            a.push_back("--file-filter=GameCube disc images | *.iso *.gcm *.ISO *.GCM");
+            a.push_back("--file-filter=GameCube disc images | *.iso *.gcm *.ciso *.gcz *.rvz *.wia *.ISO *.GCM *.CISO *.GCZ *.RVZ *.WIA");
             a.push_back("--file-filter=All files | *");
         }
         rc = run(a, &out);
@@ -421,7 +418,7 @@ std::string choose(bool folder, const char* prompt = nullptr) {
                       "--getexistingdirectory", home ? home : "."}, &out);
         else
             rc = run({"kdialog", "--title", "Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01)",
-                      "--getopenfilename", home ? home : ".", "*.iso *.gcm *.ISO *.GCM|GameCube disc images"}, &out);
+                      "--getopenfilename", home ? home : ".", "*.iso *.gcm *.ciso *.gcz *.rvz *.wia *.ISO *.GCM *.CISO *.GCZ *.RVZ *.WIA|GameCube disc images"}, &out);
     } else {
         std::lock_guard<std::mutex> g(gChooseLock);
         gChooseError = "No file dialog found. Install zenity or kdialog, or start the game once with "
@@ -437,7 +434,7 @@ std::string choose(bool folder, const char* prompt = nullptr) {
         ? std::string("POSIX path of (choose folder with prompt \"") + prompt + ":\")"
         : folder
         ? "POSIX path of (choose folder with prompt \"Choose your extracted Fire Emblem: Path of Radiance disc (the folder with files and sys):\")"
-        : "POSIX path of (choose file with prompt \"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01, .iso):\")";
+        : "POSIX path of (choose file with prompt \"Choose your Fire Emblem: Path of Radiance disc image (US, GFEE01; .iso, .ciso, .gcz, .rvz):\")";
     std::string out;
     if (run({"/usr/bin/osascript", "-e", script}, &out) != 0) return "";
     return trim(out);

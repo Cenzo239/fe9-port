@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Reads files from a GameCube disc image (.iso / .gcm, NKit .iso too) through its FST, or from
-an extracted disc (a folder with files/ and sys/). Used by the in-app mod builder
+"""Reads files from a GameCube disc image (.iso / .gcm, NKit .iso too; .ciso, .gcz, .rvz and .wia
+through the nod library, NOD below) through its FST, or from an extracted disc (a folder with
+files/ and sys/). Used by the in-app mod builder
 (tools/mods/build_all.py), which runs on the player's own disc; nothing is stored in the repo.
 
     gcdisc.py DISC OUTDIR [PREFIX ...]   extract files/ (only paths starting with a PREFIX)
@@ -8,10 +9,72 @@ an extracted disc (a folder with files/ and sys/). Used by the in-app mod builde
 Disc layout: boot.bin at 0 (game ID at 0, FST offset 0x424, size 0x428); FST entries of 12
 bytes (type<<24 | name offset, offset or parent, size or next), names after the entries.
 """
+import ctypes
 import os
 import shutil
 import struct
 import sys
+
+
+MAGIC = b'\xC2\x33\x9F\x3D'
+NOD = os.environ.get('FE9_NOD_LIB') or None   # nod's shared library (the app passes its own, build_all.py --nod)
+
+
+class NodImage:
+    """a compressed disc image as a file of the uncompressed disc (nod's C API)"""
+
+    def __init__(self, path):
+        lib = self.lib = ctypes.CDLL(NOD)
+        lib.nod_disc_open.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        lib.nod_disc_open.restype = ctypes.c_int
+        lib.nod_error_message.restype = ctypes.c_char_p
+        lib.nod_read.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+        lib.nod_read.restype = ctypes.c_int64
+        lib.nod_seek.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_int32]
+        lib.nod_seek.restype = ctypes.c_int64
+        lib.nod_free.argtypes = [ctypes.c_void_p]
+        lib.nod_free.restype = None
+        self.h = ctypes.c_void_p()
+        if lib.nod_disc_open(path.encode('utf-8'), None, ctypes.byref(self.h)) != 0:
+            raise SystemExit('%s: not a GameCube disc image (%s)' % (path, self.error()))
+
+    def error(self):
+        return (self.lib.nod_error_message() or b'').decode('utf-8', 'replace')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.lib.nod_free(self.h)
+        self.h = None
+
+    def seek(self, off):
+        if self.lib.nod_seek(self.h, off, 0) != off:
+            raise SystemExit('disc image: cannot seek to %#x' % off)
+
+    def read(self, n):
+        buf = ctypes.create_string_buffer(n)
+        got = 0
+        while got < n:
+            k = self.lib.nod_read(self.h, ctypes.byref(buf, got), n - got)
+            if k < 0:
+                raise SystemExit('disc image: read error (%s)' % self.error())
+            if k == 0:
+                break
+            got += k
+        return buf.raw[:got]
+
+
+def open_image(path):
+    """the disc's bytes: the file itself, or a compressed image through nod"""
+    f = open(path, 'rb')
+    if f.read(0x20)[0x1C:] == MAGIC:
+        f.seek(0)
+        return f
+    f.close()
+    if not NOD:
+        raise SystemExit('%s: not a plain GameCube disc image (.iso)' % path)
+    return NodImage(path)
 
 
 def is_image(path):
@@ -28,9 +91,9 @@ def files_root(path):
 
 def image_entries(path):
     """(disc path, offset, size) of every file of a disc image"""
-    with open(path, 'rb') as f:
+    with open_image(path) as f:
         boot = f.read(0x440)
-        if boot[0x1C:0x20] != b'\xC2\x33\x9F\x3D':
+        if boot[0x1C:0x20] != MAGIC:
             raise SystemExit('%s: not a GameCube disc image' % path)
         fst_off, fst_size = struct.unpack('>II', boot[0x424:0x42C])
         f.seek(fst_off)
@@ -62,7 +125,7 @@ def extract(disc, out, prefixes=(), progress=None):
     n = 0
     if is_image(disc):
         ents = [e for e in image_entries(disc) if want(e[0])]
-        with open(disc, 'rb') as f:
+        with open_image(disc) as f:
             for k, (p, off, size) in enumerate(ents):
                 dst = os.path.join(out, *p.split('/'))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)

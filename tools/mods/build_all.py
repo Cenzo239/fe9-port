@@ -6,7 +6,7 @@ it bundles; also usable by hand.
     build_all.py --disc DISC --mods MODSDIR [--only font,icons,battle] [--latin FONT] [--jp FONT]
                  [--glyphs DIR] [--work DIR]
 
-DISC     the disc image (.iso) or extracted disc the app uses
+DISC     the disc image (.iso, or a compressed one) or extracted disc the app uses
 MODSDIR  <user dir>/mods; each mod is written to a temporary folder next to its final one and
          moved in place when it is complete, so a cancelled build leaves the old mod as it was
 font     sharp-font: the game fonts redrawn with --latin / --jp (macOS default: Palatino and
@@ -133,6 +133,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--disc', required=True)
     ap.add_argument('--mods', required=True)
+    ap.add_argument('--nod', help='nod library that reads compressed disc images (gcdisc.py)')
     ap.add_argument('--only', default='font,icons,battle')
     ap.add_argument('--latin')
     ap.add_argument('--jp')
@@ -142,6 +143,8 @@ def main():
     a = ap.parse_args()
     os.environ['FE9_MODBUILD'] = '1'   # builder scripts: a missing part fails the step (no silent fallback)
     signal.signal(signal.SIGTERM, stopped)
+    if a.nod:
+        gcdisc.NOD = a.nod
     steps = [s for s in a.only.split(',') if s in STEPS]
     os.makedirs(a.mods, exist_ok=True)
     work = a.work or tempfile.mkdtemp(prefix='fe9-modbuild-')
