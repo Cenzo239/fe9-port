@@ -15,8 +15,8 @@ It's the sister project of the Radiant Dawn port
 
 There is **no game data** in this repository or in the downloads. You need your own
 GameCube disc of *Fire Emblem: Path of Radiance* (US version, `GFEE01`) as a disc image
-(`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`) or as an extracted disc folder. On the first start the app asks for it and reads the game from it every
-time; nothing is copied.
+(`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`) or as an extracted disc folder. The game asks
+for it on the first start and reads from it every time, so keep it where it is.
 
 Not affiliated with Nintendo or Intelligent Systems. *Fire Emblem* is a trademark of Nintendo.
 
@@ -26,30 +26,34 @@ Grab the latest build from the [Releases](../../releases) page:
 
 | | |
 |---|---|
-| **Mac** (Apple Silicon) | `fepor-macOS-arm64.dmg`: drag the app to Applications. The first time, right-click it and choose *Open*. |
-| **Linux** (x86-64) | `fepor-linux-x86_64.AppImage`: make it executable and start it. |
-| **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. |
+| **Mac** (Apple Silicon, macOS 13 or later) | `fepor-macOS-arm64.dmg`: drag the app to Applications. The first start is blocked because the app isn't signed by Apple: *System Settings* > *Privacy & Security* > *Open Anyway*. |
+| **Linux** (x86-64, Vulkan) | `fepor-linux-x86_64.AppImage`: make it executable and start it. |
+| **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
 
-On the first start you pick your disc, then you can build the extras that come from your own
-disc (sharper font, controller button icons, battle models on the map) and point the game to an
-HD texture pack if you have one. After that the game starts in fullscreen (**F11** toggles).
+On the first start you pick your disc. Then you can build extras from it (battle models on the
+map, sharper font, controller button icons; 3 to 10 minutes, once) and choose a mod folder, for
+example with an HD texture pack. After that the game starts in fullscreen (**F11** toggles).
 
 ## What's new compared to the original
 
-Everything is optional and off by default; with it all off, the game plays like the original.
-Open the mod menu with **F1**, the controller's **Select**, or by holding **Start**.
+Almost everything can be switched in the mod menu: press **F1** or the controller's **Select**, hold
+**Start**, or choose **Mods** in the map menu. On from the start are 16:9, mouse control, Restart
+after a Game Over and the extras you built. With everything off, the game plays like the original.
 
 - **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier")
-- **Speed:** turbo, faster map and battle animations, instant text
+- **Restart** a chapter from the battle preparations, the base or its beginning, also after a
+  Game Over
+- **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text
 - **Mouse control** on the map and in menus
 - **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
   Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
 - **Danger zone** for enemy ranges
-- **Graphics:** higher resolution, MSAA, picture in true 16:9 (the default: more of the scene
-  at the sides, HUD at the edges), 4:3 or stretched ("Fill window")
+- **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the
+  edges), 4:3 or stretched
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch
 - **Battle models on the map** instead of the small map models
+- **Level-ups:** random as in the original, average or maximum
 - Saves use the GameCube memory card format, so Dolphin saves can be copied in and out
   (import and export are in the mod menu)
 
@@ -62,13 +66,15 @@ Open the mod menu with **F1**, the controller's **Select**, or by holding **Star
 
 ## Building it yourself
 
-You need the extracted disc in `orig/GFEE01/` and the decomp build (`python3 configure.py &&
-ninja`), then:
+- **Linux:** `tools/linux/build.sh <disc>` does everything, `tools/linux/package.sh --appimage`
+  makes the AppImage ([docs/port/LINUX.md](docs/port/LINUX.md))
+
+On Mac and Windows you first need the extracted disc in `orig/GFEE01/`, the decomp build
+(`python3 configure.py && ninja`) and [Aurora](https://github.com/encounter/aurora) at commit
+`f77492f` with all patches from `port/aurora/patches/`, on Windows in `deps/aurora`. Then:
 
 - **Mac:** `tools/port/host_build.sh --aurora /path/to/aurora` and `tools/macos/make_app.sh`
   ([docs/port/P7_APP.md](docs/port/P7_APP.md))
-- **Linux:** `tools/linux/build.sh <disc>` and `tools/linux/package.sh --appimage`
-  ([docs/port/LINUX.md](docs/port/LINUX.md))
 - **Windows:** `tools\windows\build.ps1` and `tools\windows\package.ps1 -Zip`
   ([docs/port/WINDOWS.md](docs/port/WINDOWS.md))
 
@@ -81,8 +87,10 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   decomp-toolkit, dtk-template and objdiff by encounter,
   [persecom/fepor-decomp](https://github.com/persecom/fepor-decomp), and the Dolphin SDK and
   Pikmin 2 decompilations.
-- [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui
-  (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt)).
+- [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui, and
+  [nod](https://github.com/encounter/nod) for compressed discs (licenses in `THIRD_PARTY.txt` for
+  [Mac](tools/macos/THIRD_PARTY.txt), [Windows](tools/windows/THIRD_PARTY.txt) and
+  [Linux](tools/linux/THIRD_PARTY.txt)).
 - Button icons from Kenney's Input Prompts (CC0).
 - A lot of this was written together with AI coding agents and checked against the real game
   in Dolphin.
