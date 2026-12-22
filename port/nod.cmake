@@ -49,7 +49,10 @@ if(FE9_NOD)
     endif()
     set_target_properties(fe9_nod PROPERTIES IMPORTED_LOCATION ${_nod_lib} IMPORTED_SONAME @rpath/libnod.dylib)
   else()
-    # no SONAME in the package: linked by name, found through the rpath
-    set_target_properties(fe9_nod PROPERTIES IMPORTED_LOCATION ${fe9_nod_SOURCE_DIR}/lib/libnod.so IMPORTED_NO_SONAME TRUE)
+    # no SONAME in the package: linked by name, found through the rpath. A copy inside the build
+    # folder, and CMakeLists.txt sets BUILD_RPATH_USE_ORIGIN: the rpath is relative ($ORIGIN), so
+    # no path of the build machine gets into a release (tools/windows/check_paths.py)
+    file(COPY ${fe9_nod_SOURCE_DIR}/lib/libnod.so DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/nod)
+    set_target_properties(fe9_nod PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/nod/libnod.so IMPORTED_NO_SONAME TRUE)
   endif()
 endif()
