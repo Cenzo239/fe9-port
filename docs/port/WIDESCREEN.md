@@ -1,6 +1,9 @@
 # 16:9 widescreen
 
-`graphics.aspect = 16:9` (menu: "16:9", live). Default stays 4:3; 4:3 and stretch take the old path.
+`graphics.aspect = 16:9` (menu: "16:9", live). It is the default
+(`fe9_aspect`); a saved 4:3 or stretch stays and takes the old path. The app saves the value only when the
+player picks one in the menu. `regress.py` and `dolphin_ref.py` run in 4:3
+(`FE9_REGRESS_ASPECT=default`: the suite in the port's default, without comparing pictures).
 A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aurora.cpp`, section "graphics.aspect = 16:9".
 
 ## How it works

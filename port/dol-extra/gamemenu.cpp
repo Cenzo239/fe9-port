@@ -512,7 +512,7 @@ void cmdUnclip() {
 struct View { float ox, oy, s, picW; };
 View view() {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
-    bool stretch = strcmp(fe9_setting_str("graphics.aspect", "4:3"), "stretch") == 0;
+    bool stretch = strcmp(fe9_aspect(), "stretch") == 0;
     float want = stretch ? ds.x / std::max(ds.y, 1.f) : 4.f / 3.f;
     float picW = std::min(ds.x, ds.y * want), picH = picW / want;
     if (fe9_wide()) picH = std::min(ds.y, ds.x * 9.f / 16.f), picW = picH * want;   /* the middle 4:3 picture */

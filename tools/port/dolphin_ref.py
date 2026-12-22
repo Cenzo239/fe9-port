@@ -432,6 +432,10 @@ def port_run(out, shots, env_in, save, quit_frame, timeout=3600):
                 'FE9_SHOT': ','.join(str(s) for s in shots), 'FE9_SHOT_DIR': out,
                 'FE9_QUIT_FRAME': str(quit_frame), 'FE9_LOG': 'stderr'})
     env.update(env_in)
+    # Dolphin shows 4:3; the port's default is 16:9
+    os.makedirs(env['FE9_USER_DIR'], exist_ok=True)
+    with open(os.path.join(env['FE9_USER_DIR'], 'settings.ini'), 'w') as f:
+        f.write('graphics.aspect = 4:3\n')
     with open(os.path.join(out, 'port.log'), 'w') as log:
         p = subprocess.Popen([BIN, FILES], stdout=log, stderr=subprocess.STDOUT, env=env,
                              start_new_session=True)

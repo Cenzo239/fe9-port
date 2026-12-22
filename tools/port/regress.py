@@ -18,6 +18,7 @@ Timeouts kill only the process group this script started (never by name).
 Environment:
   FE9_REGRESS_BIN     game binary (default build/port-gfx/fe9_host)
   FE9_REGRESS_GFX     FE9_GFX of the game (default offscreen; offscreen=WxH for large screenshots)
+  FE9_REGRESS_ASPECT  graphics.aspect (default 4:3, the references; 'default': the port's own, not compared)
   FE9_REGRESS_FILES   extracted disc files (default ../extracted/files)
   FE9_REGRESS_SAVES   folder with Enzo's .gci saves (default ../saves); the save scenarios are
                       skipped when it is missing. Saves are copied into build/regress/, never into
@@ -38,7 +39,8 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(ROOT, 'build', 'regress')
+ASPECT = os.environ.get('FE9_REGRESS_ASPECT', '4:3')   # the references are 4:3; 'default': the port's own default, no comparison
+OUT = os.path.join(ROOT, 'build', 'regress' if ASPECT == '4:3' else 'regress_' + ASPECT.replace(':', '_'))
 try:
     from PIL import Image   # Linux: screenshot thumbnails (macOS uses sips)
 except ImportError:
@@ -578,6 +580,10 @@ def run_scenario(name, sc, accept, tag=''):
     env.update({'FE9_DTV': '1',   # the timelines answer the progressive prompt (os_dol.cpp VIGetDTVStatus)
                 'FE9_CARD_DIR': card, 'FE9_USER_DIR': os.path.join(d, 'user'), 'FE9_GFX': os.environ.get('FE9_REGRESS_GFX', 'offscreen'),
                 'FE9_LOG': 'stderr'})
+    os.makedirs(env['FE9_USER_DIR'], exist_ok=True)
+    if ASPECT != 'default':
+        with open(os.path.join(env['FE9_USER_DIR'], 'settings.ini'), 'w') as f:
+            f.write('graphics.aspect = %s\n' % ASPECT)
     for k, v in sc.get('env', {}).items():
         env[k] = v.replace('{dir}', d)
     shots = dict(sc.get('shots', {}))
@@ -642,7 +648,7 @@ def run_scenario(name, sc, accept, tag=''):
         if not os.path.exists(png):
             res['fail'].append('no screenshot %s' % k)
             continue
-        if sc.get('nocompare'):
+        if sc.get('nocompare') or ASPECT != '4:3':
             continue
         if accept or not os.path.exists(ref):
             shutil.copy(png, ref)

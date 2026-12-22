@@ -400,7 +400,7 @@ static void windowSize(bool setup, int& w, int& h) {
         if (ok) w = std::min(w, (int)(r.w * 0.95f)), h = std::min(h, (int)(r.h * 0.92f));
     } else if (ok) {
         /* graphics.aspect = 16:9: a window of that shape */
-        const float bw = strcmp(fe9_setting_str("graphics.aspect", "4:3"), "16:9") ? 640.f : 480.f * 16.f / 9.f;
+        const float bw = strcmp(fe9_aspect(), "16:9") ? 640.f : 480.f * 16.f / 9.f;
         float s = std::floor(std::min(r.w * 0.9f / bw, r.h * 0.9f / 480.f) * 2.f) / 2.f;
         s = std::max(1.f, s);
         w = (int)(bw * s), h = (int)(480 * s);
@@ -537,7 +537,7 @@ int fe9_gfx_init(int argc, char** argv) {
 }
 } /* extern "C" */
 
-/* ---- graphics.aspect = 16:9 (prototype, docs/port/WIDESCREEN.md) ----
+/* ---- graphics.aspect = 16:9, the default (docs/port/WIDESCREEN.md) ----
    The logical frame buffer stays the game's 608x448, but it covers a 16:9 picture: one logical
    pixel is 4/3 as wide as in the 4:3 picture. "4:3 space" is the game's own 2D space, which lies
    in the middle: X = 76 + 0.75 x (x = -101..709 is visible). The game's calls are recorded as they
@@ -826,7 +826,7 @@ void wideRelease() {
     if (st) { gW.stretch = false; wideViewport(); wideScissor(); }
 }
 void wideFrame() {
-    const bool on = !strcmp(fe9_setting_str("graphics.aspect", "4:3"), "16:9");
+    const bool on = !strcmp(fe9_aspect(), "16:9");
     wideRelease();
     gW.scene = gW.painted = gW.drawn3d = gW.menu = gW.back = false;
     if (on == gW.on) return;
