@@ -568,6 +568,7 @@ struct Wide {
     bool veilWide = true;   /* the last full-screen fade covered the sides too */
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
     int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
+    int event = -10;            /* the last frame of a story scene or a talk (E_Event) */
     bool back = false;          /* the element drawn now is a menu's cloth or its handwriting */
     bool pattern = false;       /* the ornament beside a talk's picture in this frame */
     bool menu = false;          /* a menu background in this frame: drawn over the whole width */
@@ -849,11 +850,12 @@ void wideRelease() {
         fprintf(stderr, "fe9-wide: f%d outside x %g..%g y %g..%g tex %ux%u\n", gFrameNo, x0, x1, y0, y1,
                 plain ? 0 : GXGetTexObjWidth(&gBound[0]), plain ? 0 : GXGetTexObjHeight(&gBound[0]));
     if (out) return;
-    /* menu backgrounds: the cloth of the full-screen menus (E_BackDraw), the tent of the base (three
-       pictures over each other, tinted 0xE5; story pictures are untinted) */
+    /* menu backgrounds: the cloth of the full-screen menus (E_BackDraw), the room or tent of the base
+       (up to three pictures over each other, in the grey of the time of day; not in a story scene) */
     const bool tex2d = ok && !plain && !copy && gW.vp[2] >= kWideW && gW.nw % 4 == 0 && gW.nw / 4 >= 5 && gW.w[gW.nw - 1].size == 4;
     const bool tent = tex2d && full && gFrameNo - gW.bases <= 2 && y0 <= 1.f && y1 >= 447.f && x1 < kWideW + 1.f && gW.nw / 4 == 9 &&
-                      gW.w[3].size == 1 && gW.w[3].v == 0xE5 && gW.w[4].v == 0xE5 && gW.w[5].v == 0xE5;
+                      gW.w[3].size == 1 && gW.w[3].v == gW.w[4].v && gW.w[4].v == gW.w[5].v &&
+                      (gW.w[3].v != 0xFF || gFrameNo - gW.event > 2);
     const bool cloth = tex2d && full && gW.back;
     if ((tent || cloth) && !gW.menu) gW.menu = true, wideScissor();
     /* a menu's title bar: two mirrored halves */
@@ -955,6 +957,7 @@ void fe9_wide_proc(const u8* proc) {
     }
     const u32 n = rd32(proc, 0x14);
     if (n - 0x80000000u < 0x1800000u && !memcmp(hostPtr((const void*)(uintptr_t)n), "Bases", 5)) gW.bases = gFrameNo;
+    if (n - 0x80000000u < 0x1800000u && !strncmp((const char*)hostPtr((const void*)(uintptr_t)n), "E_Event", 8)) gW.event = gFrameNo;
     if (!wideTrace()) return;
     if (n - 0x80000000u < 0x1800000u)
         snprintf(gWideProc, sizeof gWideProc, "%.20s/%x", (const char*)hostPtr((const void*)(uintptr_t)n), fn);

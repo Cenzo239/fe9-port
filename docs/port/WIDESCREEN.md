@@ -43,8 +43,10 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
   right). The tent keeps its bottom so that the chest stays; its fade to black at the top is redrawn with
   vertex colours, because the base's menu column ends in black there, and the candle is hidden behind
-  that column. The tent is told from story pictures, which the same function draws, by a running
-  `Bases...` process and its tint 0xE5. Title bars (two mirrored halves) go on mirrored to the picture
+  that column. The rooms of the other chapters' bases (stone room, kitchen, ship, hall, tent with a
+  curtain, castle) are placed the same way: they lose the top quarter. A base picture is told from story
+  pictures, which the same function draws, by a running `Bases...` process and its grey tint (0xDB..0xFF
+  by chapter; with 0xFF only when no `E_Event` runs). Title bars (two mirrored halves) go on mirrored to the picture
   edges. Windows, text and portraits keep their place and size, so the mouse needs nothing.
   Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
   tent showed the mirror line.
