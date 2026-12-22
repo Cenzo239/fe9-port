@@ -105,9 +105,12 @@ if(FE9_LINUX OR FE9_WIN)
       "FE9_OBJCOPY=${FE9_OBJCOPY_EXE}" "FE9_TARGET_OS=${_fe9_os}" "FE9_WIN_BASE=0")
   # the executable sits below 4 GB at a fixed address (fe9/host.h FE9_LOWWIN)
   if(FE9_WIN)
-    # PE: no ASLR, no high-entropy VA, so the image stays at 0x40000000 (RD port)
-    set(FE9_LINUX_LINK_OPTS -fuse-ld=lld -Wl,--image-base,0x40000000 -Wl,--disable-dynamicbase
-        -Wl,--disable-high-entropy-va -Wl,--stack,8388608)
+    # PE: high-entropy VA, so that stacks, heaps and other programs' DLLs (the Steam overlay) go
+    # above 4 GB and leave the game's fixed addresses free. Windows honours it only together with
+    # a dynamic base; it then moves the image by at most 16 MB around its base, which stays inside
+    # 0x40000000-0x48000000 (os_x64.cpp, gx_aurora.cpp), see docs/port/WINDOWS.md.
+    set(FE9_LINUX_LINK_OPTS -fuse-ld=lld -Wl,--image-base,0x44000000 -Wl,--dynamicbase
+        -Wl,--high-entropy-va -Wl,--stack,8388608)
   else()
     set(FE9_LINUX_LINK_OPTS -fuse-ld=lld -no-pie -Wl,--image-base=0x40000000 -rdynamic)
   endif()

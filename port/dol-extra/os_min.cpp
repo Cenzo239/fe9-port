@@ -25,6 +25,7 @@
    exception handler into os_x64.cpp (the RD Windows port's layout) */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <string>
 #include <io.h>
 #include <initializer_list>
 #elif defined(__APPLE__)
@@ -554,14 +555,37 @@ static struct fe9_fn_ent* sFnByHost;   /* fe9_fn_table sorted by host address */
 #if defined(FE9_LOWWIN) && defined(_WIN32)
 /* Windows: the regions at their GameCube addresses (VirtualAlloc never replaces a mapping);
    MEM1 and its uncached mirror are two views of one section */
+extern "C" int fe9_app_mode(void);        /* app_mac.cpp */
+extern "C" int fe9_app_automated(void);
+extern "C" const char* fe9_user_dir(void);
+/* A region is taken: say so. This runs before fe9_app_setup() opens fe9.log, and an app start has
+   no console: without this the game ended without a word (Steam shortcut, 2026-12-22). */
+[[noreturn]] static void winRegionFailed(const char* label, uint32_t at, uint32_t size, unsigned long err) {
+    char m[640];
+    int n = snprintf(m, sizeof m, "fe9: cannot map %s at %#x (%u bytes), error %lu\n", label, at, size, err);
+    for (uint64_t a = at; a < (uint64_t)at + size && n < (int)sizeof m - 80;) {   /* what is there */
+        MEMORY_BASIC_INFORMATION mi;
+        if (!VirtualQuery((void*)(uintptr_t)a, &mi, sizeof mi)) break;
+        if (mi.State != MEM_FREE)
+            n += snprintf(m + n, sizeof m - (size_t)n, "fe9:   in use: %#llx +%#llx type %#lx\n",
+                          (unsigned long long)a, (unsigned long long)mi.RegionSize, (unsigned long)mi.Type);
+        a = (uint64_t)(uintptr_t)mi.BaseAddress + mi.RegionSize;
+    }
+    fputs(m, stderr);
+    if (fe9_app_mode() && !fe9_app_automated()) {
+        const std::string log = std::string(fe9_user_dir()) + "/fe9.log";
+        if (FILE* f = fopen(log.c_str(), "w")) fputs(m, f), fclose(f);
+        const std::string t = "The game could not start: another program that loads itself into games (an overlay, a "
+                              "recorder, a security tool) uses memory the game needs.\n\nClose such programs or turn "
+                              "their overlay off for this game, then start it again.\n\nDetails: " + log;
+        MessageBoxA(NULL, t.c_str(), "Fire Emblem: Path of Radiance", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    }
+    exit(1);
+}
 static void winAllocRegion(uint32_t lo, uint32_t hi, const char* label) {
     void* want = (void*)(fe9_win + lo);
     void* p = VirtualAlloc(want, (size_t)(hi - lo), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    if (p != want) {
-        fprintf(stderr, "fe9: cannot map %s at %p (%u bytes): got %p (error %lu)\n", label, want, hi - lo, p,
-                (unsigned long)GetLastError());
-        exit(1);
-    }
+    if (p != want) winRegionFailed(label, lo, hi - lo, GetLastError());
 }
 static void winMapMirror(uint32_t cached, uint32_t uncached, uint32_t size, const char* label) {
     HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, size, NULL);
@@ -572,10 +596,7 @@ static void winMapMirror(uint32_t cached, uint32_t uncached, uint32_t size, cons
     for (uint32_t at : {cached, uncached}) {
         void* want = (void*)(fe9_win + at);
         void* p = MapViewOfFileEx(h, FILE_MAP_ALL_ACCESS, 0, 0, size, want);
-        if (p != want) {
-            fprintf(stderr, "fe9: cannot map %s at %p: got %p (error %lu)\n", label, want, p, (unsigned long)GetLastError());
-            exit(1);
-        }
+        if (p != want) winRegionFailed(label, at, size, GetLastError());
     }
 }
 /* the executable's code (.text) and, as in the GameCube .data, writable constants: the file

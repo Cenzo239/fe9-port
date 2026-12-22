@@ -44,7 +44,7 @@ own use only. `-Release` makes the public zip without game data and mods: `RELEA
 
 | part | Windows |
 |---|---|
-| memory | FE9_LOWWIN as on Linux: window at 0, executable image base 0x40000000 (no dynamic base), host heap 0x10000000-0x30000000; MEM1 and its uncached mirror (0xC0000000) are two views of one section (`CreateFileMapping` + `MapViewOfFileEx`); the wide region with `VirtualAlloc` (`os_min.cpp`) |
+| memory | FE9_LOWWIN as on Linux: window at 0, executable image base 0x44000000 (+-16 MB, see "Low addresses"), host heap 0x10000000-0x30000000; MEM1 and its uncached mirror (0xC0000000) are two views of one section (`CreateFileMapping` + `MapViewOfFileEx`); the wide region with `VirtualAlloc` (`os_min.cpp`) |
 | faults | vectored exception handler (`AddVectoredExceptionHandler`) into the Zydis emulation of `os_x64.cpp` (`fe9_x64_emulate_win`), with the real `CONTEXT` |
 | threads | game threads are `CreateThread` threads that switch onto their window stack (`fe9_win64_run_on_stack`, TEB stack limits swapped) and leave through `fe9_win64_exit_stack` (`os_dol.cpp`) |
 | preemption | `SuspendThread` / `GetThreadContext`: a spinning game thread gets its rip pushed and continues in `fe9_win64_preempt_trampoline`; the layer's own code is in section `.fe9os` so it is never interrupted there; `timeBeginPeriod(1)` |
@@ -54,6 +54,19 @@ own use only. `-Release` makes the public zip without game data and mods: `RELEA
 | files | `rename` does not replace on Windows: card saves and settings use `MoveFileExA(MOVEFILE_REPLACE_EXISTING)` |
 | graphics | Aurora on Dawn, Direct3D 12 first, then Vulkan |
 | audio | SDL3 output (the Linux path) |
+
+## Low addresses
+
+The game's regions have fixed addresses below 4 GB. Until v0.1.2 the image had no dynamic base and
+no high-entropy VA; Windows then also puts every stack, heap and mapping of the process below 4 GB,
+from the bottom up. Only the 256 MB below the host heap (0x10000000) were free for that before
+`fe9_host_reserve()`. A normal start used 23 MB of them, a start with the Steam overlay's DLL 98 MB
+(measured 2026-12-22); with some more from other injected programs the host heap's address was
+taken and the game ended with exit code 1, no window and no log. Now the image has a dynamic base
+and high-entropy VA (Windows ignores the second without the first): all of that goes above 4 GB.
+Windows moves the image by at most 16 MB, so it stays inside 0x40000000-0x48000000, the range
+`os_x64.cpp` and `gx_aurora.cpp` take for host globals. If a region is still taken, an app start
+shows a message and writes `fe9.log`.
 
 ## LLP64
 
