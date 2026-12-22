@@ -44,7 +44,6 @@ extern "C" {
 const char* fe9_user_dir(void);                         /* app_mac.cpp */
 __attribute__((weak)) unsigned fe9_input_take_presses(void);
 __attribute__((weak)) int fe9_mods_menu_open(void);
-__attribute__((weak)) int fe9_input_turbo(void);
 extern uint8_t lbl_80330708[];                          /* game state: +0x11 phase side */
 extern uint8_t lbl_802CA518[];                          /* map grids */
 extern uint8_t lbl_80284E78[], lbl_80284668[], lbl_80297AC8[], lbl_80297984[], lbl_8028FE50[];
@@ -146,17 +145,17 @@ bool gEnemyPhase;
 std::atomic<long long> gBadgeUntilMs{0};
 bool gDangerDirty;
 
-/* ---- idle motions under turbo (fe9_idle_anim_rate) ---- */
+/* ---- idle motions while the clock runs faster: turbo, scene speeds (fe9_idle_anim_rate) ---- */
 float gIdleRate = 1.f;
 void idleRate() {
     static std::chrono::steady_clock::time_point last;
     auto now = std::chrono::steady_clock::now();
     float frames = std::chrono::duration<float>(now - last).count() * 60.f;   /* host time since the last frame */
     last = now;
-    float f = fe9_input_turbo && fe9_input_turbo() ? fe9_os_turbo() : 1.f;
+    float f = fe9_os_turbo();
     if (f <= 1.f) { gIdleRate = 1.f; return; }
     if (gIdleRate >= 1.f) gIdleRate = 1.f / f;
-    /* the time a frame really took, smoothed: a machine that does not reach the full turbo speed
+    /* the time a frame really took, smoothed: a machine that does not reach the full speed
        shows the idle motions at normal speed too */
     gIdleRate += (std::min(frames, 1.f) - gIdleRate) / 16.f;
     gIdleRate = std::min(std::max(gIdleRate, 1.f / f), 1.f);
@@ -232,10 +231,11 @@ int fe9_msgspeed(int v) { return cfg().instant ? 3 : v; }
 int fe9_danger_zone(void) { return cfg().danger; }
 
 /* fn_8004DF20, every frame for every unit on the map: how far its motion advances (1 = as the
-   game). Turbo runs the whole game faster, so the idle motions (0 wait, 8 ready) advance by the
-   real time of the frame and look as at normal speed; walking, attacks etc. stay fast. Only the
-   drawn pose changes: both motions loop, and the game never waits for the end of a looping motion
-   (fn_8004BF80). Map models and battle models (battlemodels.cpp) both come through here. */
+   game). Turbo and the scene speeds (enemy phase, ...) run the whole game faster, so the idle
+   motions (0 wait, 8 ready) advance by the real time of the frame and look as at normal speed;
+   walking, attacks etc. stay fast. Only the drawn pose changes: both motions loop, and the game
+   never waits for the end of a looping motion (fn_8004BF80). Map models and battle models
+   (battlemodels.cpp) both come through here. */
 float fe9_idle_anim_rate(int motion) { return motion == 0 || motion == 8 ? gIdleRate : 1.f; }
 
 unsigned fe9_danger_color(unsigned game) {

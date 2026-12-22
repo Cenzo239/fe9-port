@@ -123,7 +123,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 16:9 (WIDESCREEN.md) \| 4:3 \| stretch ("Fill window"), `graphics.side_pattern` on \| off (16:9: ornament beside painted pictures), `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 16:9, on, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
 | Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font and button icons |
 | Mods | `mods.<mod>` | on | the other mods on / off (not the HD texture packs: Textures switches them). With the `battle-models` mod: "Battle models on the map" and, indented below it, "Battle Model Settings" and "Regenerate Battle Models"; without it the switch greyed out (Off) and "Generate Battle Models" indented below it (the mod builder with only the battle step, `fe9_modbuild_build`). "Build HD Sharp Font and HD Button Icons" (one package, both built) while `sharp-font` or `button-icons` is not in the mods folder. "Set Mod Folder..." (folder chooser for `mods.hd_folder`, an HD texture pack used in place as the mod "hd-folder"). "Show Mod Folder in Finder" (Explorer, the file manager) opens the mods folder. |
-| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge. Units standing on the map (motions `wait` and `ready`, map and battle models) keep their normal animation speed (`fe9_idle_anim_rate`, `fn_8004DF20`) |
+| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
 | | `speed.battle` 1 \| 1.5 \| 2 \| 3 | 1 | clock factor while the battle scene (`E_KiriEnt`) runs |
 | | `speed.enemy` 1 \| 2 \| 3 \| 5, `speed.enemy_button` | 1, off | clock factor for the other armies' phases; with the button on, **A** during an enemy phase steps 1→2→3→5→1 (badge "Enemy phase 3x") |
 | | `speed.windows` 1 \| 2 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
@@ -139,6 +139,9 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
 `gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).
 Level-ups "Random" reads "Random (original)".
+
+With turbo or a scene factor, units standing on the map (motions `wait` and `ready`, map and battle
+models) keep their normal animation speed (`fe9_idle_anim_rate`, `fn_8004DF20`).
 
 Scene factors apply only while no conversation runs and multiply with turbo. Enemy phase =
 `lbl_80330708 + 0x11 != 0` while `E_BMapMain` runs.
