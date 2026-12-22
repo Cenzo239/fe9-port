@@ -508,9 +508,8 @@ void hdRow() {
     const char* hd = fe9_setting("mods.hd_folder");
     const bool have = hd && *hd;
     fe9ui::heading("Mod folder (optional)");
-    fe9ui::text("In this folder you can put your mods, for example:");
-    fe9ui::hint("- HD texture pack (Dolphin format, tex1_ files): read right from this folder, no extra disk space.");
-    fe9ui::hint("Just choose the folder, nothing is copied or converted.");
+    fe9ui::hint("Put your mods in it, for example an HD texture pack (Dolphin format, tex1_ files): read right from "
+                "this folder, nothing is copied, no extra disk space.");
     if (have) fe9ui::text(hd);
     ImGui::BeginDisabled(gChoosing.load());
     if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
@@ -539,7 +538,6 @@ bool draw(bool setup) {
         fe9ui::beginPanel("Mods from your disc", setup);
         fe9ui::text("These extras are made from your own copy of the game and saved only on this computer.");
         fe9ui::hint(kBuildCost);
-        fe9ui::hint("Want to play the original? You can turn each one off in the mod menu (F1) at any time.");
         fe9ui::gap(4);
         bool any = false;
         /* the sharp font and the button icons are one choice (one package) */
@@ -555,12 +553,16 @@ bool draw(bool setup) {
             "See every unit in full battle detail on the map: the quality-enhanced battle models, with their "
             "weapons, stand and walk on the map in place of the small map figures.");
         box(gSteps[0], "HD sharp font and HD button icons",
-            "The game's text redrawn crisp at any resolution, and Xbox, PlayStation or Switch buttons in the "
-            "button prompts.");
+            "Crisp text at any resolution, and Xbox, PlayStation or Switch buttons in the prompts.");
         gSteps[1].want = gSteps[0].want;
         for (auto& s : gSteps) any |= s.want;
         fe9ui::gap(6);
         hdRow();
+        if (setup) {   /* the same choices come back later (Mods page) */
+            fe9ui::gap(3);
+            fe9ui::hint("Want to play the original? Turn each mod off, build the mods or choose the mod folder at any "
+                        "time in the mod menu: press F1, or Select on a controller (or hold Start).");
+        }
         fe9ui::beginFooter();
         if (any) {
             if (fe9ui::footerButton("Build Mods", fe9ui::Primary) || fe9ui::autoPress("build")) start();
