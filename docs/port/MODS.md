@@ -73,7 +73,7 @@ labels re-set with system fonts; written by `label_spec.py`), the icon sheets
 
 Result: 7,334 of 7,383 keys (portraits 4,135, other 2,953, illustrations 174, labels 70,
 icons 2). Missing: the 49 font sheet keys (Fonts/ and the fonts in system.cmp): the sharp
-font mod replaces the font files instead; `fe_font.gcf` stays original.
+font mod replaces the font files instead (`fe_font.gcf`: its sheets).
 
 ## Sharp font
 
@@ -83,6 +83,19 @@ font mod replaces the font files instead; `fe_font.gcf` stays original.
 in Palatino / Hiragino, 4x sheets as texture replacements; `system.cmp` rebuilt with
 `pack_replace.py`. Packs and `.cms` files are LZ10-compressed (`lz10.compress`): the game
 allocates by packed size, a literal-only `system.cmp` (+1 MB) crashed the loader thread.
+
+`fe_font.gcf` holds the script of the Ancient Language (the herons and whoever speaks with them:
+message text between `#F01` and `#F02`, chapters 15, 17, 18, 22, 25, 29 and the endgame). No
+vector font has these shapes, so `tools/mods/font_trace.py` traces the game's own 66 glyphs and
+writes one 8x sheet for each of the three 128x128 sheets; the font file and its metrics stay. The
+FE10 port fits each glyph to two samplings (4:3 and 16:9); PoR has one, but its 26 capitals share
+a large stroke at different sub-pixel positions, which is fitted to all of them together.
+
+`mod.ini` `version` (2 = with the Ancient Language script): for a `sharp-font` with a lower or no
+version the Mods page shows "Update HD Sharp Font" (in place of the build entry of the package),
+which builds only this mod again.
+A change that needs a new build raises `FONT_VERSION` (build_all.py, build_font_mod.sh) and
+`kFontVersion` (mods.cpp).
 
 ## Checks
 

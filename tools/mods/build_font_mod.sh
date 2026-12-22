@@ -3,9 +3,9 @@
 # (Enzo's choice for the FE10 port), Japanese glyphs with Hiragino Sans, 4x sheets.
 #   tools/mods/build_font_mod.sh [OUTDIR]   (default build/mods/sharp-font)
 # Fonts: talk.gcf, alpha.gcf, bigkana.gcf (loaded from system.cmp at boot, so the mod ships a
-# rebuilt system.cmp with them) and Fonts/system.cms (loose). fe_font.gcf (decorative script
-# initials) stays original. SCALE=8 for 8x sheets (4K); JP / LATIN pick other vector fonts
-# (Linux: no Palatino / Hiragino). Needs Pillow (the upscale venv): PY=... to override.
+# rebuilt system.cmp with them) and Fonts/system.cms (loose). fe_font.gcf (the Ancient
+# Language script) stays; its sheets are traced from the game's own glyphs (font_trace.py). SCALE=8 for 8x sheets (4K); JP / LATIN pick other vector fonts
+# (Linux: no Palatino / Hiragino). Needs Pillow and numpy (the upscale venv): PY=... to override.
 set -e
 cd "$(dirname "$0")/../.."
 OUT=${1:-build/mods/sharp-font}
@@ -22,6 +22,7 @@ mkdir -p "$OUT"
 for f in alpha.gcf bigkana.gcf system.cms; do
     "$PY" tools/mods/font_build.py "$FILES/Fonts/$f" "$OUT" "$JP" --latin "$LATIN" --keep-advance --scale ${SCALE:-4}
 done
+"$PY" tools/mods/font_trace.py "$FILES/Fonts/fe_font.gcf" "$OUT"
 python3 tools/mods/pack_replace.py "$FILES/system.cmp" "$OUT/files/system.cmp" \
     Fonts/talk.gcf="$OUT/files/Fonts/talk.gcf" Fonts/alpha.gcf="$OUT/files/Fonts/alpha.gcf" \
     Fonts/bigkana.gcf="$OUT/files/Fonts/bigkana.gcf"
@@ -29,5 +30,6 @@ cat > "$OUT/mod.ini" <<INI
 [mod]
 name = Sharp Font
 description = Game fonts redrawn (Palatino, Japanese in Hiragino Sans), ${SCALE:-4}x
+version = 2
 INI
 echo "built $OUT"

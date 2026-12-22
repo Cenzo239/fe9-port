@@ -10,7 +10,8 @@ DISC     the disc image (.iso, or a compressed one) or extracted disc the app us
 MODSDIR  <user dir>/mods; each mod is written to a temporary folder next to its final one and
          moved in place when it is complete, so a cancelled build leaves the old mod as it was
 font     sharp-font: the game fonts redrawn with --latin / --jp (macOS default: Palatino and
-         Hiragino Sans, Enzo's choice; elsewhere fonts the package ships)
+         Hiragino Sans, Enzo's choice; elsewhere fonts the package ships); the Ancient Language
+         script is traced from the game's own glyphs (font_trace.py)
 icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
          is the unpacked Kenney folder or the pre-rendered PNG glyphs the package ships)
 battle   battle-models: battle models on the map
@@ -42,6 +43,9 @@ STEPS = {
     'icons': ('button-icons', 'Controller button icons', ['window/']),
     'battle': ('battle-models', 'Battle models on the map', None),   # None: the whole disc
 }
+# mod.ini "version" of sharp-font: the mod menu offers an update for a lower one (kFontVersion in
+# port/dol-extra/mods.cpp). 2: with the Ancient Language script
+FONT_VERSION = 2
 FONT_DEFAULTS = {
     'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc'),
 }
@@ -93,15 +97,17 @@ def build_font(files, out, a):
     fb = os.path.join(HERE, 'font_build.py')
     jobs = [('Fonts/talk.gcf', [])] + [('Fonts/' + f, ['--keep-advance']) for f in ('alpha.gcf', 'bigkana.gcf', 'system.cms')]
     for k, (f, extra) in enumerate(jobs):
-        say('PROGRESS font %d %d' % (k, len(jobs) + 1))
+        say('PROGRESS font %d %d' % (k, len(jobs) + 2))
         run('font', [fb, os.path.join(files, f), out, jp, '--latin', latin, '--scale', '4'] + extra)
-    say('PROGRESS font %d %d' % (len(jobs), len(jobs) + 1))
+    say('PROGRESS font %d %d' % (len(jobs), len(jobs) + 2))
+    run('font', [os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts', 'fe_font.gcf'), out])
+    say('PROGRESS font %d %d' % (len(jobs) + 1, len(jobs) + 2))
     run('font', [os.path.join(HERE, 'pack_replace.py'), os.path.join(files, 'system.cmp'),
                  os.path.join(out, 'files', 'system.cmp')] +
         ['Fonts/%s=%s' % (f, os.path.join(out, 'files', 'Fonts', f)) for f in ('talk.gcf', 'alpha.gcf', 'bigkana.gcf')])
     with open(os.path.join(out, 'mod.ini'), 'w', encoding='utf-8') as f:
-        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 4x\n'
-                % os.path.splitext(os.path.basename(latin))[0])
+        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 4x\nversion = %d\n'
+                % (os.path.splitext(os.path.basename(latin))[0], FONT_VERSION))
 
 
 def build_icons(files, out, a, work):
