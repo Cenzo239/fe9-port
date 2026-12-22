@@ -998,34 +998,27 @@ void fe9_rows_textures(GRows& r) {
         if (m.id != "sharp-font") continue;
         r.push_back(grow_toggle("Sharp font", "mods.sharp-font", "The game's fonts redrawn sharp. Takes effect after a restart.", 1));
     }
-    const char* hd = fe9_setting("mods.hd_folder");
-    const bool haveHd = hd && *hd;
-    GRow load = grow_action("Load HD Textures", [] { fe9_modbuild_choose_hd(); },
-                            std::string("Choose the folder of an HD texture pack (Dolphin format, tex1_ files). ") +
-                                (haveHd ? std::string("Now: ") + hd : std::string("No folder chosen yet.")));
-    load.enabled = !fe9_modbuild_choosing();
-    r.push_back(load);
-    if (haveHd)
-        for (Mod& m : gMods)
-            if (m.id == kHdFolderMod)
-                r.push_back(grow_toggle("HD texture folder", "mods.hd-folder", std::string("Your HD texture pack: ") + hd, 1));
 }
 
+/* Mods page: the mods of the mods folder, the battle models with what belongs to them (indented
+   below their switch), a build entry only for what is missing, the folder itself */
 void fe9_rows_mods(GRows& r) {
+    std::error_code ec;
+    auto have = [&](const char* id) { return fs::is_directory(fs::path(gModsRoot) / id, ec); };
     bool battle = false;
-    std::vector<Mod*> order;   /* the battle models last, next to their settings */
+    for (const Mod& m : gMods) battle |= m.id == "battle-models";
+    std::vector<Mod*> order;   /* the battle models last, with their rows below them */
     for (Mod& m : gMods)
         if (m.id != "battle-models") order.push_back(&m);
-        else battle = true;
     for (Mod& m : gMods)
         if (m.id == "battle-models") order.push_back(&m);
     for (Mod* mp : order) {
         Mod& m = *mp;
-        if (texturesMod(m.id)) continue;   /* on the Textures page */
+        if (texturesMod(m.id) || m.id == "hd-textures") continue;   /* switched on the Textures page */
         GRow t;
         t.kind = GRow::Toggle;
-        t.label = m.id == "hd-textures" ? "HD textures" : m.id == "hd-folder" ? "HD texture folder" : m.id == "sharp-font" ? "Sharp font" : m.id == "battle-models" ? "Battle models on the map"
-                : m.id == "button-icons" ? "Button icons" : m.id;
+        t.label = m.id == "hd-textures" ? "HD textures" : m.id == "hd-folder" ? "HD texture folder" : m.id == "battle-models" ? "Battle models on the map"
+                : m.id;
         t.names = {"Off", "On"};
         t.cur = modOn(m) ? 1 : 0;
         std::string id = m.id;
@@ -1035,26 +1028,57 @@ void fe9_rows_mods(GRows& r) {
         };
         size_t n = 0;
         for (int c = 0; c < kNumCats; c++) n += m.group[c].registrations.size();
-        bool files = m.hasFiles || m.id == "battle-models";
         t.help = m.id == "hd-textures" ? "The upscaled texture pack (4x)."
-               : m.id == "sharp-font" ? "The game's fonts redrawn sharp. Takes effect after a restart."
                : m.id == "battle-models" ? "Units on the map shown with their battle models. Takes effect after a restart."
-               : std::string("Mod folder ") + m.id + (files ? " (game files: after a restart)." : ".");
+               : std::string("Mod folder ") + m.id + (m.hasFiles ? " (game files: after a restart)." : ".");
         if (n) t.help += " " + std::to_string(n) + " textures active.";
         r.push_back(t);
     }
-    r.push_back(grow_section("Battle Models Settings", "Battle Models Settings",
-                             "Size, weapons and motions of the battle models on the map."));
-    r.push_back(grow_action(battle ? "Regenerate Battle Models" : "Generate Battle Models", [] {
-        gMenu = false;
-        fe9_modbuild_build("battle");
-    }, battle ? "Builds the battle models on the map again from your disc (a few minutes, then a restart)."
-              : "Builds the battle models on the map from your disc (a few minutes, then a restart)."));
-    r.push_back(grow_action("Build Mods from Disc...", [] {
-        gMenu = false;
-        fe9_modbuild_show();
-    }, "Builds the sharp font, the controller button icons and the battle models from your own disc."));
-    r.push_back(grow_info("Folder: " + gModsRoot));
+    if (battle) {
+        GRow s = grow_section("Battle Model Settings", "Battle Models Settings",
+                              "Size, weapons and motions of the battle models on the map.");
+        s.indent = 1;
+        r.push_back(s);
+        GRow g = grow_action("Regenerate Battle Models", [] {
+            gMenu = false;
+            fe9_modbuild_build("battle");
+        }, "Builds the battle models on the map again from your disc (a few minutes, then a restart).");
+        g.indent = 1;
+        r.push_back(g);
+    } else {   /* the switch greyed out until the models are there */
+        GRow t;
+        t.kind = GRow::Toggle;
+        t.label = "Battle models on the map";
+        t.names = {"Off", "On"};
+        t.cur = 0;
+        t.enabled = false;
+        t.help = "Units on the map shown with their battle models. Generate them first (below).";
+        r.push_back(t);
+        GRow g = grow_action("Generate Battle Models", [] {
+            gMenu = false;
+            fe9_modbuild_build("battle");
+        }, "Builds the battle models on the map from your disc (a few minutes, then a restart).");
+        g.indent = 1;
+        r.push_back(g);
+    }
+    /* the other mods made from the disc, one package: only while a part of it is not there */
+    if (!have("sharp-font") || !have("button-icons"))
+        r.push_back(grow_action("Build HD Sharp Font and HD Button Icons", [] {
+            gMenu = false;
+            fe9_modbuild_build("font,icons");
+        }, "The game's fonts redrawn sharp, and the Xbox, PlayStation and Switch button icons. Built from your disc, "
+           "then a restart."));
+    /* a folder of the player's own: an HD texture pack, used in place (the mod "hd-folder") */
+    const char* hd = fe9_setting("mods.hd_folder");
+    const bool haveHd = hd && *hd;
+    GRow set = grow_action("Set Mod Folder...", [] { fe9_modbuild_choose_hd(); },
+                           std::string("A folder with your HD texture pack (Dolphin format, tex1_ files), used right from "
+                                       "there. ") +
+                               (haveHd ? std::string("Now: ") + hd : std::string("No folder chosen yet.")));
+    set.enabled = !fe9_modbuild_choosing();
+    r.push_back(set);
+    r.push_back(grow_action("Show Mod Folder in " FE9_FILE_MANAGER, [] { fe9_reveal_folder(gModsRoot); },
+                            "Put your own mods here, one folder each. " + gModsRoot));
 }
 
 void fe9_rows_battle_models(GRows& r) {

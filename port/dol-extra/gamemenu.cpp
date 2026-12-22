@@ -1135,8 +1135,9 @@ void drawAndHandle(bool ui, bool input = true) {
         if (on) bar(x0 + 22, top, x1 - 12, top + rowH, kBar);
         float ty = top + (rowH - gFont.lineH * sc) * 0.5f;
         uint32_t lc = !r.enabled ? kGrey : kWhite;
-        float lw = r.names.empty() ? valR - labelX : valR - labelX - valW - 8;
-        text(labelX, ty, sc, ellipsize(lines[i][0], sc, lw), lc);
+        const float lx = labelX + r.indent * 22.f;
+        float lw = (r.names.empty() ? valR - labelX : valR - labelX - valW - 8) - (lx - labelX);
+        text(lx, ty, sc, ellipsize(lines[i][0], sc, lw), lc);
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
             std::string val = toGame(r.cur >= 0 && r.cur < (int)r.names.size() ? r.names[r.cur] : "");
             val = ellipsize(val, sc, valW - 24);

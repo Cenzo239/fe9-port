@@ -32,6 +32,7 @@ struct GRow {
     std::string help;        /* shown at the bottom while the row is selected */
     bool enabled = true;
     bool warn = false;       /* Info: highlighted note (restart needed ...) */
+    int indent = 0;          /* steps to the right: the row belongs to the row above */
 };
 using GRows = std::vector<GRow>;
 
@@ -42,6 +43,14 @@ GRow grow_choice(const std::string& label, const char* key, std::vector<std::str
                  std::vector<std::string> names, const std::string& help, const char* def = nullptr);
 GRow grow_action(const std::string& label, std::function<void()> act, const std::string& help = {});
 GRow grow_section(const std::string& label, const char* page, const std::string& help);
+#ifdef _WIN32
+#define FE9_FILE_MANAGER "Explorer"
+#elif defined(__linux__)
+#define FE9_FILE_MANAGER "the file manager"
+#else
+#define FE9_FILE_MANAGER "Finder"
+#endif
+void fe9_reveal_folder(const std::string& dir);   /* savetransfer.cpp: Finder / Explorer / file manager */
 
 /* page builders, each in the file that owns the state */
 void fe9_rows_graphics(GRows& r);    /* mods.cpp */

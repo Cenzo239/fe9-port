@@ -71,8 +71,8 @@ the menu the same way, so it can be tested and screenshotted without a window.
 
 ## Pages and navigation
 
-Main page "Mod Settings": Graphics, Textures (categories, Load HD Textures, sharp font, button
-icons), Mods (Battle Models Settings, Generate / Regenerate Battle Models, Build Mods from Disc),
+Main page "Mod Settings": Graphics, Textures (categories, sharp font, button
+icons), Mods (Battle Model Settings and Regenerate Battle Models indented below their switch, or the switch greyed out with Generate Battle Models below it; Set Mod Folder (HD texture pack folder); Build HD Sharp Font and HD Button Icons while missing; Show Mod Folder),
 Speed (turbo + scene speeds), Text and Battles (text, danger zone), Rewind (with "Rewind now" during the
 player phase), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
 Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Advanced View. Each page is a list of rows (Section, Toggle, Choice,

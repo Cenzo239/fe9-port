@@ -75,6 +75,9 @@ Step gSteps[] = {
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
+/* all three from an .nkit.iso on an Apple-silicon Mac: 3 minutes, 134 MB (battle models 108 MB,
+   sharp font 25 MB, button icons 1 MB); slower computers take longer */
+const char kBuildCost[] = "Takes 3 to 10 minutes, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
@@ -504,9 +507,9 @@ void hdRow() {
     takeChosen();
     const char* hd = fe9_setting("mods.hd_folder");
     const bool have = hd && *hd;
-    fe9ui::heading("HD textures (your own pack)");
-    fe9ui::hint("Choose the unpacked folder of your pack, for example hd-textures. Any name works: the game looks for "
-                "Dolphin texture files (tex1_...) in it and its subfolders. It is used in place, not copied.");
+    fe9ui::heading("Mod folder (optional)");
+    fe9ui::hint("Put your mods in it, for example an HD texture pack (Dolphin format, tex1_ files): read right from "
+                "this folder, nothing is copied, no extra disk space.");
     if (have) fe9ui::text(hd);
     ImGui::BeginDisabled(gChoosing.load());
     if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
@@ -533,21 +536,33 @@ bool draw(bool setup) {
     bool leave = false;
     if (phase == 0) {
         fe9ui::beginPanel("Mods from your disc", setup);
-        fe9ui::text("These extras are made from your own copy of the game and saved only on this computer. "
-                    "You can switch each one on or off in the mod menu (F1) later.");
+        fe9ui::text("These extras are made from your own copy of the game and saved only on this computer.");
+        fe9ui::hint(kBuildCost);
         fe9ui::gap(4);
         bool any = false;
-        for (auto& s : gSteps) {
+        /* the sharp font and the button icons are one choice (one package) */
+        auto box = [&](Step& s, const char* title, const char* about) {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * fe9ui::scale(), 3 * fe9ui::scale()));
-            ImGui::Checkbox(s.title, &s.want);
+            ImGui::Checkbox(title, &s.want);
             ImGui::PopStyleVar();
             ImGui::Indent();
-            fe9ui::hint(s.about);
+            fe9ui::hint(about);
             ImGui::Unindent();
-            any |= s.want;
-        }
+        };
+        box(gSteps[2], "Battle models on the map",
+            "See every unit in full battle detail on the map: the quality-enhanced battle models, with their "
+            "weapons, stand and walk on the map in place of the small map figures.");
+        box(gSteps[0], "HD sharp font and HD button icons",
+            "Crisp text at any resolution, and Xbox, PlayStation or Switch buttons in the prompts.");
+        gSteps[1].want = gSteps[0].want;
+        for (auto& s : gSteps) any |= s.want;
         fe9ui::gap(6);
         hdRow();
+        if (setup) {   /* the same choices come back later (Mods page) */
+            fe9ui::gap(3);
+            fe9ui::hint("Everything here can be changed later in the mod menu: press F1, or Select on your "
+                        "controller. Prefer the original game? Just turn the mods off there.");
+        }
         fe9ui::beginFooter();
         if (any) {
             if (fe9ui::footerButton("Build Mods", fe9ui::Primary) || fe9ui::autoPress("build")) start();
@@ -633,7 +648,7 @@ std::string fe9_modbuild_font(void) {
 void fe9_modbuild_frame(int frame) {
     static const char* test = getenv("FE9_MODBUILD_AUTO");   /* "open": the window without the menu */
     if (test && frame == 600 && strstr(test, "open")) gOpen = true;
-    takeChosen();   /* the mod menu's "Load HD Textures" (fe9_modbuild_choose_hd) */
+    takeChosen();   /* the mod menu's "Set Mod Folder" (fe9_modbuild_choose_hd) */
     if (!gOpen.load()) return;
     fe9ui::Look look;
     if (draw(false)) gOpen = false;
@@ -658,7 +673,7 @@ void fe9_modbuild_build(const char* only) {
     gOpen = true;
     start();
 }
-/* the mod menu's "Load HD Textures": the folder chooser alone (the result is taken by
+/* the mod menu's "Set Mod Folder" (Mods page): the folder chooser alone (the result is taken by
    fe9_modbuild_frame) */
 void fe9_modbuild_choose_hd(void) { chooseHd(); }
 int fe9_modbuild_choosing(void) { return gChoosing.load() ? 1 : 0;

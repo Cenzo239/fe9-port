@@ -55,14 +55,16 @@ fullscreen), on every platform:
 1. "Your game disc", when no usable disc is stored: disc image or extracted folder (the system's
    file dialog, off the main thread), checked as before (GFEE01, SHA-1 of main.dol); what is wrong
    with a choice is shown on the page. Stored as settings.ini `disc`.
-2. "Mods from your disc", when settings.ini `mods.setup` is unset: builds the mods, then the game
-   starts with them, without a restart. Skip starts the game without them. Closing the window
+2. "Mods from your disc", when settings.ini `mods.setup` is unset: two choices, battle models on
+   the map and HD sharp font with HD button icons (one package), and the mod folder (an HD texture pack
+   read in place). All of it took 3 minutes and 134 MB on an Apple-silicon Mac (2026-12-22).
+   Builds the mods, then the game starts with them, without a restart. Skip starts the game without them. Closing the window
    during a build stops the builder, and the page comes again at the next start.
 
 Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
 Alt+Return, Cmd+F on the Mac) switches and the choice is kept (Escape is "back" in the
 game, P7_APP.md). Later starts go straight to the game. The mod menu opens page 2 as a window in the game
-(Mods > Build Mods from Disc... or Generate Battle Models; Textures > Load HD Textures opens only
+(Mods > Generate Battle Models or Build HD Sharp Font and HD Button Icons; Mods > Set Mod Folder opens only
 the folder chooser), with "Restart Now" afterwards.
 
 Automated runs (FE9_RUN_SECONDS, FE9_QUIT_FRAME, FE9_PAD_SCRIPT, FE9_INPUT_SIM, FE9_SHOT) show no
