@@ -362,6 +362,7 @@ extern "C" void fe9_os_fault_poll(uintptr_t pc);   /* os_dol.cpp */
 static bool sCrashSet;
 /* crashreport.cpp: report folder, crash alert, "try to continue" (weak: the M1 targets link
    without it) */
+extern "C" __attribute__((weak)) void fe9_crash_smashed(void* ra) { (void)ra; }
 #ifdef _WIN32
 extern "C" {
 __attribute__((weak)) void fe9_crash_init(void) {}

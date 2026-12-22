@@ -9,7 +9,8 @@
        dump), a copy of the saves (card_a/) and settings.ini;
      - shows an alert with the reason and the report path instead of the window just
        vanishing (macOS: CFUserNotification, Linux: SDL message box, Windows: message box; the
-       game binary run again as `fe9_host --fe9-crash-dialog ...`);
+       game binary run again as `fe9_host --fe9-crash-dialog ...`). Its "Report on GitHub" opens a
+       prepared issue in the browser (crashissue.h); the game itself sends nothing;
      - macOS and Linux: for a plain data access through a bad pointer (a load or store in game
        code: the classic 32-bit value used as a pointer) or a call through a bad function
        pointer, asks whether to try to continue: the access is skipped (a load gives 0, a store
@@ -25,11 +26,39 @@
    FE9_CRASH_DIALOG=0/1 overrides. Non-interactive runs (tests) keep the old behaviour:
    the log output and exit code are unchanged, only report.txt is written in addition.
    FE9_CRASH_CONTINUE=1 continues a continuable fault without asking (tests);
-   FE9_CRASH_TEST=FRAME:KIND provokes one (read, write, null, call, abort). */
+   FE9_CRASH_TEST=FRAME:KIND provokes one (read, write, null, call, abort, smash). */
 #include "fe9/mods.h"
+#include "crashissue.h"
 
 extern "C" const char* fe9_user_dir(void);   /* app_mac.cpp */
 extern "C" const char* fe9_card_dir(void);   /* card_dol.cpp: the memory card folder */
+extern "C" void __stack_chk_fail(void);      /* os_dol.cpp */
+
+/* the return address into the function whose stack guard was overwritten (os_dol.cpp
+   __stack_chk_fail, which then calls abort()) */
+static void* gSmashed;
+extern "C" void fe9_crash_smashed(void* ra) { gSmashed = (char*)ra - 1; }   /* the call is the function's last instruction: ra itself is the next function */
+
+/* The alert process, "Report on GitHub": writes DIR/report_public.txt and returns the address of
+   the prepared issue. Not in the crashed game: this one is healthy and may use the heap. */
+static std::string prepareIssue(const std::string& dir, const std::string& system, const std::vector<std::string>& names) {
+    std::string text;
+    if (!dir.empty())
+        if (FILE* f = fopen((dir + "/report.txt").c_str(), "rb")) {
+            char b[4096];
+            size_t n;
+            while ((n = fread(b, 1, sizeof b, f)) > 0) text.append(b, n);
+            fclose(f);
+        }
+    const std::string pub = crashissue::publicReport(text, system, names);
+    bool written = false;
+    if (!text.empty())
+        if (FILE* f = fopen((dir + "/report_public.txt").c_str(), "wb")) {
+            written = fwrite(pub.data(), 1, pub.size(), f) == pub.size();
+            written = fclose(f) == 0 && written;
+        }
+    return crashissue::issueUrl(pub, system, names, written);
+}
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -117,6 +146,7 @@ const char* excName(int code) {
 }
 
 void classify(char* b, size_t n, int sig, uintptr_t a, uintptr_t pc, DWORD exCode) {
+    if (sig == SIGABRT && gSmashed) { snprintf(b, n, "a function wrote past the end of a local buffer (stack overrun)"); return; }
     if (sig == SIGABRT) { snprintf(b, n, "the port stopped on an internal check (abort)"); return; }
     if (sig == SIGILL || exCode == EXCEPTION_ILLEGAL_INSTRUCTION || exCode == EXCEPTION_BREAKPOINT) {
         snprintf(b, n, "a trap / illegal instruction (code %#lx)", (unsigned long)exCode);
@@ -373,6 +403,7 @@ __attribute__((noinline)) void fe9_crash_test(const char* kind) {
     }
     else if (!strcmp(kind, "call")) fprintf(stderr, "fe9: crash test call gave %d\n", ((int (*)(void))(uintptr_t)bad)());
     else if (!strcmp(kind, "abort")) abort();
+    else if (!strcmp(kind, "smash")) __stack_chk_fail();
     fprintf(stderr, "fe9: crash test '%s' continued\n", kind);
 }
 
@@ -410,6 +441,7 @@ void fe9_crash_fatal(int sig, void* si, void* uc) {
 #else
     uintptr_t pc = er ? (uintptr_t)er->ExceptionAddress : 0;
 #endif
+    if (sig == SIGABRT && gSmashed) pc = (uintptr_t)gSmashed;
     char what[512], cls[300];
     classify(cls, sizeof cls, sig, faultAddr, pc, exCode);
     snprintf(what, sizeof what, "%s at %#llx", cls, (unsigned long long)pc);
@@ -432,7 +464,10 @@ void fe9_crash_fatal(int sig, void* si, void* uc) {
         snprintf(msg, sizeof msg,
                  "The game ran into an error it cannot recover from and has to close:\n%s.\n\n"
                  "A crash report was saved to:\n%s\n\n"
-                 "Open the crash report folder in Explorer?",
+                 "Yes: report it on GitHub. Opens the folder and a prepared bug report in your browser; "
+                 "nothing is sent until you submit it there.\n"
+                 "No: only open the crash report folder.\n"
+                 "Cancel: close.",
                  what, dir[0] ? dir : "(could not be written)");
         if (!spawnDialog("Path of Radiance has crashed", msg, dir)) fprintf(stderr, "fe9: crash alert not shown (error %lu)\n", GetLastError());
     }
@@ -453,20 +488,40 @@ int fe9_crash_dialog_main(int argc, char** argv) {
             Sleep((DWORD)(uintptr_t)ms);
             ExitProcess(0);
         }, (LPVOID)(uintptr_t)(atof(t) * 1000), 0, nullptr));
-    int r = MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNO : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
-    bool first = (r == IDYES || r == IDOK);
+    const bool test = getenv("FE9_CRASH_ISSUE_TEST") != nullptr;   /* no box: write the public report, print the address */
+    int r = test ? IDYES
+                 : MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNOCANCEL : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     if (!fatal) {
-        printf("%s", first ? "Continue" : "Quit");
+        printf("%s", r == IDOK ? "Continue" : "Quit");
         fflush(stdout);
+        return 0;
     }
-    if (fatal && first && argv[5][0]) {
-        HMODULE sh = LoadLibraryA("shell32.dll");
-        if (sh) {
-            using ShellExecFn = HINSTANCE(WINAPI*)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
-            auto pExec = (ShellExecFn)GetProcAddress(sh, "ShellExecuteA");
-            if (pExec) pExec(nullptr, "open", argv[5], nullptr, nullptr, SW_SHOWNORMAL);
+    if (r != IDYES && r != IDNO) return 0;
+    std::string url;
+    if (r == IDYES) {
+        std::vector<std::string> names;
+        crashissue::addName(names, getenv("USERNAME"));
+        crashissue::addName(names, getenv("COMPUTERNAME"));
+        char sys[64] = "Windows";
+        using RtlFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+        OSVERSIONINFOW vi{};
+        vi.dwOSVersionInfoSize = sizeof vi;
+        HMODULE nt = GetModuleHandleA("ntdll.dll");
+        if (auto pVer = nt ? (RtlFn)(void*)GetProcAddress(nt, "RtlGetVersion") : nullptr; pVer && pVer(&vi) == 0)
+            snprintf(sys, sizeof sys, "Windows %lu.%lu.%lu x86-64", vi.dwMajorVersion, vi.dwMinorVersion, vi.dwBuildNumber);
+        url = prepareIssue(argv[5], sys, names);
+        if (test) {
+            printf("%s\n", url.c_str());
+            return 0;
         }
     }
+    HMODULE sh = LoadLibraryA("shell32.dll");
+    using ShellExecFn = HINSTANCE(WINAPI*)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
+    auto pExec = sh ? (ShellExecFn)(void*)GetProcAddress(sh, "ShellExecuteA") : nullptr;
+    if (!pExec) return 0;
+    /* the folder first: it is there also without a browser */
+    if (argv[5][0]) pExec(nullptr, "open", argv[5], nullptr, nullptr, SW_SHOWNORMAL);
+    if (!url.empty()) pExec(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     return 0;
 }
 
@@ -485,7 +540,9 @@ int fe9_crash_dialog_main(int argc, char** argv) {
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <pwd.h>
 #include <sys/ucontext.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -494,6 +551,7 @@ int fe9_crash_dialog_main(int argc, char** argv) {
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach-o/dyld.h>
+#include <sys/sysctl.h>
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX
 #include <CoreFoundation/CoreFoundation.h>
@@ -665,6 +723,7 @@ void sym(char* b, size_t n, uintptr_t pc) {
 
 /* the code site of a fault: pc, or for a call through a bad pointer the caller (lr) */
 void siteName(char* b, size_t n, uintptr_t fault, ucontext_t* uc) {
+    if (gSmashed) { sym(b, n, (uintptr_t)gSmashed); return; }
     if (!uc) { snprintf(b, n, "?"); return; }
     uintptr_t pc = (uintptr_t)UC_PC(uc);
     if (fault == pc) {
@@ -687,6 +746,7 @@ const char* sigName(int sig) {
 }
 /* what the faulting address looks like, for the report and the dialog */
 void classify(char* b, size_t n, int sig, uintptr_t a, uintptr_t pc) {
+    if (sig == SIGABRT && gSmashed) { snprintf(b, n, "a function wrote past the end of a local buffer (stack overrun)"); return; }
     if (sig == SIGABRT) { snprintf(b, n, "the port stopped on an internal check (abort; see the log lines below)"); return; }
     if (sig == SIGTRAP || sig == SIGILL) { snprintf(b, n, "a trap / illegal instruction (an assertion or an unreachable path)"); return; }
     if (sig == SIGFPE) { snprintf(b, n, "an arithmetic error"); return; }
@@ -981,7 +1041,8 @@ pid_t spawnDialog(const char* dir, const char* kind, const char* title, const ch
     static const char* const kPass[] = {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "HOME", "USER", "LANG",
                                         "LC_ALL", "LC_MESSAGES", "LANGUAGE", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP",
                                         "XDG_SESSION_TYPE", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-                                        "DESKTOP_SESSION", "KDE_FULL_SESSION", "KDE_SESSION_VERSION"};
+                                        "DESKTOP_SESSION", "KDE_FULL_SESSION", "KDE_SESSION_VERSION",
+                                        "LD_LIBRARY_PATH"};   /* AppImage: this program's own libraries (AppRun) */
     constexpr int nPass = sizeof kPass / sizeof *kPass;
     static char pass[nPass][1024];
     const char* env[5 + nPass + 1] = {envN, envU, envE, envT, "PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"};
@@ -1095,6 +1156,7 @@ __attribute__((noinline)) void fe9_crash_test(const char* kind) {
     }
     else if (!strcmp(kind, "call")) fprintf(stderr, "fe9: crash test call gave %d\n", ((int (*)(void))(uintptr_t)bad)());
     else if (!strcmp(kind, "abort")) abort();
+    else if (!strcmp(kind, "smash")) __stack_chk_fail();
     fprintf(stderr, "fe9: crash test '%s' continued\n", kind);
 }
 void fe9_crash_frame(int frame) {
@@ -1138,6 +1200,8 @@ int fe9_crash_try_continue(int sig, siginfo_t* si, void* ucv) {
                      "The game tried to %s an invalid address (%#lx) in %s.\n\n"
                      "It can try to keep going by skipping this access, but the game may behave strangely or crash later. "
                      "If you continue, do not save over your good files: use another file or slot.\n\n"
+                     "\"Quit and Report\" opens a prepared bug report on GitHub in your browser. "
+                     "Nothing is sent until you submit it there.\n\n"
                      "Report: %s",
                      verb, (unsigned long)(a - fe9_win < 0x100000000ull ? a - fe9_win : a), s,
                      dir[0] ? dir : "(could not be written)");
@@ -1222,7 +1286,8 @@ void fe9_crash_fatal(int sig, siginfo_t* si, void* ucv) {
         snprintf(msg, sizeof msg,
                  "The game ran into an error it cannot recover from and has to close:\n%s.\n\n"
                  "A crash report was saved to:\n%s\n\n"
-                 "Please send that folder (report.txt is the important part) so the bug can be fixed. "
+                 "\"Report on GitHub\" opens a prepared bug report in your browser. "
+                 "Nothing is sent until you submit it there. "
                  "Progress since your last save is lost.",
                  what, dir[0] ? dir : "(could not be written)");
         spawnDialog(dir, "fatal", "Path of Radiance has crashed", msg, nullptr);
@@ -1238,22 +1303,94 @@ const char* fe9_crash_last_report(void) { return gLastReport; }
 
 #if defined(__linux__)
 /* KDE: the alert as a kdialog (SDL's own box there is a plain X11 window; on GNOME SDL uses
-   zenity). Returns 1 for the first button, 0 for the other or a closed box, -1 without kdialog. */
-static int kdialogAlert(const char* title, const char* msg, const char* b0, const char* b1) {
+   zenity). Returns the button: 0 the first, 1 Quit or a closed box, 2 the report, -1 without kdialog. */
+static int kdialogAlert(const char* title, const char* msg, const char* b0, const char* b1, const char* b2) {
     const char* desk = getenv("XDG_CURRENT_DESKTOP");
     if (!desk || !strstr(desk, "KDE")) return -1;
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
         dup2(2, 1);   /* our stdout carries the answer */
-        execlp("kdialog", "kdialog", "--title", title, "--yes-label", b0, "--no-label", b1, "--warningyesno", msg, (char*)nullptr);
+        execlp("kdialog", "kdialog", "--title", title, "--yes-label", b0, "--no-label", b2, "--cancel-label", b1,
+               "--warningyesnocancel", msg, (char*)nullptr);
         _exit(127);
     }
     int st = 0;
     while (waitpid(pid, &st, 0) < 0)
         if (errno != EINTR) return -1;
-    if (!WIFEXITED(st) || WEXITSTATUS(st) > 2) return -1;   /* 0 yes, 1 no, 2 closed */
-    return WEXITSTATUS(st) == 0;
+    if (!WIFEXITED(st) || WEXITSTATUS(st) > 2) return -1;   /* 0 yes, 1 no, 2 cancel or closed */
+    static const int button[] = {0, 2, 1};
+    return button[WEXITSTATUS(st)];
+}
+#endif
+
+#if FE9_CR_DIALOG
+/* "macOS 26.1 arm64" / "Fedora Linux 43 (x86_64)"; not uname's node name, which is the computer's */
+static std::string systemName() {
+    struct utsname u;
+    const std::string arch = uname(&u) == 0 ? u.machine : "?";
+#ifdef __APPLE__
+    char v[64] = "";
+    size_t n = sizeof v - 1;
+    sysctlbyname("kern.osproductversion", v, &n, nullptr, 0);
+    std::string s = "macOS " + std::string(v) + " " + arch;
+    if (CFBundleRef b = CFBundleGetMainBundle())
+        if (CFTypeRef t = CFBundleGetValueForInfoDictionaryKey(b, CFSTR("CFBundleShortVersionString")); t && CFGetTypeID(t) == CFStringGetTypeID()) {
+            char bv[32];
+            if (CFStringGetCString((CFStringRef)t, bv, sizeof bv, kCFStringEncodingUTF8)) s += ", app " + std::string(bv);
+        }
+    return s;
+#else
+    std::string s = "Linux";
+    if (FILE* f = fopen("/etc/os-release", "r")) {
+        char l[256];
+        while (fgets(l, sizeof l, f))
+            if (!strncmp(l, "PRETTY_NAME=", 12)) {
+                s = l + 12;
+                while (!s.empty() && strchr("\"\n", s.back())) s.pop_back();
+                if (!s.empty() && s[0] == '"') s.erase(0, 1);
+            }
+        fclose(f);
+    }
+    return s + " " + arch;
+#endif
+}
+/* the folder and the prepared issue. In a process of its own: the game may wait for this one, and
+   xdg-open can stay until the browser closes. The folder comes first, it is there without a browser. */
+static void openReportAndIssue(const char* dir) {
+    std::vector<std::string> names;
+    if (struct passwd* pw = getpwuid(getuid())) {
+        crashissue::addName(names, pw->pw_name);
+        crashissue::addName(names, pw->pw_gecos);
+    }
+    char host[256] = "";
+    if (gethostname(host, sizeof host - 1) == 0) {
+        if (char* dot = strchr(host, '.')) *dot = 0;
+        if (strcmp(host, "localhost")) names.push_back(host);
+    }
+    const std::string url = prepareIssue(dir, systemName(), names);
+    if (getenv("FE9_CRASH_ISSUE_TEST")) {
+        printf("%s\n", url.c_str());
+        return;
+    }
+    const std::string rep = std::string(dir) + "/report_public.txt";
+#ifdef __APPLE__
+    const char* folder[] = {"/usr/bin/open", "-R", rep.c_str(), nullptr};
+    const char* page[] = {"/usr/bin/open", url.c_str(), nullptr};
+#else
+    const char* folder[] = {"xdg-open", dir, nullptr};
+    const char* page[] = {"xdg-open", url.c_str(), nullptr};
+#endif
+    for (const char** av : {folder, page}) {
+        if (av == folder && !dir[0]) continue;
+        if (fork() == 0) {
+            setsid();
+            if (int nul = open("/dev/null", O_RDWR); nul >= 0) dup2(nul, 0), dup2(nul, 1);   /* 1: the game reads the answer until it closes */
+            execvp(av[0], (char* const*)av);
+            _exit(127);
+        }
+        if (av == folder) usleep(700000);   /* the browser window ends up in front */
+    }
 }
 #endif
 
@@ -1262,23 +1399,27 @@ static int kdialogAlert(const char* title, const char* msg, const char* b0, cons
 int fe9_crash_dialog_main(int argc, char** argv) {
 #if defined(__linux__)
     if (argc < 6) return 2;
+    unsetenv("LD_LIBRARY_PATH");   /* only for the start of this program: kdialog, the file manager and the browser use the system's libraries */
     bool fatal = !strcmp(argv[2], "fatal");
-    SDL_MessageBoxButtonData bt[2] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, fatal ? "Show Report" : "Continue"},
+    const char* const b2 = fatal ? "Report on GitHub" : "Quit and Report";
+    SDL_MessageBoxButtonData bt[3] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, fatal ? "Show Report" : "Continue"},
+                                      {0, 2, b2},
                                       {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 1, "Quit"}};
     SDL_MessageBoxData d = {};
     d.flags = SDL_MESSAGEBOX_ERROR;
     d.title = argv[3];
     d.message = argv[4];
-    d.numbuttons = 2;
+    d.numbuttons = 3;
     d.buttons = bt;
-    int r = 1;
-    bool first;
-    if (getenv("FE9_CRASH_DIALOG_TIMEOUT") && atof(getenv("FE9_CRASH_DIALOG_TIMEOUT")) > 0) first = true;   /* tests */
-    else if (int k = kdialogAlert(d.title, d.message, bt[0].text, bt[1].text); k >= 0) first = k == 1;
-    else first = SDL_ShowMessageBox(&d, &r) && r == 0;
-    if (!fatal) printf("%s", first ? "Continue" : "Quit");
+    int r = 1;   /* 0 the first button, 1 Quit, 2 the report */
+    if (getenv("FE9_CRASH_ISSUE_TEST")) r = 2;
+    else if (getenv("FE9_CRASH_DIALOG_TIMEOUT") && atof(getenv("FE9_CRASH_DIALOG_TIMEOUT")) > 0) r = 0;   /* tests */
+    else if (int k = kdialogAlert(d.title, d.message, bt[0].text, "Quit", b2); k >= 0) r = k;
+    else if (!SDL_ShowMessageBox(&d, &r) || r < 0) r = 1;
+    if (!fatal) printf("%s", r == 0 ? "Continue" : "Quit");
     fflush(stdout);
-    if (fatal == first) {   /* fatal: "Show Report"; continue alert: "Quit": open the report folder */
+    if (r == 2) openReportAndIssue(argv[5]);
+    else if (fatal == (r == 0)) {   /* fatal: "Show Report"; continue alert: "Quit": open the report folder */
         const char* av[] = {"xdg-open", argv[5], nullptr};
         execvp(av[0], (char* const*)av);
     }
@@ -1287,18 +1428,23 @@ int fe9_crash_dialog_main(int argc, char** argv) {
     bool fatal = !strcmp(argv[2], "fatal");
     auto cf = [](const char* t) { return CFStringCreateWithCString(nullptr, t, kCFStringEncodingUTF8); };
     CFStringRef title = cf(argv[3]), msg = cf(argv[4]);
-    CFStringRef b0 = cf(fatal ? "Show Report" : "Continue"), b1 = cf("Quit");
+    CFStringRef b0 = cf(fatal ? "Show Report" : "Continue"), b1 = cf("Quit"),
+                b2 = cf(fatal ? "Report on GitHub" : "Quit and Report");
     CFOptionFlags r = kCFUserNotificationAlternateResponse;
     /* FE9_CRASH_DIALOG_TIMEOUT=N (tests): the alert closes after N s and counts as the
        right-hand button (Continue / Show Report) */
     double timeout = getenv("FE9_CRASH_DIALOG_TIMEOUT") ? atof(getenv("FE9_CRASH_DIALOG_TIMEOUT")) : 0;
-    SInt32 rc = CFUserNotificationDisplayAlert(timeout, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, title, msg, b0, b1,
-                                               nullptr, &r);
-    bool first = rc == 0 && ((r & 3) == kCFUserNotificationDefaultResponse ||
-                             (timeout > 0 && (r & 3) == kCFUserNotificationCancelResponse));
+    const bool test = getenv("FE9_CRASH_ISSUE_TEST") != nullptr;   /* no alert: write the public report, print the address */
+    SInt32 rc = test ? 0
+                     : CFUserNotificationDisplayAlert(timeout, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, title, msg, b0,
+                                                      b1, b2, &r);
+    bool first = !test && rc == 0 && ((r & 3) == kCFUserNotificationDefaultResponse ||
+                                      (timeout > 0 && (r & 3) == kCFUserNotificationCancelResponse));
+    bool report = test || (rc == 0 && (r & 3) == kCFUserNotificationOtherResponse);
     if (!fatal) printf("%s", first ? "Continue" : "Quit");
     fflush(stdout);
-    if (fatal == first) {   /* fatal: "Show Report"; continue alert: "Quit" */
+    if (report) openReportAndIssue(argv[5]);
+    else if (fatal == first) {   /* fatal: "Show Report"; continue alert: "Quit" */
         char rep[1200];
         snprintf(rep, sizeof rep, "%s/report.txt", argv[5]);
         const char* av[] = {"/usr/bin/open", "-R", rep, nullptr};
