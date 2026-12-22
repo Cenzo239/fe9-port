@@ -1063,7 +1063,7 @@ void fe9_rows_mods(GRows& r) {
     }
     /* the other mods made from the disc, one package: only while a part of it is not there */
     if (!have("sharp-font") || !have("button-icons"))
-        r.push_back(grow_action("Build Sharp Font and Button Icons", [] {
+        r.push_back(grow_action("Build HD Sharp Font and HD Button Icons", [] {
             gMenu = false;
             fe9_modbuild_build("font,icons");
         }, "The game's fonts redrawn sharp, and the Xbox, PlayStation and Switch button icons. Built from your disc, "

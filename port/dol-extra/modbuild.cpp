@@ -554,7 +554,7 @@ bool draw(bool setup) {
         box(gSteps[2], "Battle models on the map",
             "See every unit in full battle detail on the map: the quality-enhanced battle models, with their "
             "weapons, stand and walk on the map in place of the small map figures.");
-        box(gSteps[0], "Sharp font and button icons",
+        box(gSteps[0], "HD sharp font and HD button icons",
             "The game's text redrawn crisp at any resolution, and Xbox, PlayStation or Switch buttons in the "
             "button prompts.");
         gSteps[1].want = gSteps[0].want;
