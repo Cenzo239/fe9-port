@@ -140,7 +140,7 @@ if(FE9_LINUX)
   find_package(SDL3 REQUIRED CONFIG)   # snd_output.cpp: SDL3 audio stream
 endif()
 if(FE9_X64)
-  set(FE9_AUDIO_LIBS SDL3::SDL3)       # Windows: Aurora's prebuilt SDL3
+  set(FE9_AUDIO_LIBS $<TARGET_NAME_IF_EXISTS:SDL3::SDL3>)   # Windows: Aurora's prebuilt SDL3; none in a build without Aurora (fe9_disc_test)
 endif()
 add_executable(fe9_ax_test EXCLUDE_FROM_ALL tools/ax_test.cpp ${FE9_AUDIO_SOURCES})
 target_include_directories(fe9_ax_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -166,7 +166,8 @@ if(FE9_DISC_TEST)
   include(nod.cmake)
   add_executable(fe9_disc_test EXCLUDE_FROM_ALL tools/disc_test.cpp dol-extra/disc_image.cpp)
   if(FE9_WIN)
-    target_sources(fe9_disc_test PRIVATE dol-extra/win_posix.cpp)
+    enable_language(RC)
+    target_sources(fe9_disc_test PRIVATE dol-extra/win_posix.cpp dol-extra/fe9.rc)   # fe9.rc: UTF-8 arguments, as fe9_host
     target_include_directories(fe9_disc_test BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/win)
     target_link_libraries(fe9_disc_test PRIVATE dbghelp)
   endif()

@@ -31,7 +31,7 @@ def synthetic(path):
     """a GameCube disc: header, a DOL, an FST with folders, files, gaps, the full disc size"""
     r = random.Random(1)
     files = [('a.bin', 1), ('dir/empty.bin', 0), ('dir/text.txt', 300000), ('dir/sub/rand.bin', 5000001),
-             ('Ü.bin', 70000), ('z/last.bin', 2097152)]
+             ('テ.bin', 70000), ('z/last.bin', 2097152)]
     tree = {}
     for p, n in files:
         d = tree
@@ -113,7 +113,7 @@ def main():
         iso = a.disc or os.path.join(work, 'plain.iso')
         if not a.disc:
             synthetic(iso)
-        gcdisc.NOD = subprocess.run([a.test, '--nod'], check=True, capture_output=True, text=True).stdout.strip()
+        gcdisc.NOD = subprocess.run([a.test, '--nod'], check=True, capture_output=True, encoding='utf-8', errors='replace').stdout.strip()
         print('nod: %s' % gcdisc.NOD)
         ref = os.path.join(work, 'ref')
         n = gcdisc.extract(iso, ref)
@@ -124,10 +124,10 @@ def main():
             img = iso
             if fmt != 'iso':
                 img = os.path.join(work, 'dïsc ' + name.replace(' ', '') + '.' + fmt)   # a non-ASCII path too
-                p = subprocess.run([a.nodtool, 'convert', *opts, iso, img], capture_output=True, text=True)
+                p = subprocess.run([a.nodtool, 'convert', *opts, iso, img], capture_output=True, encoding='utf-8', errors='replace')
                 if p.returncode:
                     return '%s: nodtool: %s' % (name, (p.stderr or p.stdout).strip()[-300:]), False
-            p = subprocess.run([a.test, img, iso], capture_output=True, text=True)
+            p = subprocess.run([a.test, img, iso], capture_output=True, encoding='utf-8', errors='replace')
             out = os.path.join(work, 'out-' + name.replace(' ', ''))
             m = gcdisc.extract(img, out)
             same = m == n and all(
@@ -153,7 +153,7 @@ def main():
             img = os.path.join(work, 'bad.bin')
             with open(img, 'wb') as f:
                 f.write(b)
-            p = subprocess.run([a.test, img], capture_output=True, text=True)
+            p = subprocess.run([a.test, img], capture_output=True, encoding='utf-8', errors='replace')
             ok = p.returncode == 0 and p.stdout.strip() in ('1', '2')
             bad += not ok
             print('%-14s %s' % (what.strip('\1'), 'refused' if ok else 'FAIL (%s, exit %d)' % (p.stdout.strip(), p.returncode)))
