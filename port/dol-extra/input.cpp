@@ -606,6 +606,7 @@ void fe9_input_event(const void* ev) {
         else fy = wa / ca;
         u = (x / ww - (1 - fx) * 0.5f) / fx;
         v = (y / wh - (1 - fy) * 0.5f) / fy;
+        if (fe9_wide()) u = (u - 0.125f) / 0.75f;   /* 16:9: 0..1 is the middle 4:3 picture */
         return true;
     };
     /* the Advanced View and the rewind window take the mouse through Dear ImGui; the game-styled
@@ -654,6 +655,7 @@ extern "C" int fe9_input_push_mouse(int kind, int b, float u, float v, int d) {
     float ca = rw && rh ? (float)rw / (float)rh : 4.f / 3.f, wa = (float)ww / (float)wh, fx = 1, fy = 1;
     if (wa > ca) fx = ca / wa;
     else fy = wa / ca;
+    if (fe9_wide()) u = u * 0.75f + 0.125f;
     float x = (u * fx + (1 - fx) * 0.5f) * ww, y = (v * fy + (1 - fy) * 0.5f) * wh;
     SDL_Event e{};
     SDL_WindowID id = SDL_GetWindowID(w);

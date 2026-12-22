@@ -2214,6 +2214,9 @@ extern "C" void fn_800E78E0(void *arg0) {
     for (i = *(s32 *)((char *)arg0 + 4) - 1; i >= 0; i--) {
         c = (Child *)((Obj *)arg0)->v4(i);
         *(s32 *)((char *)c + 0x44) = *(s32 *)((char *)arg0 + 0x28);
+#if TARGET_PC
+        fe9_wide_hook(1, c, i);
+#endif
         c->v5(*(void **)((char *)arg0 + 0x24));
         *(s32 *)((char *)arg0 + 0x28) =
             *(s32 *)((char *)arg0 + 0x28) + 1;

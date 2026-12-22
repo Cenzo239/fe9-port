@@ -884,7 +884,12 @@ margin=fn_80059F64(lbl_80368FF8,lbl_80369040,lbl_80369024,*(f32 *)((u8 *)cam+0x1
 if(margin<lbl_80369040) margin=lbl_80369040;
 if(margin>lbl_80368FF8) margin=lbl_80368FF8;
 if(fn_80105BC0(p+0x1BC,7)) margin*=lbl_80369044;
+#if TARGET_PC /* 16:9 */
 left-=margin; right+=margin; top-=margin; bottom+=lbl_80369048*margin;
+if(fe9_wide()) { left-=107.0f; right+=107.0f; }
+#else
+left-=margin; right+=margin; top-=margin; bottom+=lbl_80369048*margin;
+#endif
 }
 switch(*(u32 *)(p+0x28)) {
 case 1:

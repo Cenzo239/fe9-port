@@ -386,6 +386,7 @@ void fn_80009008(void *list, s32 a, s32 b) {
         ca = (u8)((node[0xF] * scale1) >> 8);
 #if TARGET_PC
         uvn = fe9_sprite_uv_fix(node, uvbuf);
+        fe9_wide_node_draw(node);
 #endif
         switch (node[4]) {
             case 1:
@@ -518,6 +519,7 @@ void fn_80009008(void *list, s32 a, s32 b) {
         node = *(u8 **)node;
     }
 #if TARGET_PC
+    fe9_wide_node_draw(0);
     fe9_sprite_uv_mode(-1);   /* the next primitive's texture state comes from fn_80009728 again */
 #endif
 }

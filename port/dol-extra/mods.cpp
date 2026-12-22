@@ -27,7 +27,7 @@
                            (Retina, default) or a multiple of the game's 608x448 frame; live
      graphics.msaa = 1 | 4, graphics.anisotropy = 1 | 4 | 16   at start
      graphics.vsync = on | off (default on)          live; off while turbo / a fast scene runs
-     graphics.aspect = 4:3 | stretch                  live */
+     graphics.aspect = 4:3 | 16:9 | stretch            live */
 #include <dolphin/gx.h>
 #include <dolphin/vi.h>
 #include <dolphin/gx/GXAurora.h>
@@ -244,14 +244,15 @@ int resIndex() {
 }
 void applyGraphics() {
     if (!gInit) return;
-    int a = strcmp(fe9_setting_str("graphics.aspect", "4:3"), "stretch") == 0 ? 1 : 0;
+    const char* as = fe9_setting_str("graphics.aspect", "4:3");
+    int a = strcmp(as, "stretch") == 0 ? 1 : strcmp(as, "16:9") == 0 ? 2 : 0;
     if (a != gAppliedAspect) {
         gAppliedAspect = a;
-        if (a) {
+        if (a == 1) {
             AuroraSetViewportPolicy(AURORA_VIEWPORT_STRETCH);
             VIUnlockAspectRatio();
         } else {
-            VILockAspectRatio(4, 3);
+            a == 2 ? VILockAspectRatio(16, 9) : VILockAspectRatio(4, 3);
             AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
         }
     }
@@ -304,9 +305,9 @@ void graphicsMenu() {
         if (i) ImGui::SameLine();
         if (ImGui::RadioButton(kResNames[i], r == i)) fe9_setting_set("graphics.resolution", kResVals[i]);
     }
-    static const char* kAsV[] = {"4:3", "stretch"};
-    static const char* kAsN[] = {"4:3", "Fill window"};
-    radioRow("Aspect ratio", "graphics.aspect", kAsV, kAsN, 2);
+    static const char* kAsV[] = {"4:3", "16:9", "stretch"};
+    static const char* kAsN[] = {"4:3", "16:9", "Fill window"};
+    radioRow("Aspect ratio", "graphics.aspect", kAsV, kAsN, 3);
     AuroraWindowSize ws = aurora_get_window_size();
     ImGui::TextDisabled("Frame buffer %ux%u, window %ux%u", ws.fb_width, ws.fb_height, ws.native_fb_width,
                         ws.native_fb_height);
@@ -839,6 +840,12 @@ void fe9_mods_hd_folder_changed_c(void) {
     gDirty = true;
 }
 
+/* FE9_PAD_CTL "set KEY=VALUE" (pad_dol.cpp) */
+void fe9_mods_set_live(const char* key, const char* value) {
+    fe9_setting_set(key, value);
+    gDirty = true;
+}
+
 int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRestartOpen.load() || fe9_modbuild_open(); }
 /* the menu itself (gamemenu.cpp draws it): not the mod builder's window, which only blocks input */
 /* the game-styled menu (gamemenu.cpp) opens on this alone: with the rewind window in it too, that
@@ -923,8 +930,8 @@ void fe9_rows_graphics(GRows& r) {
     r.push_back(grow_choice("Internal resolution", "graphics.resolution", {"window", "1", "2", "3", "4"},
                             {"Window", "1x", "2x", "3x", "4x"},
                             "Window: the window's own pixels (Retina). 1x is the GameCube's 608x448.", "window"));
-    r.push_back(grow_choice("Aspect ratio", "graphics.aspect", {"4:3", "stretch"}, {"4:3", "Fill window"},
-                            "4:3 as on the GameCube, or the picture stretched to the window.", "4:3"));
+    r.push_back(grow_choice("Aspect ratio", "graphics.aspect", {"4:3", "16:9", "stretch"}, {"4:3", "16:9", "Fill window"},
+                            "4:3 as on the GameCube, 16:9 with more of the scene at the sides, or the picture stretched to the window.", "4:3"));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smooths the edges of 3D models. After a restart.", "1"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"16", "4", "1"}, {"16x aniso.", "4x aniso.", "Bilinear"},

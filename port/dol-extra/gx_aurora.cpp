@@ -374,6 +374,7 @@ extern "C" void fe9_gfx_setup_window(void) { gSetupWindow = true; }
 /* fullscreen unless settings.ini says fullscreen = 0 (Enzo, 2026-12-20; F11 switches, input.cpp).
    Automated runs stay in a window; a checkout's fe9_host too, except on Linux (2026-12-19) */
 static bool wantFullscreen() {
+    if (getenv("FE9_FULLSCREEN")) return atoi(getenv("FE9_FULLSCREEN")) != 0;   /* tests */
     if (fe9_app_automated()) return false;
 #if defined(__linux__)
     return fe9_setting_bool("fullscreen", 1);
@@ -398,9 +399,11 @@ static void windowSize(bool setup, int& w, int& h) {
         w = (int)(960 * s), h = (int)(640 * s);
         if (ok) w = std::min(w, (int)(r.w * 0.95f)), h = std::min(h, (int)(r.h * 0.92f));
     } else if (ok) {
-        float s = std::floor(std::min(r.w * 0.9f / 640.f, r.h * 0.9f / 480.f) * 2.f) / 2.f;
+        /* graphics.aspect = 16:9: a window of that shape */
+        const float bw = strcmp(fe9_setting_str("graphics.aspect", "4:3"), "16:9") ? 640.f : 480.f * 16.f / 9.f;
+        float s = std::floor(std::min(r.w * 0.9f / bw, r.h * 0.9f / 480.f) * 2.f) / 2.f;
         s = std::max(1.f, s);
-        w = (int)(640 * s), h = (int)(480 * s);
+        w = (int)(bw * s), h = (int)(480 * s);
     }
 }
 
@@ -532,12 +535,414 @@ int fe9_gfx_init(int argc, char** argv) {
     fprintf(stderr, "fe9: graphics in a window (Aurora, " FE9_GPU_API ")\n");
     return fe9_gfx_init_cfg(argc, argv, 1, 0, 0);
 }
+} /* extern "C" */
+
+/* ---- graphics.aspect = 16:9 (prototype, docs/port/WIDESCREEN.md) ----
+   The logical frame buffer stays the game's 608x448, but it covers a 16:9 picture: one logical
+   pixel is 4/3 as wide as in the 4:3 picture. "4:3 space" is the game's own 2D space, which lies
+   in the middle: X = 76 + 0.75 x (x = -101..709 is visible). The game's calls are recorded as they
+   are (the getters give them back) and placed when they change:
+   - full-screen perspective: the camera's aspect is widened by 4/3 (fe9_wide_aspect in
+     fn_80067DA4 / fn_80067984), the viewport by the same factor about its own centre, so the
+     middle of the picture is the 4:3 picture and the sides are new;
+   - everything else (2D, model windows, small render targets): into the middle 4:3 area;
+   - a quad that covers the 4:3 picture from left to right and is a plain colour (fades, tints) or
+     a copy of the whole EFB is stretched over the whole width (GXBegin below);
+   - 2D outside the middle is cut off unless this frame has a 3D scene (map icons over units at
+     the sides, windows sliding in); painted backgrounds (a full-screen textured quad) and movies
+     keep black sides. */
+namespace {
+struct Wide {
+    bool on = false;
+    float vp[6] = {0, 0, 640, 480, 0, 1};
+    s32 sc[4] = {0, 0, 640, 480};
+    bool persp = false, squeeze = false, stretch = false, nextFull = false;
+    bool copyFull = false;
+    bool scene = false;         /* a full-screen perspective in this frame */
+    int texGens = 0;
+    int map = -10;              /* the last frame that drew the map */
+    int anchor = 1;             /* of the elements made now: enum WideSide */
+    bool clip = false;          /* of the element drawn now: cut at the 4:3 edges */
+    bool drawn3d = false;   /* this frame drew something with the 3D camera (scene: only set it) */
+    bool veilWide = true;   /* the last full-screen fade covered the sides too */
+    bool painted = false;       /* a painted full-screen background in this frame: black sides */
+    bool hasProj = false, wideProj = false;   /* wideProj: the loaded projection is proj moved into place */
+    float proj[4][4] = {};
+    float shift = 0;            /* of the element drawn now, 4:3 pixels */
+    float mtx[10][12] = {};
+    unsigned cur = 0;
+    std::unordered_set<const void*> copies;   /* textures holding a copy of the whole EFB */
+    /* a four-vertex 2D draw held back until its vertices are known */
+    bool pend = false;
+    GXPrimitive prim; GXVtxFmt fmt;
+    unsigned stride = 0, have = 0, nw = 0;
+    GXCompType posType; u8 posFrac = 0;
+    struct W { u8 size; u64 v; } w[64];
+} gW;
+constexpr float kWideW = 608.f, kWideX = 76.f, kWideS = 0.75f;
+constexpr float kWideM = kWideW / 6.f;   /* a side area, 4:3 pixels */
+
+void wideViewport() {
+    float x = gW.vp[0], w = gW.vp[2];
+    if (gW.persp && w >= kWideW) {
+        x -= w / 6.f, w *= 4.f / 3.f;
+    } else if (gW.squeeze) {
+        x += w / 8.f, w *= 0.75f;
+    }
+    if (!gW.stretch) x = kWideX + kWideS * (x + gW.shift), w *= kWideS;
+    /* full-screen 2D: its viewport would clip it to the game's projection (0..640), so the whole
+       picture is the viewport and the projection puts the 2D space in its place */
+    const bool mv = gW.hasProj && !gW.persp && !gW.squeeze && !gW.stretch && gW.vp[2] >= kWideW;
+    if (mv) {
+        const float a = w / kWideW, b = (2.f * x + w) / kWideW - 1.f;
+        float m[4][4];
+        memcpy(m, gW.proj, sizeof m);
+        for (int i = 0; i < 4; i++) m[0][i] *= a;
+        m[0][3] += b;
+        GXSetProjection(m, GX_ORTHOGRAPHIC);
+        x = 0, w = kWideW;
+    } else if (gW.wideProj) {
+        GXSetProjection(gW.proj, gW.persp ? GX_PERSPECTIVE : GX_ORTHOGRAPHIC);
+    }
+    gW.wideProj = mv;
+    GXSetViewport(x, gW.vp[1], w, gW.vp[3], gW.vp[4], gW.vp[5]);
+}
+void wideScissor() {
+    s32 l = gW.sc[0], r = gW.sc[0] + gW.sc[2];
+    /* a side at the 4:3 edge means "to the picture edge" (each side alone: portraits are cut at
+       one side only), unless the picture has no 3D scene to show there */
+    const bool cut = gW.clip || (gW.painted && gW.shift == 0.f);
+    const bool open = gW.stretch || ((gW.persp || gW.scene) && !cut);
+    l = open && l <= 0 ? 0 : (s32)std::floor(kWideX + kWideS * ((float)l + gW.shift));
+    r = open && r >= (s32)kWideW ? std::max<s32>(r, (s32)kWideW) : (s32)std::ceil(kWideX + kWideS * ((float)std::min<s32>(r, (s32)kWideW) + gW.shift));
+    l = std::max(l, 0), r = std::max(r, l);
+    GXSetScissor((u32)l, (u32)std::max(gW.sc[1], 0), (u32)(r - l), (u32)std::max(gW.sc[3], 0));
+}
+unsigned compSize(GXCompType t) { return t == GX_F32 ? 4 : t == GX_U16 || t == GX_S16 ? 2 : 1; }
+
+/* FE9_TRACE_WIDE2D=FRAMES (a step: every that many frames): the callers of every 2D draw */
+void traceStack2d(GXPrimitive p, u16 n) {
+#ifndef _WIN32
+    static const char* t = getenv("FE9_TRACE_WIDE2D");
+    if (!t || gW.persp || atoi(t) < 1 || gFrameNo % atoi(t)) return;
+    void* bt[24];
+    const int k = backtrace(bt, 24);
+    std::string o;
+    for (int i = 2; i < k && i < 18; i++) (o += ' ') += who(bt[i]);
+    fprintf(stderr, "fe9-2d: f%d prim %#x n %u vp %g,%g %gx%g <-%s\n", gFrameNo, p, n, gW.vp[0], gW.vp[1], gW.vp[2], gW.vp[3], o.c_str());
+#endif
+}
+/* true: the draw is held back (its vertex layout is a plain quad's) */
+bool wideHold(GXPrimitive p, GXVtxFmt f, u16 n) {
+    traceStack2d(p, n);
+    if (gW.persp && gW.vp[2] >= kWideW) gW.drawn3d = true;
+    if (!gW.on || gW.persp || n != 4 || (p != GX_QUADS && p != GX_TRIANGLESTRIP && p != GX_TRIANGLEFAN)) return false;
+    GXVtxDescList d[32];
+    GXGetVtxDescv(d);
+    unsigned stride = 0;
+    bool pos = false;
+    for (const GXVtxDescList* i = d; i->attr != GX_VA_NULL; ++i) {
+        if (i->type == GX_NONE) continue;
+        if (i->type != GX_DIRECT) return false;
+        GXCompCnt c;
+        GXCompType t;
+        u8 frac;
+        GXGetVtxAttrFmt(f, i->attr, &c, &t, &frac);
+        if (i->attr == GX_VA_POS) {
+            if (t != GX_F32 && t != GX_S16) return false;
+            stride += compSize(t) * (c == GX_POS_XYZ ? 3 : 2);
+            gW.posType = t, gW.posFrac = frac;
+            pos = true;
+        } else if (i->attr == GX_VA_CLR0) {
+            if (t != GX_RGBA8) return false;
+            stride += 4;
+        } else if (i->attr >= GX_VA_TEX0 && i->attr <= GX_VA_TEX7) {
+            stride += compSize(t) * (c == GX_TEX_ST ? 2 : 1);
+        } else {
+            return false;
+        }
+    }
+    if (!pos || !stride) return false;
+    gW.pend = true, gW.prim = p, gW.fmt = f, gW.stride = stride, gW.have = gW.nw = 0;
+    return true;
+}
+void pipeOut(unsigned size, u64 v) {
+    switch (size) {
+    case 1: GXParam1u8((u8)v); break;
+    case 2: GXParam1u16((u16)v); break;
+    case 4: GXParam1u32((u32)v); break;
+    default: GXCmd1u64((u64)v); break;
+    }
+}
+void wideRelease() {
+    if (!gW.pend) return;
+    gW.pend = false;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    bool ok = gW.have == gW.stride * 4;
+    unsigned at = 0;
+    float px = 0;
+    const float* m = gW.mtx[gW.cur];
+    for (unsigned i = 0; i < gW.nw && ok; i++) {
+        const unsigned in = at % gW.stride, cs = compSize(gW.posType);
+        if (in == 0 || in == cs) {
+            float f;
+            if (gW.w[i].size != cs) { ok = false; break; }
+            if (cs == 4) { const u32 b = (u32)gW.w[i].v; memcpy(&f, &b, 4); }
+            else f = (float)(s16)gW.w[i].v / (float)(1 << gW.posFrac);
+            if (in == 0) px = f;
+            else {
+                const float x = m[0] * px + m[1] * f + m[3], y = m[4] * px + m[5] * f + m[7];
+                x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+            }
+        }
+        at += gW.w[i].size;
+    }
+    if (static const char* t2 = getenv("FE9_TRACE_WIDE2D"); t2 && atoi(t2) > 0 && gFrameNo % atoi(t2) == 0)
+        fprintf(stderr, "fe9-2d:   box x %g..%g y %g..%g\n", x0, x1, y0, y1);
+    const bool plain = gW.texGens == 0;
+    const bool copy = !plain && gBoundSet[0] && gW.copies.count(GXGetTexObjData(&gBound[0]));
+    const bool full = ok && gW.vp[2] >= kWideW && x0 <= 1.f && x1 >= kWideW - 1.f;
+    if (const char* t = FE9_ENV_ONCE("FE9_TRACE_WIDE"); t && gFrameNo == atoi(t) && x1 - x0 > 300.f)
+        fprintf(stderr, "fe9-wide: f%d quad x %g..%g y %g..%g %s tex %ux%u%s <- %s\n", gFrameNo, x0, x1, y0, y1,
+                plain ? "plain" : copy ? "copy" : "textured", plain ? 0 : GXGetTexObjWidth(&gBound[0]),
+                plain ? 0 : GXGetTexObjHeight(&gBound[0]), full ? " full" : "", who(gBeginRing[(gBeginPos + 4095) % 4096].ra));
+    /* wholly beside the picture */
+    const bool out = ok && gW.vp[2] >= kWideW && !gW.nextFull && (x1 + gW.shift <= -kWideM || x0 + gW.shift >= kWideW + kWideM);
+    if (const char* t = FE9_ENV_ONCE("FE9_TRACE_WIDE"); out && t && gFrameNo == atoi(t))
+        fprintf(stderr, "fe9-wide: f%d outside x %g..%g y %g..%g tex %ux%u\n", gFrameNo, x0, x1, y0, y1,
+                plain ? 0 : GXGetTexObjWidth(&gBound[0]), plain ? 0 : GXGetTexObjHeight(&gBound[0]));
+    if (out) return;
+    /* menus, title, maps: the whole height; talks: the 296 lines above the window */
+    if (full && !plain && !copy && !gW.nextFull && y0 <= 1.f && y1 >= 290.f && !gW.painted) {
+        gW.painted = true;
+        wideScissor();
+    }
+    /* a fade over a painted 4:3 picture stays 4:3: white over the black sides would be grey.
+       With nothing else in the frame it keeps its width */
+    const bool fade = full && plain && !gW.nextFull;
+    if (fade && (gW.painted || gW.drawn3d)) gW.veilWide = !gW.painted;
+    const bool st = full && (plain || copy || gW.nextFull) && !gW.stretch && !(fade && !gW.veilWide);
+    gW.nextFull = false;
+    if (st) { gW.stretch = true; wideViewport(); wideScissor(); }
+    GXBegin(gW.prim, gW.fmt, 4);
+    for (unsigned i = 0; i < gW.nw; i++) pipeOut(gW.w[i].size, gW.w[i].v);
+    if (st) { gW.stretch = false; wideViewport(); wideScissor(); }
+}
+void wideFrame() {
+    const bool on = !strcmp(fe9_setting_str("graphics.aspect", "4:3"), "16:9");
+    wideRelease();
+    gW.scene = gW.painted = gW.drawn3d = false;
+    if (on == gW.on) return;
+    gW.on = on;
+    gW.copies.clear();
+    if (on) { wideViewport(); wideScissor(); }
+    else {
+        if (gW.wideProj) GXSetProjection(gW.proj, GX_ORTHOGRAPHIC), gW.wideProj = false;
+        GXSetViewport(gW.vp[0], gW.vp[1], gW.vp[2], gW.vp[3], gW.vp[4], gW.vp[5]);
+        GXSetScissor((u32)gW.sc[0], (u32)gW.sc[1], (u32)gW.sc[2], (u32)gW.sc[3]);
+    }
+}
+} // namespace
+
+extern "C" {
+int fe9_wide(void) { return gW.on; }
+/* the next draw is a layer over the whole picture (textured) */
+void fe9_wide_next_full(void) { gW.nextFull = true; }
+/* the picture edge of the 2D elements made from now on (WideSide); returns the old one */
+int fe9_wide_anchor(int side) {
+    const int o = gW.anchor;
+    gW.anchor = side;
+    return o;
+}
+/* Which picture edge a 2D element belongs to. The owner decides, when it makes its elements:
+   a process (fn_8000C1CC calls fe9_wide_proc before its functions) or a window drawn by a common
+   process (fe9_wide_hook). Only over the map and in battle: full-screen menus stay a block. */
+enum WideSide : u8 { kLeft = 0, kMiddle, kRight, kClip /* middle, cut at the 4:3 edges */, kBySide /* battle panels */ };
+static char gWideProc[80];
+static std::unordered_map<const void*, std::string> gWideOwner;   /* FE9_TRACE_NODES */
+static u32 rd32(const void* p, int o) { u32 v; memcpy(&v, (const u8*)p + o, 4); return v; }
+static bool wideTrace() { return FE9_ENV_ONCE("FE9_TRACE_NODES") != nullptr; }
+static bool wideMap() { return gFrameNo - gW.map <= 2; }
+void fn_8009A970(void*);   /* the AutoProc draw functions with a side */
+void fn_8018DE24(void*);
+void fe9_wide_proc(const u8* proc) {
+    if (!gW.on) return;
+    gW.anchor = kMiddle;
+    gWideProc[0] = 0;
+    if (!proc) return;
+    u32 fn = rd32(proc, 0xC) ? rd32(proc, 0xC) : rd32(proc, 0x10);
+    if (rd32(proc, 0x10) == 0x80059240u || fn == 0x80059240u) {   /* AutoProc: calls +0x30, a host code word */
+        fn = rd32(proc, 0x30);
+        if (fn == (u32)(uintptr_t)&fn_8009A970) fn = 0x8009A970u;
+        else if (fn == (u32)(uintptr_t)&fn_8018DE24) fn = 0x8018DE24u;
+    }
+    switch (fn) {
+    case 0x8009A970u:   /* terrain, clear condition, turn */
+    case 0x8008D884u:   /* E_Popup */
+        gW.anchor = wideMap() ? kLeft : kClip;   /* parked beside the picture on other screens */
+        break;
+    case 0x8018DE24u:   /* button help */
+    case 0x80091B84u:   /* E_CmdPlate: "Attack / Trainer" */
+        gW.anchor = wideMap() ? kRight : kClip;
+        break;
+    case 0x800A80F0u:   /* E_BackLetter: the handwriting over painted backgrounds */
+        gW.anchor = kClip;
+        break;
+    default: break;
+    }
+    if (!wideTrace()) return;
+    const u32 n = rd32(proc, 0x14);
+    if (n - 0x80000000u < 0x1800000u)
+        snprintf(gWideProc, sizeof gWideProc, "%.20s/%x", (const char*)hostPtr((const void*)(uintptr_t)n), fn);
+}
+float fe9_wide_shift(void) { return !gW.on ? 0.f : gW.anchor == kLeft ? -kWideM : gW.anchor == kRight ? kWideM : 0.f; }
+/* E_Menu window: s16 x, y, w, h at +0x30; the narrow command menus over the map go to their side */
+static WideSide menuSide(const void* menu) {
+    s16 r[4];
+    memcpy(r, (const u8*)menu + 0x30, sizeof r);
+    const int c = r[0] + r[2] / 2;
+    return !gW.on || !wideMap() || r[2] > 180 ? kMiddle : c > 400 ? kRight : c < 208 ? kLeft : kMiddle;
+}
+int fe9_wide_menu_shift(const void* menu) {
+    const WideSide s = menuSide(hostPtr(menu));
+    return s == kLeft ? -101 : s == kRight ? 101 : 0;
+}
+enum WideHook { kBattleWin = 1, kMenu, kForecast, kMapShown };
+void fe9_wide_hook(int kind, const void* obj, int x) {
+    if (!gW.on) return;
+    if (kind == kMapShown) { gW.map = gFrameNo; return; }
+    obj = hostPtr(obj);
+    if (kind == kBattleWin) {
+        gW.anchor = kBySide;
+        if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "bt%d:%x", x, rd32(obj, 0x40));
+    } else if (kind == kMenu) {
+        gW.anchor = menuSide(obj);
+        s16 r[4];
+        memcpy(r, (const u8*)obj + 0x30, sizeof r);
+        if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "menu:%d,%d:%dx%d", r[0], r[1], r[2], r[3]);
+    } else if (kind == kForecast) {   /* its window: 168 wide from x + 32 */
+        if (wideMap()) gW.anchor = x + 32 + 84 < 304 ? kLeft : kRight;
+        if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "forecast/%d", x);
+    }
+}
+/* a node of the 2D draw list (fn_80007898): byte +6 is free, it keeps the edge */
+void fe9_wide_node_new(u8* node) {
+    node[6] = (u8)(gW.on ? gW.anchor : kMiddle);
+    if (FE9_ENV_ONCE("FE9_TRACE_NODES")) gWideOwner[node] = gWideProc[0] ? gWideProc : "-";
+}
+/* NULL: the end of a list */
+void fe9_wide_node_draw(const u8* node) {
+    if (!gW.on) return;
+#ifndef _WIN32
+    if (static const char* t = getenv("FE9_TRACE_NODES"); t && node && atoi(t) > 0 && gFrameNo % atoi(t) == 0) {
+        float x, y, x2 = 0, y2 = 0;
+        memcpy(&x, node + 0x10, 4), memcpy(&y, node + 0x14, 4);
+        if (node[4] <= 4) memcpy(&x2, node + 0x20, 4), memcpy(&y2, node + 0x24, 4);
+        const float* m = gW.mtx[gW.cur];
+        fprintf(stderr, "fe9-node: draw %s %g %g %g %g\n", gWideOwner[node].c_str(), m[0] * x + m[1] * y + m[3], m[4] * x + m[5] * y + m[7],
+                m[0] * x2 + m[1] * y2 + m[3], m[4] * x2 + m[5] * y2 + m[7]);
+    }
+#endif
+    u8 side = node ? node[6] : (u8)kMiddle;
+    if (side == kBySide) {
+        /* battle: the panels of the two fighters, each in its half (names and weapons above, HP
+           below; they slide in from their side); effects and layers over the picture stay */
+        float x, y, x2, y2;
+        memcpy(&x, node + 0x10, 4), memcpy(&y, node + 0x14, 4);
+        x2 = x, y2 = y;
+        if (node[4] <= 4) memcpy(&x2, node + (node[4] == 2 ? 0x40 : 0x20), 4), memcpy(&y2, node + (node[4] == 2 ? 0x44 : 0x24), 4);
+        const float* m = gW.mtx[gW.cur];
+        const float ax = m[0] * x + m[1] * y + m[3], ay = m[4] * x + m[5] * y + m[7];
+        const float bx = m[0] * x2 + m[1] * y2 + m[3], by = m[4] * x2 + m[5] * y2 + m[7];
+        const float cy = (ay + by) / 2;
+        const bool panel = std::fabs(bx - ax) <= 320.f && std::fabs(by - ay) <= 120.f && (cy < 110.f || cy > 340.f);
+        side = !panel ? kMiddle : (ax + bx) / 2 < 304.f ? kLeft : kRight;
+    }
+    const float sh = side == kLeft ? -kWideM : side == kRight ? kWideM : 0.f;
+    const bool clip = side == kClip;
+    if (sh == gW.shift && clip == gW.clip) return;
+    wideRelease();
+    gW.clip = clip;
+    gW.shift = sh;
+    wideViewport();
+    wideScissor();
+}
+/* the horizontal field of view of a full-screen camera (tan(half) x aspect) */
+f32 fe9_wide_aspect(f32 a) { return gW.on ? a * (4.f / 3.f) : a; }
+/* a full-screen camera's viewport in 4:3 space: GXProject with it gives 4:3-space positions */
+void fe9_wide_vp(f32* vp) {
+    if (gW.on && vp[2] >= kWideW) vp[0] -= vp[2] / 6.f, vp[2] *= 4.f / 3.f;
+}
+/* on: a small 2D render target that is projected back with the camera (fn_8004D5D4) holds the
+   whole wide picture */
+void fe9_wide_squeeze(int on) {
+    gW.squeeze = on != 0;
+    if (gW.on) wideViewport();
+}
+void fe9_GXSetViewport(f32 l, f32 t, f32 w, f32 h, f32 n, f32 f) {
+    const float v[6] = {l, t, w, h, n, f};
+    memcpy(gW.vp, v, sizeof v);
+    if (gW.on) { wideRelease(); wideViewport(); }
+    else GXSetViewport(l, t, w, h, n, f);
+}
+void fe9_GXGetViewportv(f32* v) { memcpy(v, gW.vp, sizeof gW.vp); }
+void fe9_GXSetScissor(u32 l, u32 t, u32 w, u32 h) {
+    gW.sc[0] = (s32)l, gW.sc[1] = (s32)t, gW.sc[2] = (s32)w, gW.sc[3] = (s32)h;
+    if (gW.on) { wideRelease(); wideScissor(); }
+    else GXSetScissor(l, t, w, h);
+}
+void fe9_GXGetScissor(u32* l, u32* t, u32* w, u32* h) {
+    if (!gW.on) { GXGetScissor(l, t, w, h); return; }
+    *l = (u32)gW.sc[0], *t = (u32)gW.sc[1], *w = (u32)gW.sc[2], *h = (u32)gW.sc[3];
+}
+void fe9_GXSetProjection(const void* m, GXProjectionType type) {
+    if (gW.on) wideRelease();
+    memcpy(gW.proj, hostPtr(m), sizeof gW.proj);
+    gW.hasProj = true, gW.wideProj = false;
+    GXSetProjection(gW.proj, type);
+    gW.persp = type == GX_PERSPECTIVE;
+    if (!gW.on) return;
+    if (gW.persp && gW.vp[2] >= kWideW) gW.scene = true;
+    wideViewport();
+    wideScissor();
+}
+void fe9_GXSetTexCopySrc(u16 l, u16 t, u16 w, u16 h) {
+    if (gW.on) {
+        wideRelease();
+        gW.copyFull = w >= (u16)kWideW;
+        if (!gW.copyFull) {
+            const float a = kWideX + kWideS * l, b = kWideX + kWideS * (l + w);
+            l = (u16)std::lround(a), w = (u16)std::lround(b - a);
+        }
+    }
+    GXSetTexCopySrc(l, t, w, h);
+}
+void fe9_GXLoadPosMtxImm(const void* m, u32 id) {
+    m = hostPtr(m);
+    if (gW.on) wideRelease();
+    if (id / 3 < 10) memcpy(gW.mtx[id / 3], m, sizeof gW.mtx[0]);
+    GXLoadPosMtxImm((const f32(*)[4])m, id);
+}
+void fe9_GXSetCurrentMtx(u32 id) {
+    if (gW.on) wideRelease();
+    if (id / 3 < 10) gW.cur = id / 3;
+    GXSetCurrentMtx(id);
+}
+void fe9_GXSetNumTexGens(u8 n) {
+    if (gW.on) wideRelease();
+    gW.texGens = n;
+    GXSetNumTexGens(n);
+}
+}
+extern "C" {
 int fe9_gfx_active(void) { return gActive; }
 /* mouse.cpp: the current GX projection and viewport, and the logical frame buffer size */
 int fe9_gfx_camera(float* proj, float* vp, float* fb) {
     if (!gActive) return 0;
     GXGetProjectionv(proj);
-    GXGetViewportv(vp);
+    if (gW.wideProj) proj[1] = gW.proj[0][0], proj[2] = gW.proj[0][3];
+    memcpy(vp, gW.vp, sizeof gW.vp);
+    if (gW.persp) fe9_wide_vp(vp);   /* 16:9: positions in 4:3 space, like the mouse's */
     fb[0] = gViFbW ? (float)gViFbW : 640.f;   /* the game's render mode (fe9_gfx_vi_mode) */
     fb[1] = gViEfbH ? (float)gViEfbH : 480.f;
     return 1;
@@ -682,12 +1087,13 @@ void fe9_wgpipe_write(unsigned size, unsigned long long v) {
     gPipeWrites++;
     gPipeBytes += size;
     gBytesSinceBegin += size;
-    switch (size) {
-    case 1: GXParam1u8((u8)v); break;
-    case 2: GXParam1u16((u16)v); break;
-    case 4: GXParam1u32((u32)v); break;
-    default: GXCmd1u64((u64)v); break;
+    if (gW.pend) {
+        if (gW.nw < 64) gW.w[gW.nw++] = {(u8)size, v};
+        gW.have += size;
+        if (gW.have >= gW.stride * 4) wideRelease();
+        return;
     }
+    pipeOut(size, v);
 }
 
 /* EFB of the frame being drawn to a PNG at its end (any thread; FE9_PAD_CTL "shot") */
@@ -770,6 +1176,7 @@ void fe9_gfx_frame(void) {
     }
     if (gInFrame) aurora_end_frame();
     gInFrame = aurora_begin_frame();
+    wideFrame();
     updateEfbScale();   /* fe9_sprite_uv_fix: the window / surface may have been resized */
     fe9_mods_frame(gFrameNo);   /* F2 / FE9_TEX_FLIP (mods.cpp) */
     fe9_crash_frame(gFrameNo);   /* crash reports name the frame; FE9_CRASH_TEST */
@@ -852,7 +1259,9 @@ void fe9_GXBegin(GXPrimitive p, GXVtxFmt f, u16 n) {
         gPipeTrace.clear();
         fprintf(stderr, "fe9: begin f%d prim %#x fmt %d n %u <- %s\n", gFrameNo, p, f, n, who(__builtin_return_address(0)));
     }
+    if (gW.pend) wideRelease();
     flushArrays();
+    if (wideHold(p, f, n)) return;
     GXBegin(p, f, n);
 }
 /* the buffer often arrives as a 32-bit game address (callers declare the allocator's result as
@@ -868,7 +1277,15 @@ void fe9_GXCallDisplayList(const void* list, u32 nbytes) {
                 b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], who(__builtin_return_address(0)));
     }
     flushArrays();
+    /* the light of a spell over a battle: a unit quad model scaled to 800x600 around the middle of
+       the 2D screen, wider than 4:3 but not as wide as the picture */
+    const float* m = gW.mtx[gW.cur];
+    if (gW.persp && gW.vp[2] >= kWideW) gW.drawn3d = true;
+    const bool veil = gW.on && gW.scene && !gW.painted && !gW.persp && !gW.stretch && gW.vp[2] >= kWideW && nbytes <= 64 &&
+                      m[3] - m[0] / 2 <= 0.f && m[3] + m[0] / 2 >= kWideW && m[7] - m[5] / 2 <= 0.f && m[7] + m[5] / 2 >= 448.f;
+    if (veil) { gW.stretch = true; wideViewport(); wideScissor(); }
     GXCallDisplayList(hostPtr(list), nbytes);
+    if (veil) { gW.stretch = false; wideViewport(); wideScissor(); }
 }
 
 /* EFB copies to textures: Aurora names a copy by its destination pointer and finds it again
@@ -879,6 +1296,11 @@ void fe9_GXCopyTex(void* dest, GXBool clear) {
     if (FE9_ENV_ONCE("FE9_TRACE_COPY"))
         fprintf(stderr, "fe9: GXCopyTex f%d %p -> %p clear %d <- %s\n", gFrameNo, dest, hostPtr(dest), clear,
                 who(__builtin_return_address(0)));
+    if (gW.on) {
+        wideRelease();
+        if (gW.copyFull) gW.copies.insert(hostPtr(dest));
+        else gW.copies.erase(hostPtr(dest));
+    }
     GXCopyTex(const_cast<void*>(hostPtr(dest)), clear);
 }
 
@@ -1170,7 +1592,12 @@ GXColorS10 colorS10Arg(uint64_t v) {
 }
 }
 extern "C" {
-void fe9_GXSetCopyClear(uint64_t c, u32 z) { COLOR_TRACE("SetCopyClear", z, c) GXSetCopyClear(colorArg(c), z); }
+void fe9_GXSetCopyClear(uint64_t c, u32 z) { 
+    COLOR_TRACE("SetCopyClear", z, c)
+    GXColor k = colorArg(c);
+    if (FE9_ENV_ONCE("FE9_TEST_VOID")) k.r = 255, k.g = 0, k.b = 255;   /* where nothing is drawn (map edges) */
+    GXSetCopyClear(k, z);
+}
 void fe9_GXSetTevColor(GXTevRegID id, uint64_t c) { COLOR_TRACE("SetTevColor", id, c) GXSetTevColor(id, colorArg(c)); }
 void fe9_GXSetTevColorS10(GXTevRegID id, uint64_t c) { GXSetTevColorS10(id, colorS10Arg(c)); }
 void fe9_GXSetTevKColor(GXTevKColorID id, uint64_t c) { COLOR_TRACE("SetTevKColor", id, c) GXSetTevKColor(id, colorArg(c)); }

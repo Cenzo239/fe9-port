@@ -175,7 +175,8 @@ float height(int x, int y, int corner) { return fn_8002300C(lbl_802CA518, (signe
 
 /* tile under picture position (u, v) inside the cursor's area; false when none */
 bool pick(float u, float v, int& tx, int& ty) {
-    if (u < 0 || u > 1 || v < 0 || v > 1 || gFrame - gCamFrame > 3) return false;
+    const float side = fe9_wide() ? 1.f / 6.f : 0.f;   /* 16:9: the picture goes on beside 0..1 */
+    if (u < -side || u > 1 + side || v < 0 || v > 1 || gFrame - gCamFrame > 3) return false;
     float px = u * gFbW, py = v * gFbH;
     int w = mapW(), h = mapH();
     if (w <= 0 || w > 64 || h <= 0 || h > 64) return false;
@@ -571,6 +572,7 @@ void fe9_mouse_targets(const void* owner, int first, int n, const float* rects, 
         for (int k = 0; k < 4; k++) {
             float X = xs[k], Y = ys[k];
             if (m) X = m[0] * xs[k] + m[1] * ys[k] + m[3], Y = m[4] * xs[k] + m[5] * ys[k] + m[7];
+            X += fe9_wide_shift();
             x0 = std::min(x0, X), y0 = std::min(y0, Y), x1 = std::max(x1, X), y1 = std::max(y1, Y);
         }
         t->r[i][0] = x0, t->r[i][1] = y0, t->r[i][2] = x1, t->r[i][3] = y1;
@@ -702,6 +704,7 @@ void fe9_mouse_cursor_after(void) {
     float sx, sy, d;
     if (gFrame - gCamFrame <= 3 && ix >= 0 && iy >= 0 && ix < 64 && iy < 64 && project(cx, cy, height(ix, iy, 0), sx, sy, d)) {
         float u = sx / gFbW, v = sy / gFbH;
+        if (fe9_wide()) u = u * 0.75f + 0.125f;   /* across the 16:9 picture */
         const float k = 0.12f;   /* tiles per frame */
         float dx = cx - gCam[0], dy = cy - gCam[1];
         if ((u < 0.12f && dx < 0) || (u > 0.88f && dx > 0)) gCam[0] += dx < -k ? -k : dx > k ? k : dx;
@@ -755,6 +758,7 @@ void fe9_mouse_hand(int x, int y, const float* m) {
         float tx = m[0] * X + m[1] * Y + m[3], ty = m[4] * X + m[5] * Y + m[7];
         X = tx, Y = ty;
     }
+    X += fe9_wide_shift();
     if (gCurFrame != gFrame) {
         if (gCurFrame == gFrame - 1) memcpy(gPrev, gCur, sizeof gCur), gPrevN = gCurN, gPrevFrame = gCurFrame;
         gCurN = 0, gCurFrame = gFrame;
@@ -775,7 +779,8 @@ int fe9_mouse_tile_uv(int x, int y, float* u, float* v) {
     float h = (height(x, y, 0) + height(x, y, 1) + height(x, y, 2) + height(x, y, 3)) * 0.25f, sx, sy, d;
     if (!project(x + 0.5f, y + 0.5f, h, sx, sy, d)) return 0;
     *u = sx / gFbW, *v = sy / gFbH;
-    return *u >= 0 && *u <= 1 && *v >= 0 && *v <= 1;
+    const float side = fe9_wide() ? 1.f / 6.f : 0.f;
+    return *u >= -side && *u <= 1 + side && *v >= 0 && *v <= 1;
 }
 
 /* ---- screens with their own cursor (hooks under #if TARGET_PC in the game sources) ---- */
@@ -887,6 +892,7 @@ void fe9_mouse_win_drawn(const void* obj, const float* m) {
     }
     w->key = key, w->frame = gFrame;
     memcpy(w->m, m, sizeof w->m);
+    w->m[3] += fe9_wide_shift();
 }
 /* fe9_mouse_at in the window's local coordinates (0 when it was not drawn lately) */
 int fe9_mouse_at_win(const void* obj, float* lx, float* ly) {

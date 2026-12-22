@@ -428,7 +428,7 @@ extern "C" void fn_80024DE4(s32 unused, void *arg1) {
             virtual s16 v20() = 0;   /* the highlight's (row) height */
         };
         f32 lx, ly;
-        int r = fe9_mouse_menu_local(*(s16 *)((u8 *)arg1 + 0x30), *(s16 *)((u8 *)arg1 + 0x32), &lx, &ly);
+        int r = fe9_mouse_menu_local(*(s16 *)((u8 *)arg1 + 0x30) + fe9_wide_menu_shift(arg1), *(s16 *)((u8 *)arg1 + 0x32), &lx, &ly);
         if (r) {
             int n = *(s8 *)((u8 *)arg1 + 0x60), hit = -1, i;
             int rowH = (*(Ctl **)((u8 *)arg1 + 0x3C))->v20();

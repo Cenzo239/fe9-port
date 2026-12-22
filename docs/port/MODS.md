@@ -107,7 +107,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 
 | menu page | settings.ini | default | what |
 |---|---|---|---|
-| Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 4:3 \| stretch, `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 4:3, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
+| Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 4:3 \| 16:9 (WIDESCREEN.md) \| stretch ("Fill window"), `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 4:3, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
 | Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font, button icons and "Load HD Textures" (folder chooser for `mods.hd_folder`, the mod "hd-folder") |
 | Mods | `mods.<mod>` | on | the other mods on / off, "Battle Models Settings", "Generate Battle Models" (no `battle-models` mod yet) / "Regenerate Battle Models" (the mod builder with only the battle step, `fe9_modbuild_build`), "Build Mods from Disc..." |
 | Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |

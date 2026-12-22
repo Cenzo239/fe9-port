@@ -21537,7 +21537,11 @@ s32 fn_800EE72C(void *arg0, s32 arg1) {
         t25 = fn_80069EA8();
         t28 = fn_80069E18();
         t27 = fn_80069D58();
+#if TARGET_PC /* 16:9 */
+        C_MTXLightPerspective(sp1EC, lbl_80369FCC, fe9_wide_aspect(lbl_80369FD0), lbl_80369FC8, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8);
+#else
         C_MTXLightPerspective(sp1EC, lbl_80369FCC, lbl_80369FD0, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8);
+#endif
         fn_80067FDC();
         PSMTXCopy(sp1BC);
         PSMTXConcat(sp1BC, sp22C, sp18C);
@@ -21806,7 +21810,11 @@ s32 fn_800EF1C0(void) {
     mtxId = fn_80069D58();
     cam = fn_80068548();
     C_MTXLookAt(lookAt, (void *)(cam + 0xD4), (void *)(cam + 0xEC), (void *)(cam + 0xE0));
+#if TARGET_PC /* 16:9 */
+    C_MTXLightPerspective(lightPersp, lbl_80369FCC, fe9_wide_aspect(lbl_80369FD0), lbl_80369FC8, lbl_80369FE0, lbl_80369FC8, lbl_80369FC8);
+#else
     C_MTXLightPerspective(lightPersp, lbl_80369FCC, lbl_80369FD0, lbl_80369FC8, lbl_80369FE0, lbl_80369FC8, lbl_80369FC8);
+#endif
     fn_8006A384(modelMtx);
     PSMTXConcat(lookAt, modelMtx, outMtx);
     PSMTXConcat(lightPersp, outMtx, outMtx);

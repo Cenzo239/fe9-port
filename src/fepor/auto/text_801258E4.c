@@ -391,6 +391,9 @@ void fn_801258E4(void *arg0) {
         color=&colors.v[0][0];
         uv=&texcoords.v[0][0];
         v=&positions.v[0][0];
+#if TARGET_PC
+        fe9_wide_next_full(); /* 16:9: the mist covers the sides too */
+#endif
         GXBegin(0x98,0,4);
         for(i=0;i<4;i++,v+=3,uv+=3,color+=4) {
             {

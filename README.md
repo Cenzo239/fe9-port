@@ -40,7 +40,8 @@ Open the mod menu with **F1**, the controller's **Select**, or by holding **Star
 - **Speed:** turbo, faster map and battle animations, instant text
 - **Mouse control** on the map and in menus
 - **Danger zone** for enemy ranges
-- **Graphics:** higher resolution, MSAA, widescreen-stretch option
+- **Graphics:** higher resolution, MSAA, picture in 4:3, true 16:9 (more of the scene at the
+  sides, HUD at the edges) or stretched ("Fill window")
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch
 - **Battle models on the map** instead of the small map models

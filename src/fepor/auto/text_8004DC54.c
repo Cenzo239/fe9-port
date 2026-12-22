@@ -804,7 +804,13 @@ void fn_8004DC8C(void) {
  p=&lbl_803672C0;
  p->r=0x30; p->g=0x30; p->b=0x60; p->a=0x60;
  lbl_803672BD=1;
+#if TARGET_PC /* 16:9 */
+ fe9_wide_hook(4, 0, 0);
+ if(fe9_wide()) { lbl_803672C4=0; lbl_803672C8=0x260; left=0; }
  if(left<0) lbl_803672C4=0;
+#else
+ if(left<0) lbl_803672C4=0;
+#endif
  if(lbl_803672C6<0) lbl_803672C6=0;
  if(lbl_803672C8>0x260) lbl_803672C8=0x260;
  if(lbl_803672CA>0x1C0) lbl_803672CA=0x1C0;

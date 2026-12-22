@@ -663,8 +663,13 @@ void fn_80067984(void *camIn) {
                 if (cam) {
                     negFlag = -(*(u16 *)cam & 1);
                     lbl_803672FC = negFlag + 2;
+#if TARGET_PC /* 16:9 */
+                    C_MTXPerspective(cam + 0x24, negFlag, *(f32 *)(cam + 0x18C), fe9_wide_aspect(*(f32 *)(cam + 0x188)),
+                                *(f32 *)(cam + 0x180), *(f32 *)(cam + 0x184));
+#else
                     C_MTXPerspective(cam + 0x24, negFlag, *(f32 *)(cam + 0x18C), *(f32 *)(cam + 0x188),
                                 *(f32 *)(cam + 0x180), *(f32 *)(cam + 0x184));
+#endif
                     *(u16 *)cam |= 1;
                     PSMTXIdentity(posPersp);
                     GXLoadPosMtxImm(posPersp, 0);

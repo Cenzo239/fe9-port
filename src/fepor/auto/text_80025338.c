@@ -228,6 +228,9 @@ extern "C" void fn_80025338(void *arg0) {
  s32 i;
  u8 *self=(u8*)arg0;
  f32 saved;
+#if TARGET_PC
+ fe9_wide_hook(2, self, 0);
+#endif
  (*(Controller**)(self+0x3c))->draw(self);
  saved=fn_80009C00();
  for(i=0;i<*(s8*)(self+0x60);++i) {

@@ -792,6 +792,9 @@ f32 one,zero,right,top,left,bottom;
 u8 color;
 fn_80068070(0.0f,0.0f,lbl_8036902C,lbl_80369030);
 fn_800680AC(0,0,160,120);
+#if TARGET_PC
+fe9_wide_squeeze(1); /* 16:9 */
+#endif
 fn_80067EDC(0);
 color=*((u8 *)arg0+0x27);
 GXBegin(0x98,0,4);
@@ -810,6 +813,9 @@ zero=0.0f; one=1.0f;
 *(volatile f32 *)0xCC008000=right; *(volatile f32 *)0xCC008000=bottom; *(volatile f32 *)0xCC008000=zero;
 *(volatile u8 *)0xCC008000=color; *(volatile u8 *)0xCC008000=color; *(volatile u8 *)0xCC008000=color; *(volatile u8 *)0xCC008000=255;
 *(volatile f32 *)0xCC008000=one; *(volatile f32 *)0xCC008000=one;
+#if TARGET_PC
+fe9_wide_squeeze(0);
+#endif
 fn_80067984(0);
 }
 

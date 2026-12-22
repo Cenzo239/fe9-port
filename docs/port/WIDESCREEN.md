@@ -1,0 +1,64 @@
+# 16:9 widescreen
+
+`graphics.aspect = 16:9` (menu: "16:9", live). Default stays 4:3; 4:3 and stretch take the old path.
+A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aurora.cpp`, section "graphics.aspect = 16:9".
+
+## How it works
+* The logical EFB stays 608x448 but covers a 16:9 picture. The game's own 2D space ("4:3 space") lies
+  in the middle: X = 76 + 0.75 x.
+* Full-screen perspective: camera aspect x 4/3 (`fe9_wide_aspect` in fn_80067DA4 / fn_80067984),
+  viewport x 4/3. The vertical field of view is unchanged, culling follows the camera matrices.
+* 2D: undistorted, in the middle 4:3 area, except the HUD, which keeps its margin to the edge of the
+  picture. The anchor is a byte (+6, `enum WideSide`) of the 2D draw list's nodes, set from the owner
+  of the element (`fe9_wide_hook`, `fe9_wide_node_draw`):
+  - left on the map: terrain, clear condition, turn; right: button help, command plate; narrow menus
+    and the forecast by the side they are on;
+  - battle: HP / weapon / name panels by their half;
+  - talk windows with their portraits, full-screen menus, dialogs: the middle, as a block.
+  `fe9_wide_shift()` gives mouse.cpp the same offset for targets, hand and windows.
+* Full-screen 2D uses the whole picture as viewport and puts the 4:3 space in place through the
+  projection (a 4:3 viewport would clip portraits and icons at the old edge). Over a painted
+  background (`gW.painted`) everything is cut at the 4:3 edge.
+* Quads as wide as the 4:3 picture that are a plain colour or a full EFB copy (fades, tints) are
+  stretched over the whole width; so is the light of a spell, a quad model of 800x600 under the 2D
+  camera (`fe9_GXCallDisplayList`). A fade over a painted 4:3 picture stays 4:3 (white over the black
+  sides would be grey); in a frame with neither a picture nor a drawn 3D scene it keeps its width
+  (`gW.veilWide`, `gW.drawn3d`). Quads wholly outside the 16:9 picture are dropped.
+* World to screen (fn_8005A1E8), silhouettes (fn_8004DC54 and others), projected textures
+  (C_MTXLightPerspective) and the mouse are adapted.
+* Movies and painted backgrounds keep black sides (the sides show the EFB clear colour).
+
+## Map edges
+fn_80018B24 (camera shift at the edges) is unchanged. Cursor at all four edges / corners, one save
+per chapter, `FE9_TEST_VOID=1` (clear colour magenta; it also hides some walls and roofs, so judge
+the look without it). Chapters 1..29 checked; prologue only at its start.
+* Undrawn area only in chapters 7, 10 and 16 (up to 5.5 / 4 / 11 % of the picture, 4:3: 0.2 / 3 / 2 %).
+  These are indoor maps with black surroundings: it is black on black and cannot be told apart.
+* Under the sea of chapters 9, 11, 12, 13 and 23 the ground ends; the water goes on, as in 4:3.
+
+## Known faults
+* Full-screen menus (status, options, base, file menu) stay 4:3 in the middle with black sides.
+* A white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
+  full white.
+* A patch of plain sky beside a building in the battle scenery of chapter 29 (top right): the scenery
+  ends there. In 4:3 the same camera has it just outside the picture. Not patched.
+
+## Checked
+Offscreen, in a real window and in fullscreen (3024x1701), with the mouse: map, menus, forecast, battles with Thoron and Shine,
+status, base, mod menu, rewind and restart windows, scenes after eight chapters, ending and all
+of the credits, HD textures, sharp font, battle models, button icons, status effects over units at the
+far edges. 60 fps in both; CPU 38 % (4:3), 47 % (16:9)
+on chapter 29. 4:3 and stretch against the build before (bf8fbf7): two runs of the SAME build differ
+by up to 8 % (map) / 29 % (status) of the pixels, nearly all by a hair (0.3 % by more than 16/255);
+pairs that hit the same animation frame are pixel-identical between old and new.
+
+Fog was switched on by hand (byte 0x80367289 = 1) on maps of chapters 12, 19 and 29: enemies out of
+sight disappear, the picture is right.
+
+## Not tested
+A map that has fog by itself; displays wider than 16:9; Windows and Linux (only built and
+run on macOS).
+
+## Test helpers
+Pad script command `set KEY=VALUE` changes a setting live; `FE9_TRACE_WIDE=FRAME` lists wide quads;
+`FE9_FULLSCREEN=1` allows fullscreen in a scripted run.

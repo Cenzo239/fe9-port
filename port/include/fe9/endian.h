@@ -58,6 +58,24 @@ void fe9_ga_to_host(void* anim);       /* formats.cpp: .ga animation, converted 
 }
 #endif
 
+/* graphics.aspect = 16:9 (gx_aurora.cpp "16:9", docs/port/WIDESCREEN.md) */
+#ifdef __cplusplus
+extern "C" {
+#endif
+int fe9_wide(void);
+float fe9_wide_aspect(float a);
+void fe9_wide_vp(float* vp);
+void fe9_wide_squeeze(int on);
+void fe9_wide_next_full(void);
+void fe9_wide_node_new(unsigned char* node);
+void fe9_wide_node_draw(const unsigned char* node);
+int fe9_wide_anchor(int side);
+void fe9_wide_proc(const unsigned char* proc);
+int fe9_wide_menu_shift(const void* menu);   /* E_Menu: the x distance it is drawn away from its position */
+void fe9_wide_hook(int kind, const void* obj, int x);   /* gx_aurora.cpp enum WideHook */
+#ifdef __cplusplus
+}
+#endif
 /* u32 window offset -> pointer
    (P3: the value is the Wii address; Wii text addresses are code handles and map to the
    host function, docs/port/P3_BOOT.md 2) */

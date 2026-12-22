@@ -34,6 +34,17 @@
 #define GXCopyTex aurora_GXCopyTex
 #define GXInitFifoBase aurora_GXInitFifoBase
 #define GXGetFifoPtrs aurora_GXGetFifoPtrs
+/* graphics.aspect = 16:9: the game's 4:3 coordinates are placed in the wide picture
+   (gx_aurora.cpp "16:9") */
+#define GXSetViewport aurora_GXSetViewport
+#define GXGetViewportv aurora_GXGetViewportv
+#define GXSetScissor aurora_GXSetScissor
+#define GXGetScissor aurora_GXGetScissor
+#define GXSetProjection aurora_GXSetProjection
+#define GXSetTexCopySrc aurora_GXSetTexCopySrc
+#define GXLoadPosMtxImm aurora_GXLoadPosMtxImm
+#define GXSetCurrentMtx aurora_GXSetCurrentMtx
+#define GXSetNumTexGens aurora_GXSetNumTexGens
 /* GXColor / GXColorS10 by value: m2c drafts pass a pointer (PPC EABI passes structs by
    reference), gx_aurora.cpp colorArg() tells them apart */
 #define GXSetCopyClear aurora_GXSetCopyClear

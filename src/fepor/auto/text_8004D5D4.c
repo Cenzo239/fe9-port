@@ -911,6 +911,9 @@ void fn_8004D688(void) {
         scale = pos[1];
         fn_80068070(lbl_80368FCC, lbl_80368FCC, lbl_8036902C, lbl_80369030);
         fn_800680AC(0, 0, 0xA0, 0x78);
+#if TARGET_PC
+fe9_wide_squeeze(1); /* 16:9 */
+#endif
         fn_80067EDC(0);
         GXBegin(0x98, 0, 4);
         {
@@ -965,6 +968,9 @@ void fn_8004D688(void) {
             *(volatile f32 *)0xCC008000 = one;
             *(volatile f32 *)0xCC008000 = one;
         }
+#if TARGET_PC
+fe9_wide_squeeze(0);
+#endif
         fn_80067984(0);
         fn_800F2E50(0);
     }

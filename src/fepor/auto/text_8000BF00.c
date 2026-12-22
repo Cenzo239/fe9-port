@@ -404,6 +404,9 @@ void fn_8000C1CC(void *arg0) {
                                 continue;
                             }
                         }
+#if TARGET_PC
+                        fe9_wide_proc(node);   /* 16:9: the picture edge its elements belong to */
+#endif
                         (*(void (**)(void *))(node + 0x10))(node);
                     }
                     if (node[0x2C] & 1) {
@@ -414,6 +417,9 @@ void fn_8000C1CC(void *arg0) {
             }
             cb = *(void (**)(void *))(node + 0xC);
             if (cb != NULL) {
+#if TARGET_PC
+                fe9_wide_proc(node);   /* 16:9: the picture edge its elements belong to */
+#endif
                 cb(node);
             }
             child = *(u8 **)(node + 0x1C);
@@ -456,6 +462,9 @@ done1:
                             continue;
                         }
                     }
+#if TARGET_PC
+                    fe9_wide_proc(self);   /* 16:9: the picture edge its elements belong to */
+#endif
                     (*(void (**)(void *))(self + 0x10))(self);
                 }
                 if (self[0x2C] & 1) {
@@ -466,6 +475,9 @@ done1:
         }
         cb = *(void (**)(void *))(self + 0xC);
         if (cb != NULL) {
+#if TARGET_PC
+            fe9_wide_proc(self);   /* 16:9: the picture edge its elements belong to */
+#endif
             cb(self);
         }
         node = *(u8 **)(self + 0x1C);
@@ -489,6 +501,9 @@ done1:
                                     continue;
                                 }
                             }
+#if TARGET_PC
+                            fe9_wide_proc(node);   /* 16:9: the picture edge its elements belong to */
+#endif
                             (*(void (**)(void *))(node + 0x10))(node);
                         }
                         if (node[0x2C] & 1) {
@@ -499,6 +514,9 @@ done1:
                 }
                 cb = *(void (**)(void *))(node + 0xC);
                 if (cb != NULL) {
+#if TARGET_PC
+                    fe9_wide_proc(node);   /* 16:9: the picture edge its elements belong to */
+#endif
                     cb(node);
                 }
                 child = *(u8 **)(node + 0x1C);
@@ -509,6 +527,9 @@ done1:
         }
     }
 done2:
+#if TARGET_PC
+    fe9_wide_proc(0);
+#endif
     ;
 }
 

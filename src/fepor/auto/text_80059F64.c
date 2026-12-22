@@ -258,7 +258,12 @@ vals[3]=*(f32 *)((u8 *)arg0+56);
 vals[4]=*(f32 *)((u8 *)arg0+60);
 vals[5]=*(f32 *)((u8 *)arg0+76);
 vals[6]=*(f32 *)((u8 *)arg0+80);
+#if TARGET_PC /* 16:9 */
 GXGetViewportv(sp8);
+if(*(u16 *)arg0 & 1) fe9_wide_vp(sp8);
+#else
+GXGetViewportv(sp8);
+#endif
 GXProject((u8 *)arg0+0xA4,vals,sp8,arg2,arg2+1,arg2+2,arg1[0],arg1[1],arg1[2]);
 }
 

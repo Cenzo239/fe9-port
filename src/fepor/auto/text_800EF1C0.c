@@ -2551,7 +2551,11 @@ s32 fn_800EF1C0(void) {
 #else
     C_MTXLookAt(lookAt, (void *)(cam + 0xD4), (void *)(cam + 0xEC), (void *)(cam + 0xE0));
 #endif
+#if TARGET_PC /* 16:9 */
+    C_MTXLightPerspective(lightPersp, lbl_80369FCC, fe9_wide_aspect(lbl_80369FD0), lbl_80369FC8, lbl_80369FE0, lbl_80369FC8, lbl_80369FC8);
+#else
     C_MTXLightPerspective(lightPersp, lbl_80369FCC, lbl_80369FD0, lbl_80369FC8, lbl_80369FE0, lbl_80369FC8, lbl_80369FC8);
+#endif
     fn_8006A384(modelMtx);
     PSMTXConcat(lookAt, modelMtx, outMtx);
     PSMTXConcat(lightPersp, outMtx, outMtx);

@@ -2966,7 +2966,11 @@ s32 fn_800EE72C(void *arg0, s32 arg1) {
         t25 = fn_80069EA8();
         t28 = fn_80069E18();
         t27 = fn_80069D58();
+#if TARGET_PC /* 16:9 */
+        C_MTXLightPerspective(sp1EC, lbl_80369FCC, fe9_wide_aspect(lbl_80369FD0), lbl_80369FC8, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8);
+#else
         C_MTXLightPerspective(sp1EC, lbl_80369FCC, lbl_80369FD0, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8, lbl_80369FC8);
+#endif
         PSMTXCopy(fn_80067FDC(), sp1BC);
         PSMTXConcat(sp1BC, sp22C, sp18C);
         PSMTXConcat(sp1EC, sp18C, sp18C);

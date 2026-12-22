@@ -19,6 +19,9 @@ const char* fe9_setting_str(const char* key, const char* def);
 int fe9_setting_int(const char* key, int def);
 int fe9_setting_bool(const char* key, int def);   /* on/1/yes/true -> 1, off/0/no/false -> 0 */
 float fe9_setting_float(const char* key, float def);
+void fe9_mods_set_live(const char* key, const char* value);   /* + applied in the next frame */
+float fe9_wide_shift(void);   /* gx_aurora.cpp, 16:9: the x shift (2D space) of the element being made */
+int fe9_wide(void);   /* gx_aurora.cpp: graphics.aspect = 16:9 is on (this frame) */
 
 /* mods.cpp: overlay menu (F1) */
 int fe9_mods_menu_open(void);

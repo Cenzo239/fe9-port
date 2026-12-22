@@ -285,6 +285,9 @@ void fn_80007898(u8 arg0) {
         *(s32 *)((u8 *)entry + 0xC) = -1;
         *(void **)entry = *(void **)((u8 *)*(void **)((u8 *)lbl_80367140 + 0xC) + 4);
         *(void **)((u8 *)*(void **)((u8 *)lbl_80367140 + 0xC) + 4) = entry;
+#if TARGET_PC   /* 16:9: which picture edge this element belongs to (free byte +6; WIDESCREEN.md) */
+        fe9_wide_node_new((u8 *)entry);
+#endif
         switch (type) {
         case 5:
         case 6:

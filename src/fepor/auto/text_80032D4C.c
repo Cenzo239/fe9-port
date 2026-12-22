@@ -623,6 +623,9 @@ extern "C" void fn_80032DB4(void *arg0, void *arg1) {
 
     if (arg1 != NULL && M2C_FIELD(arg1, u32 *, 0x40) != 0 && fn_8002F740((void *)M2C_FIELD(arg1, u32 *, 0x40)) != 0) {
         ((Obj *)arg0)->v0(&x, &y, &z);
+#if TARGET_PC
+        fe9_wide_hook(3, arg1, x);
+#endif
         fn_8002FC64(fn_8002F740((void *)M2C_FIELD(arg1, u32 *, 0x40)), x, y, z);
     }
 }

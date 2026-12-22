@@ -306,6 +306,7 @@ void ctlParse(const std::string& line) {
     if (!cmd.compare(0, 2, "bm")) { gCtl.push_back({0, 0, 0, cmd + " " + rest, 'b'}); return; }   /* battle-model gallery */
     if (cmd == "wait") { gCtl.push_back({(uint32_t)atoi(rest), 0, 0, "", 'w'}); return; }
     if (cmd == "shot") { gCtl.push_back({0, 0, 0, rest, 's'}); return; }
+    if (cmd == "set") { gCtl.push_back({0, 0, 0, rest, 'E'}); return; }   /* set KEY=VALUE: a setting, live (settings.ini of the user dir) */
     if (cmd == "mark") { gCtl.push_back({0, 0, 0, rest, 'm'}); return; }
     if (cmd == "quit") { gCtl.push_back({0, 0, 0, "", 'q'}); return; }
     if (cmd == "debug-report") { gCtl.push_back({0, 0, 0, "", 'r'}); return; }
@@ -622,6 +623,11 @@ uint16_t padCtlRun(uint32_t n) {
         }
         if (s.kind == 'p' && s.hold && s.text.empty()) { pressSeq = fe9_dvd_reads(); s.text = "+"; }
         if (s.kind == 's') { fe9_gfx_request_shot(s.text.c_str()); fprintf(stderr, "fe9-ctl: read %u shot %s\n", n, s.text.c_str()); }
+        else if (s.kind == 'E') {
+            const size_t q = s.text.find('=');
+            if (q != std::string::npos) fe9_mods_set_live(s.text.substr(0, q).c_str(), s.text.substr(q + 1).c_str());
+            fprintf(stderr, "fe9-ctl: read %u set %s\n", n, s.text.c_str());
+        }
         else if (s.kind == 'm') fprintf(stderr, "fe9-ctl: read %u mark %s\n", n, s.text.c_str());
         else if (s.kind == 'r') {
             /* the developer menu's "Pre-Base Infomation" entry (fn_80103BA4): ends the map's
