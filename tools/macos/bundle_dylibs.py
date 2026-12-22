@@ -85,6 +85,10 @@ def main():
                 todo.append((dst, src))
             subprocess.run(["install_name_tool", "-change", dep, f"@executable_path/../Frameworks/{done[src]}", target],
                            check=True, capture_output=True)
+    # every reference is an @executable_path now: drop the rpaths, folders of the build machine
+    # (port/nod.cmake's library), which a release must not hold (check_paths.py)
+    for r in dict.fromkeys(rpaths_of(exe)):
+        subprocess.run(["install_name_tool", "-delete_rpath", r, exe], check=True, capture_output=True)
     # nothing outside the bundle and macOS may remain
     for f in [exe] + [os.path.join(fw, n) for n in done.values()]:
         for dep in deps(f):
