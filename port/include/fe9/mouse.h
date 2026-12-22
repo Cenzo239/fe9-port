@@ -33,6 +33,8 @@ int fe9_mouse_tile_uv(int x, int y, float* u, float* v);   /* tests: map cell (x
 void fe9_mouse_map_drawn(const float* view);                                   /* fn_80049E24 */
 int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y);      /* fn_800F2174 */
 void fe9_mouse_cursor_after(void);                                             /* fn_800F2174 end */
+void fe9_mouse_pan(float x, float y);     /* camera keys: right / up on the picture, -1..1 */
+int fe9_mouse_map_free(void);             /* 1 while the player moves the map cursor (not target choice) */
 void fe9_mouse_select(const void* list);                                       /* fn_8002F0D0 */
 int fe9_mouse_menu_local(int x, int y, float* lx, float* ly);                  /* fn_80024DE4 */
 void fe9_mouse_menu_entry(int i, int x, int y, int rowH, int w, int hit);

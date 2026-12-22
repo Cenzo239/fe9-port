@@ -15,6 +15,12 @@
      then reaches the game as the button bound to "Mouse Left" (A) one frame later. While the
      mouse placed the cursor the camera stays (the game centres it on the cursor) and slides
      only near the edge of the picture; the d-pad or stick gives it back to the game.
+   - Camera keys (the arrow keys, input.cpp): fe9_mouse_pan moves the camera target over the map in
+     the screen's directions while the cursor stays (fe9_mouse_cursor_after). The view stays there
+     until the cursor changes its cell, or until a button is pressed while the cursor is out of
+     the picture: then the game's camera glides back to it. With the mouse as the last to have
+     placed the cursor, the cursor follows the tile under the resting pointer. Not in target choice
+     (there the keys choose the target).
    - Target choice (Attack, staves, Trade, ...: the controller input fn_8002F0D0 with the
      candidate list lbl_802EF4E0): only candidate tiles take the cursor, a click elsewhere is
      dropped.
@@ -53,6 +59,8 @@ extern "C" {
 float fn_8002300C(void* map, signed char x, signed char y, int corner);   /* tile corner height */
 extern uint8_t lbl_802CA518[];   /* map: +0 width, +4 height (s32), unit ids at +0xD (64 per row) */
 extern uint8_t lbl_80330708[];   /* game state: cursor +0x524/+0x528, camera +0x52C/+0x530/+0x53C, drawn cursor +0x534/+0x538 */
+extern uint8_t* lbl_80367240;    /* the game's pad: +0 raw status, +4 buttons held */
+void* fn_80068548(void);         /* map camera: +0xFC its yaw in degrees */
 extern uint32_t lbl_80367110;    /* global flags: 0x20 tutorial pad actor, 0x80 input locked */
 /* gx_aurora.cpp: GX projection (7), viewport (6) and the logical frame buffer size (2) */
 __attribute__((weak)) int fe9_gfx_camera(float* proj, float* vp, float* fb) {
@@ -83,6 +91,11 @@ float gView[3][4], gProj[7], gVp[6] = {0, 0, 640, 480, 0, 1};
 float gFbW = 640, gFbH = 480;   /* frame buffer: the map's pixels and the 2D space of menus */
 bool gOwn;                 /* the mouse placed the cursor: the camera target is kept in gCam */
 float gCam[3], gLastX, gLastY;
+bool gPanned;              /* ... and the camera keys moved it: no sliding back to the cursor */
+bool gByMouse;             /* the mouse was the last to place the cursor */
+float gPanX, gPanY;        /* camera keys, -1..1, right / up on the picture */
+int gFreeFrame = -1000;    /* the player moves the map cursor (free or move target, not target choice) */
+int gFollowFrame = -1000;  /* the camera keys moved the view: the pointer is over another tile */
 const void* gSelect;       /* target choice running: its candidate list (lbl_802EF4E0) */
 
 /* click: Pending (waiting for a hook to place the cursor / pick the entry) -> Ready -> Press */
@@ -652,7 +665,11 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
     load();
     gHookFrame = gFrame;
     gMargin = margin;
-    if (gOwn && (cx != gLastX || cy != gLastY)) gOwn = false;   /* the d-pad / stick moved it */
+    /* the d-pad / stick moved it (after a pan the game may still be centring it in its cell) */
+    bool cell = (int)cx != (int)gLastX || (int)cy != (int)gLastY;
+    if (gPanned || !gOwn ? cell : cx != gLastX || cy != gLastY) gByMouse = gOwn = gPanned = false;
+    if (!gSelect && !(lbl_80367110 & 0x20)) gFreeFrame = gFrame;
+    if (gByMouse && gFrame - gFollowFrame <= 20) gMoveSerial++;   /* the map slides under the pointer */
     if (!gEnabled || gFrame - gCamFrame > 3 || locked()) return 0;
     int tx, ty;
     bool click = false;
@@ -679,7 +696,11 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
         if (click) gClick = kIdle;   /* a click there does nothing */
         return 0;
     }
-    if ((int)cx == tx && (int)cy == ty) return 0;
+    if ((int)cx == tx && (int)cy == ty) {
+        if (!gOwn) gLastX = cx, gLastY = cy;
+        gByMouse = true;
+        return 0;
+    }
     if (trace()) fprintf(stderr, "fe9-mouse: cursor %d,%d -> %d,%d%s (frame %d)\n", (int)cx, (int)cy, tx, ty, click ? " click" : "", gFrame);
     *x = tx + 0.5f;
     *y = ty + 0.5f;
@@ -689,6 +710,7 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
         gOwn = true;
     }
     gLastX = *x, gLastY = *y;
+    gByMouse = true, gPanned = false;
     return 1;
 }
 
@@ -696,24 +718,66 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
    toward the cursor only when it gets near the edge of the picture */
 void fe9_mouse_cursor_after(void) {
     std::lock_guard lk{gM};
-    if (!gOwn) return;
+    bool pan = gFreeFrame == gFrame && (gPanX != 0 || gPanY != 0);
+    if (!gOwn && !pan) return;
     float cx, cy;
     memcpy(&cx, lbl_80330708 + 0x534, 4);
     memcpy(&cy, lbl_80330708 + 0x538, 4);
+    if (pan) {
+        if (!gOwn) {
+            memcpy(gCam, lbl_80330708 + 0x52C, 8);
+            memcpy(gCam + 2, lbl_80330708 + 0x53C, 4);
+            memcpy(&gLastX, lbl_80330708 + 0x524, 4);
+            memcpy(&gLastY, lbl_80330708 + 0x528, 4);
+            gOwn = true;
+        }
+        if (!gPanned && trace()) fprintf(stderr, "fe9-mouse: camera keys from %.1f,%.1f (frame %d)\n", gCam[0], gCam[1], gFrame);
+        gPanned = true;
+        gFollowFrame = gFrame;
+        /* as fast as the stick moves the cursor, turned with the camera as fn_800F2174 does */
+        float yaw;
+        memcpy(&yaw, (uint8_t*)fn_80068548() + 0xFC, 4);
+        float a = -yaw * 0.017453292f, len = std::sqrt(gPanX * gPanX + gPanY * gPanY), k = 0.22f / std::max(1.f, len);
+        float m = (float)std::max(gMargin, 0);
+        gCam[0] += k * (std::cos(a) * gPanX - std::sin(a) * gPanY);
+        gCam[1] -= k * (std::sin(a) * gPanX + std::cos(a) * gPanY);
+        gCam[0] = std::clamp(gCam[0], m, std::max(m, (float)mapW() - m - 0.01f));
+        gCam[1] = std::clamp(gCam[1], m, std::max(m, (float)mapH() - m - 0.01f));
+        gCam[2] = height((int)gCam[0], (int)gCam[1], 0);
+    }
     int ix = (int)cx, iy = (int)cy;
     float sx, sy, d;
+    bool seen = false;   /* the cursor is on the picture (not beside it or behind the camera) */
     if (gFrame - gCamFrame <= 3 && ix >= 0 && iy >= 0 && ix < 64 && iy < 64 && project(cx, cy, height(ix, iy, 0), sx, sy, d)) {
         float u = sx / gFbW, v = sy / gFbH;
         if (fe9_wide()) u = u * 0.75f + 0.125f;   /* across the 16:9 picture */
-        const float k = 0.12f;   /* tiles per frame */
+        seen = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+        const float k = gPanned ? 0.f : 0.12f;   /* tiles per frame */
         float dx = cx - gCam[0], dy = cy - gCam[1];
         if ((u < 0.12f && dx < 0) || (u > 0.88f && dx > 0)) gCam[0] += dx < -k ? -k : dx > k ? k : dx;
         if ((v < 0.15f && dy < 0) || (v > 0.85f && dy > 0)) gCam[1] += dy < -k ? -k : dy > k ? k : dy;
-        if (std::fabs(gCam[0] - cx) + std::fabs(gCam[1] - cy) > 0.01f && (u < 0.12f || u > 0.88f || v < 0.15f || v > 0.85f))
+        if (!gPanned && std::fabs(gCam[0] - cx) + std::fabs(gCam[1] - cy) > 0.01f && (u < 0.12f || u > 0.88f || v < 0.15f || v > 0.85f))
             gCam[2] = height((int)gCam[0], (int)gCam[1], 0);
+    }
+    uint32_t held;
+    memcpy(&held, lbl_80367240 + 4, 4);
+    if (gPanned && !pan && !seen && (held & 0x1F70)) {   /* a button for a cursor out of sight: back to it */
+        gOwn = gPanned = gByMouse = false;
+        return;
     }
     memcpy(lbl_80330708 + 0x52C, gCam, 8);
     memcpy(lbl_80330708 + 0x53C, gCam + 2, 4);
+}
+
+/* input.cpp: the camera keys (-1..1, right / up on the picture), every pad read */
+void fe9_mouse_pan(float x, float y) {
+    std::lock_guard lk{gM};
+    gPanX = x, gPanY = y;
+}
+/* the player is moving the map cursor: the camera keys are the camera's */
+int fe9_mouse_map_free(void) {
+    std::lock_guard lk{gM};
+    return gFrame - gFreeFrame <= 3;
 }
 
 /* fn_8002F0D0 (target choice) runs the cursor tick between fe9_mouse_select(list) and (NULL) */

@@ -120,7 +120,8 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Game rules | `rules.levelups` original \| fixed \| max | original | level-up gains rewritten after the rolls (`fn_80034130`): fixed = growth × level rounded (Blossom: 1−(1−p)²), max = every stat with growth > 0; caps stay |
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
 | Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |
-| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger` |
+| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`; changed on the Controls page (P7_APP.md "Changing keys") |
+| | `input.arrows` camera \| cursor | camera | what the arrow keys do on the map |
 
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
 `gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).

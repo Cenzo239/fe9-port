@@ -60,8 +60,8 @@ fullscreen), on every platform:
    during a build stops the builder, and the page comes again at the next start.
 
 Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
-Alt+Return, Cmd+F on the Mac) switches and the choice is kept; Escape leaves fullscreen for this
-session. Later starts go straight to the game. The mod menu opens page 2 as a window in the game
+Alt+Return, Cmd+F on the Mac) switches and the choice is kept (Escape is "back" in the
+game, P7_APP.md). Later starts go straight to the game. The mod menu opens page 2 as a window in the game
 (Mods > Build Mods from Disc... or Generate Battle Models; Textures > Load HD Textures opens only
 the folder chooser), with "Restart Now" afterwards.
 

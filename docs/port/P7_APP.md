@@ -71,7 +71,8 @@ App defaults: `FE9_GFX=metal` (window), CoreAudio output (`FE9_AUDIO` as before)
   framebuffer stays 4:3 and is letterboxed in any window or display shape (checked: a 1280x720
   surface gives a 960x720 picture, not a stretched one).
 * Fullscreen is the default (2026-12-20); Cmd+F, Cmd+Return or F11 toggle and `settings.ini
-  fullscreen` keeps the choice; Escape leaves fullscreen. Closing the window quits. The setup
+  fullscreen` keeps the choice (Alt+Return too outside macOS). Escape is B since 2026-12-22 and
+  no longer leaves fullscreen. Closing the window quits. The setup
   pages of the first start are never fullscreen (RELEASE.md).
 * Title "Fire Emblem: Path of Radiance" (`(fe9_host)` outside the app).
 
@@ -87,24 +88,43 @@ GameCube layout: A, B, X, Y, Z, Start, d-pad as buttons; L/R analog (0..210 raw,
 analog (raw +-87 / +-74, clamped by the game's own `PADClamp` call, which is now the SDK's
 algorithm instead of a no-op).
 
-| GameCube | keyboard (Dolphin's defaults) | controller (by letter) |
+| GameCube | keyboard (since 2026-12-22) | controller (by letter) |
 |---|---|---|
-| A | X, Space | south (Xbox A) |
-| B | Z, Backspace | east (Xbox B) |
-| X / Y | C / S | west / north |
-| Z | D | both shoulder buttons |
-| L / R | Q / W | left / right trigger (analog) |
-| Start | Return | Start / Menu |
-| main stick | arrow keys | left stick |
+| A | X, Space, Return, keypad Enter | south (Xbox A) |
+| B | Z, Backspace, Escape | east (Xbox B) |
+| X / Y | C / E | west / north |
+| Z | M | right shoulder button |
+| L / R | Q / 3 | left / right trigger (analog) |
+| Start | P | Start / Menu |
+| main stick | W A S D; off the map the arrow keys too | left stick |
+| map camera (port) | arrow keys | - |
 | C-stick | I J K L | right stick |
 | d-pad | T F G H | d-pad |
+
+**Camera keys** (`cam_up` ... `cam_right`, the arrow keys): while the player moves the map cursor
+(free cursor, move target) they move the camera target in the screen's directions
+(`fe9_mouse_pan`, `fe9_mouse_cursor_after`) and the cursor stays. When the cursor changes its cell
+the game's camera takes over again; a button pressed while the cursor is out of the picture brings
+the view back to it. If the mouse placed the cursor last, the cursor follows the tile under the
+resting pointer. In menus, in target choice and everywhere else they are the control stick, and with
+`settings.ini input.arrows = cursor` (Controls page "Arrow keys (map)") on the map as well.
+
+**Changing keys**: mod menu, page Controls: one row per control, Confirm opens "Change Control"
+(remove an input, add one by pressing it, default). An input belongs to one control: adding it takes
+it from the other. The last key of A, B, the cursor directions and the mod menu cannot be taken
+away; Escape, a click or 8 s without input cancel the waiting. Keys are shown as printed on the
+player's keyboard layout and stored by position (SDL scancode names).
+
+**Older files**: a file without `layout = 2` is from before the WASD layout. If its keys are the old
+defaults it gets the new ones (controller and mouse parts stay; the old file is kept as
+`input.ini.old`). If any key was changed, all keys stay and only Escape is added to B when free.
 
 Nintendo-layout controllers count by label (`pad_labels = label`, default): the button printed
 A is A wherever it sits (Switch Pro: the right face button). `pad_labels = position` turns that off.
 
 `input.ini` (`FE9_INPUT_CONFIG` overrides the path): one line per control (`a b x y z l r start
 dpad_up dpad_down dpad_left dpad_right stick_up stick_down stick_left stick_right c_up c_down
-c_left c_right fullscreen`), comma-separated alternatives: SDL key names (`X`, `Space`, `Left
+c_left c_right fullscreen turbo menu rewind danger cam_up cam_down cam_left cam_right`), comma-separated alternatives: SDL key names (`X`, `Space`, `Left
 Shift`, `F11`), controller positions (`south east west north back guide start leftstick rightstick
 leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1-4 touchpad`), axes (`leftx+
 leftx- lefty+ lefty- rightx+ rightx- righty+ righty- lefttrigger righttrigger`); `deadzone = 0.25`.
@@ -180,7 +200,7 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   button = X (map: next unit), forward side button = Z (map menu; a click on an empty tile opens
   it too), right button held 0.6 s = Start (skip scenes and movies, prep: Begin now?, map:
   Start's menu). Talk and scenes advance by left clicks (A). L / R have no mouse default (the
-  keyboard's Q / W); `input.ini` can bind any of them: `Mouse Left`, `Mouse Middle`, `Mouse
+  keyboard's Q / 3); `input.ini` can bind any of them: `Mouse Left`, `Mouse Middle`, `Mouse
   Right`, `Mouse Back`, `Mouse Forward`, `Mouse Hold Right`. An input.ini that does not name a
   mouse button gets its default above (old files keep working and gain the new buttons).
 * Settings: `settings.ini` `input.mouse = on|off` (off: no pointing at all; the mouse buttons
@@ -243,6 +263,7 @@ A, wheel, chase). Not tried with a real window and trackpad.
 
 ### Test hooks
 
+* `FE9_PAD_CTL` `key NAME [N]`: the same from a running program; `cam` logs cursor and camera.
 * `FE9_INPUT_SIM="F:NAME[:N];..."`: input NAME (binding syntax) held from PADRead F for N reads.
 * `FE9_VPAD=xbox|switch` + `FE9_VPAD_PRESS="F:POS[:N];..."`: an SDL virtual controller with that
   controller's USB ids, pressing physical positions (the whole controller path: hot-plug, labels,
@@ -271,7 +292,7 @@ A, wheel, chase). Not tried with a real window and trackpad.
   through `FE9_DISC`.
 * Fullscreen was toggled by code only; on screen it shows in its own Space, which the test's
   screen capture does not see. The letterbox is checked on an offscreen 16:9 surface.
-* No in-app controls editor (input.ini only), no rumble (`PADControlMotor` is a no-op).
+* No rumble (`PADControlMotor` is a no-op).
 
 ## Round 2 (2026-12-02, paused): end-to-end check of the app, frame pacing
 

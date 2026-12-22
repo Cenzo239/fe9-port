@@ -117,7 +117,7 @@ the host_link markers, not this layer's `fe9os` section) and `rsp` (the thread's
   earlier version there: `$XDG_DATA_HOME/Path of Radiance` (default `~/.local/share/Path of
   Radiance`). The memory card (card_a/) is always in the XDG folder. `FE9_USER_DIR` wins.
 - App mode: started through `AppRun` (`FE9_APP=1`): window, sound, log file, disc dialog.
-- Fullscreen: F11 or Alt+Return (Escape leaves it); the macOS Cmd keys stay.
+- Fullscreen: F11 or Alt+Return (Escape is "back" in the game); the macOS Cmd keys stay.
 
 ## Packaging (`tools/linux/package.sh`)
 

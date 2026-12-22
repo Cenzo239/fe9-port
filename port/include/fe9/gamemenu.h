@@ -18,7 +18,7 @@
 
 struct GRow {
     enum Kind {
-        Section,   /* opens a page (act) */
+        Section,   /* opens a page (act); names[0], if any, is shown as its value (Action too) */
         Toggle,    /* names = {Off, On}; cur 0/1; set(v) */
         Choice,    /* names[]; cur; set(i); left/right steps, Confirm steps forward */
         Action,    /* act() on Confirm */
@@ -55,10 +55,12 @@ void fe9_rows_rewind(GRows& r);
 void fe9_rows_restart(GRows& r);
 void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);
+void fe9_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
 void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */
 void fe9_saves_menu(void);           /* savetransfer.cpp: the Advanced View part */
 void fe9_saves_frame(int frame);     /* savetransfer.cpp: game thread, from fe9_mods_frame */
 std::string fe9_input_binding_text(const char* action);   /* input.cpp: "V key or L1 / LB / L button" */
+std::string fe9_input_key_name(const char* action);       /* its first key, "" without one */
 
 /* replacement PNG for a texture key "tex1_..." in the enabled mods (mods.cpp), honouring the
    texture category switches; "" = none */
