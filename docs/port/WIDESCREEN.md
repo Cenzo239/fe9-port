@@ -24,23 +24,37 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   background (`gW.painted`) everything is cut at the 4:3 edge.
 * Quads as wide as the 4:3 picture that are a plain colour or a full EFB copy (fades, tints) are
   stretched over the whole width; so is the light of a spell, a quad model of 800x600 under the 2D
-  camera (`fe9_GXCallDisplayList`). A fade over a painted 4:3 picture stays 4:3 (white over the black
+  camera (`fe9_GXCallDisplayList`), and the haze of a sandstorm or snowstorm (a repeated 128x128 texture). A fade over a painted 4:3 picture with black sides stays 4:3 (white over the black
   sides would be grey); in a frame with neither a picture nor a drawn 3D scene it keeps its width
   (`gW.veilWide`, `gW.drawn3d`). Quads wholly outside the 16:9 picture are dropped.
 * World to screen (fn_8005A1E8), silhouettes (fn_8004DC54 and others), projected textures
   (C_MTXLightPerspective) and the mouse are adapted.
-* Movies and painted backgrounds keep black sides (the sides show the EFB clear colour).
-
+* Movies, title, Game Over, credits with their last page and the pictures of the epilogue keep black
+  sides (the sides show the EFB clear colour).
+* A talk before a painted picture (story scenes, talks in the base), the maps of the narration and the
+  other pictures of a story scene (`E_Event`: places such as "Phoenicis Hall") keep the 4:3 picture and get an
+  ornament at both sides, in the manner of Radiant Dawn: dark stone with a vine pressed into it.
+  `side_pattern.cpp` draws it at the first use (own design, no game data); `sidePattern()` puts it beside
+  the picture with the picture's own quad (texture 608x296, up to 48 pixels off when it shakes; 608x448 and larger), so it
+  has the same colour and blending and fades with it. It stays still when the picture shakes. Mod menu,
+  Graphics, "Side pattern" (`graphics.side_pattern`, default on, live) turns it off. Fades over
+  such a frame cover the whole width. Portraits are still cut at the 4:3 edge.
 * Menu backgrounds are drawn larger, so they fill the width and lose about a quarter of the height:
   the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,
   `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
   right). The tent keeps its bottom so that the chest stays; its fade to black at the top is redrawn with
-  vertex colours, because the base's menu column ends in black there, and the candle is hidden behind
-  that column. The tent is told from story pictures, which the same function draws, by a running
-  `Bases...` process and its tint 0xE5. Title bars (two mirrored halves) go on mirrored to the picture
+  vertex colours, because the base's menu column ends in black there. The rooms of the other chapters' bases (stone room, kitchen, ship, hall, tent with a
+  curtain, castle) are placed the same way: they lose the top quarter. A base picture is told from story
+  pictures, which the same function draws, by a running `Bases...` process and its grey tint (0xDB..0xFF
+  by chapter; with 0xFF only when no `E_Event` runs). Title bars (two mirrored halves) go on mirrored to the picture
   edges. Windows, text and portraits keep their place and size, so the mouse needs nothing.
   Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
   tent showed the mirror line.
+* The help balloon (`E_Help`) goes with the menu window drawn last, over the map and in the base.
+* The base's main menu (window 26,0 148x448) goes to the left edge with its 4:3 margin, and with it the
+  small menu of Manage (`menuSide`); the mouse follows through
+  `fe9_wide_menu_shift`. What it opens (Outfit, Support, Info, Save, "Leave base?") stays in the middle.
+  The menu covers the dark doorway painted at the left of the stone room (chapters 8 and 9).
 
 ## Map edges
 fn_80018B24 (camera shift at the edges) is unchanged. Cursor at all four edges / corners, one save
@@ -51,7 +65,7 @@ the look without it). Chapters 1..29 checked; prologue only at its start.
 * Under the sea of chapters 9, 11, 12, 13 and 23 the ground ends; the water goes on, as in 4:3.
 
 ## Known faults
-* A white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
+* With the side pattern off, a white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
   full white.
 * A patch of plain sky beside a building in the battle scenery of chapter 29 (top right): the scenery
   ends there. In 4:3 the same camera has it just outside the picture. Not patched.
