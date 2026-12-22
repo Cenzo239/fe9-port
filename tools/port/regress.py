@@ -56,9 +56,9 @@ FORBID = [r'fatal signal', r'signal (6|10|11) at', r'stub called', r'fe9: no hos
           r'fe9-ctl: read \d+ FAIL', r'fe9-ctl: unknown command']
 
 # FE9_PAD_CTL programs -----------------------------------------------------------------------
-# boot -> file menu, state-tied (see SAVE_TO_FILEMENU below): logo -> videomode prompt -> title ->
-# file menu, then A as the old fixed-wait prelude did
-BOOT_TO_FILEMENU = ['tap s until videomode.m 60 3000', 'settle 60', 'wait 60', 'tap s until title.cmp 60 3000',
+# boot -> file menu, state-tied (see SAVE_TO_FILEMENU below): title (the start skips the logos,
+# FE9_MOVIES=0 the opening movie) -> file menu, then A as the old fixed-wait prelude did
+BOOT_TO_FILEMENU = ['tap s until title.cmp 60 3000',
                     'settle 120', 'wait 400', 'tap s until filemenu.cms 90 3000', 'settle 60', 'wait 60',
                     'a', 'settle 60', 'wait 200']
 LATE_TO_BASE = BOOT_TO_FILEMENU + ['down*3', 'wait 30', 'a', 'settle 240 3000', 'wait 200', 'mark atbase',
@@ -83,7 +83,7 @@ BASE_SAVE = LATE_TO_BASE + [
 # Enzo's save (slot 1) -> base, tied to the game's state: `until FILE` waits for a disc read the
 # last press caused, `settle N` for N reads with the disc idle (pad_dol.cpp). Fixed waits only
 # cover menu animations, which take a fixed number of frames once nothing is loading.
-SAVE_TO_FILEMENU = ['tap s until videomode.m 60 3000', 'settle 60', 'wait 60', 'tap s until title.cmp 60 3000',
+SAVE_TO_FILEMENU = ['tap s until title.cmp 60 3000',
                     'settle 120', 'wait 400', 'tap s until filemenu.cms 90 3000', 'settle 60',
                     'wait 60', 'down', 'wait 36', 'down', 'wait 36', 'down', 'wait 60', 'a', 'settle 60', 'wait 200']
 BASE_READY = ['until c31.cmb 900', 'settle 240', 'wait 120', 'mark atbase']
@@ -127,7 +127,7 @@ def chapter(n, prep=False, xfail=None, battles=False, endtalk=False):
 # new game, state-tied: title -> A taps through the file menu / new game until the prologue script
 # loads -> A taps through the talk until the player phase banner loads -> Ike right x5, up, move,
 # Wait -> A taps until the enemy phase banner (as the old FE9_PAD_SCRIPT timeline did)
-NEWGAME = ['tap s until videomode.m 60 3000', 'settle 60', 'wait 60', 'tap s until title.cmp 60 3000',
+NEWGAME = ['tap s until title.cmp 60 3000',
            'settle 120', 'wait 400', 'tap a until c01.cmb 30 6000', 'settle 120 3000', 'wait 300',
            'shot talk', 'tap a until eid_phaseplayer 30 12000', 'settle 60', 'wait 200', 'mark playerphase',
            # the phase banner, three tutorial text boxes typing out, then "Use the tutorials?": B taps
@@ -268,16 +268,22 @@ HD_TOUR[_i + 1:] = ['wait 30', 'mark ens', 'quit']   # the shot is written on th
 # scenarios ----------------------------------------------------------------------------------
 SCEN = {
     'boot_movies': dict(
-        desc='boot -> title, idle -> opening movie (THP decoder)',
-        env={'FE9_PAD_SCRIPT': '700:1000', 'FE9_AUDIO': 'null', 'FE9_QUIT_FRAME': '4300'},
-        shots={'title': 1500, 'movie': 4000}, timeout=200,
-        need=[r'DVD read title\.cmp', r'DVD read Movie/opening\.thp', r'FE9_QUIT_FRAME']),
+        desc='boot -> opening movie at once (no logos), Start -> title, idle -> opening movie (THP decoder)',
+        env={'FE9_PAD_SCRIPT': '400:1000', 'FE9_AUDIO': 'null', 'FE9_QUIT_FRAME': '4300'},
+        shots={'intro': 130, 'title': 1500, 'movie': 4000}, timeout=200,
+        need=[r'DVD read title\.cmp', r'DVD read Movie/opening\.thp', r'FE9_QUIT_FRAME'],
+        forbid=[r'window/logo_us', r'window/progressive']),
     'boot_nomovies': dict(
         desc='boot -> title with FE9_MOVIES=0 (movies skipped), WAV sanity',
-        env={'FE9_PAD_SCRIPT': '700:1000', 'FE9_MOVIES': '0', 'FE9_AUDIO': 'wav:{dir}/audio.wav',
-             'FE9_QUIT_FRAME': '3600'},
+        env={'FE9_MOVIES': '0', 'FE9_AUDIO': 'wav:{dir}/audio.wav', 'FE9_QUIT_FRAME': '3600'},
         shots={'title': 1500}, timeout=200, wav='audio.wav',
         need=[r'DVD read title\.cmp', r'FE9_QUIT_FRAME'], forbid=[r'Movie/opening\.thp']),
+    'boot_logos': dict(
+        desc='FE9_LOGOS=1: health warning, logos, progressive prompt as on the console -> title',
+        env={'FE9_LOGOS': '1', 'FE9_PAD_SCRIPT': '300:1000,1000:0100', 'FE9_MOVIES': '0', 'FE9_AUDIO': 'null',
+             'FE9_QUIT_FRAME': '1700'},
+        shots={'warning': 200, 'prompt': 900, 'title': 1600}, timeout=200,
+        need=[r'window/logo_us', r'window/progressive', r'DVD read title\.cmp', r'FE9_QUIT_FRAME']),
     'newgame_enemy': dict(
         desc='new game -> chapter 1 talk -> player phase -> Ike move / Wait -> enemy phase',
         ctl=NEWGAME, env={'FE9_MOVIES': '0', 'FE9_AUDIO': 'null'},
@@ -577,7 +583,7 @@ def run_scenario(name, sc, accept, tag=''):
         else:
             shutil.copy(src, card)
     env = dict(os.environ)
-    env.update({'FE9_DTV': '1',   # the timelines answer the progressive prompt (os_dol.cpp VIGetDTVStatus)
+    env.update({'FE9_DTV': '1',   # boot_logos sees the progressive prompt (os_dol.cpp VIGetDTVStatus)
                 'FE9_CARD_DIR': card, 'FE9_USER_DIR': os.path.join(d, 'user'), 'FE9_GFX': os.environ.get('FE9_REGRESS_GFX', 'offscreen'),
                 'FE9_LOG': 'stderr'})
     os.makedirs(env['FE9_USER_DIR'], exist_ok=True)
@@ -624,7 +630,7 @@ def run_scenario(name, sc, accept, tag=''):
         if m:
             res['fail'].append('found: %s' % log[max(0, m.start() - 0):m.end() + 60].split('\n')[0])
     fr = frames(log)
-    if len(fr) < 2 or fr[-1] <= fr[0]:
+    if not fr or (fr[-1] <= fr[0] if len(fr) > 1 else fr[0] == 0):   # one progress line: a run under 20 s
         res['fail'].append('frames not advancing (%s)' % fr[-3:])
     else:
         # stall: the last 3 progress lines with the same frame count (unless after a known point)
@@ -666,7 +672,7 @@ def run_scenario(name, sc, accept, tag=''):
             else:
                 res['info'].append('%s@%d,%d %.1f' % (k, box[0], box[1], v))
     if sc.get('wav'):
-        ok, info = wav_check(os.path.join(d, sc['wav']))
+        ok, info = wav_check(os.path.join(d, sc['wav']), 0)   # the title's music starts at once
         res['info'].append('wav ' + info)
         if not ok:
             res['fail'].append('wav: ' + info)

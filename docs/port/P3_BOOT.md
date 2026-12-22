@@ -267,3 +267,21 @@ container, 2,530 labels) registers through the container converter; not checked 
    another at the same address; pack/TPL/container use in-file markers or run once per load.
 
 Round 3 (title screen -> chapter 1, IS container converters, models, host_tu passes): [P3_GAME.md](P3_GAME.md).
+
+## 10. Start without the health warning and the logos (2026-12-22)
+
+The start goes straight to the opening movie. The GameController script (`lbl_802832FC`) has the
+way already: at its start it asks `fn_80005E2C` (soft reset?) and then jumps to label 1, past
+`E_OpeningLogo`. The host asks `fe9_boot_skip_logos` (gamemain.cpp) there, which says yes at a
+cold start too. `fn_80005E2C` itself keeps its answer, because the title process
+(`fn_800A8B18`) asks it as well: only after a cold start it plays `movie/opening.thp` before the
+title.
+
+* Nothing is loaded during the logos except their own picture (`window/logo_us.cms`). The sound
+  data loads in its own thread, for which the script waits after label 1 (`fn_80014E78`);
+  `fn_80005C8C` (system.cmp, FE8Data, messages) and the title come after the logos anyway.
+* `E_OpeningLogo` leaves the video mode as chosen (`lbl_803682A4` bits 0x20 and 0x10, read by the
+  soft reset); `fe9_boot_skip_logos` sets them. The progressive-scan prompt belongs to the logos
+  and is skipped with them.
+* `FE9_LOGOS=1` brings warning, logos and prompt back (regression scenario `boot_logos`). Pad
+  scripts that count from the start, or wait for `videomode.m`, need it or a new timeline.

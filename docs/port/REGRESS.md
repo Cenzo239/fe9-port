@@ -12,8 +12,9 @@ stdout and `build/regress/report.txt`; logs: `build/regress/<scenario>/run.log`,
 
 | scenario | what | checks |
 |---|---|---|
-| boot_movies | boot -> title, idle -> opening movie | title.cmp and Movie/opening.thp read, screenshots title (frame 1500) and movie (4000) |
-| boot_nomovies | the same with `FE9_MOVIES=0`, `FE9_AUDIO=wav:` | title.cmp read, opening.thp **not** read, title screenshot, WAV: > 15 s, peak >= 2000 after 15 s |
+| boot_movies | boot -> opening movie at once (no logos), Start -> title, idle -> movie again | title.cmp and Movie/opening.thp read, logo_us.cms **not** read, screenshots intro (frame 130), title (1500) and movie (4000) |
+| boot_nomovies | boot -> title with `FE9_MOVIES=0`, `FE9_AUDIO=wav:` | title.cmp read, opening.thp **not** read, title screenshot, WAV: > 15 s, peak >= 2000 |
+| boot_logos | `FE9_LOGOS=1`: health warning, logos, progressive prompt -> title | logo_us.cms, progressive.tpl, title.cmp read, screenshots warning / prompt / title |
 | newgame_enemy | new game -> chapter 1 talk -> player phase -> Ike moves (right x5, up) -> Wait -> enemy phase | C01.cmb, Face/MIST.cms, EID_PHASEPLAYER, EID_PHASEENEMY loaded; screenshots talk / move / menu; stalls only after the enemy phase start count (the battle scene is the map agent's open item) |
 | newgame_chapter1 | new game -> prologue -> Chapter 1 played to the seize (Animation Off, `FE9_RNG_SEED=1`): 7 turns, Titania kills Zawana on turn 6, Ike seizes (8,5) on turn 7 -> "Seize and clear map?" Yes -> Save Data Yes -> Chapter 2 | marks c1turn6 / c1turn7 / seized / saving / ens, Scripts/C03.cmb; `expect-unit` after every move fails the run at once when the game drifts from the plan |
 | save_status | Enzo's save -> base (C31) -> preparation unit list -> Status (Y) pages 1-3 (`FE9_PAD_CTL`, state-tied) | marks atbase / done, screenshots status1-3 |
