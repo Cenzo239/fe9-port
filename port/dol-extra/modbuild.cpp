@@ -633,7 +633,7 @@ std::string fe9_modbuild_font(void) {
 void fe9_modbuild_frame(int frame) {
     static const char* test = getenv("FE9_MODBUILD_AUTO");   /* "open": the window without the menu */
     if (test && frame == 600 && strstr(test, "open")) gOpen = true;
-    takeChosen();   /* the mod menu's "Load HD Textures" (fe9_modbuild_choose_hd) */
+    takeChosen();   /* the mod menu's "Set Mod Folder" (fe9_modbuild_choose_hd) */
     if (!gOpen.load()) return;
     fe9ui::Look look;
     if (draw(false)) gOpen = false;
@@ -658,7 +658,7 @@ void fe9_modbuild_build(const char* only) {
     gOpen = true;
     start();
 }
-/* the mod menu's "Load HD Textures": the folder chooser alone (the result is taken by
+/* the mod menu's "Set Mod Folder" (Mods page): the folder chooser alone (the result is taken by
    fe9_modbuild_frame) */
 void fe9_modbuild_choose_hd(void) { chooseHd(); }
 int fe9_modbuild_choosing(void) { return gChoosing.load() ? 1 : 0;
