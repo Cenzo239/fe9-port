@@ -1594,13 +1594,16 @@ void* __copy(void* dst, const void* src, uint32_t n) {
 }
 void __close_all(void) {}
 }
-/* debug aid: a build with -fstack-protector-all (cmake -DCMAKE_C_FLAGS/CXX_FLAGS) names the
-   function whose frame was overrun (the caller of this, by its return address) */
+/* A function overran its frame's guard (canaries: on by default with Apple's clang, elsewhere only
+   with FE9_STACK_CHECK). Names it (the caller of this, by its return address) and goes the way of
+   every fatal crash; _exit() here ended the game without a report or an alert. */
 #include <execinfo.h>
+extern "C" void fe9_crash_smashed(void* ra);   /* crashreport.cpp */
 extern "C" void __stack_chk_fail(void) {
     void* b[16];
     int n = backtrace(b, 16);
     fprintf(stderr, "fe9: stack smashing detected\n");
     backtrace_symbols_fd(b, n, 2);
-    _exit(134);
+    fe9_crash_smashed(__builtin_return_address(0));
+    abort();   /* os_min.cpp: report, alert, exit code 134 */
 }
