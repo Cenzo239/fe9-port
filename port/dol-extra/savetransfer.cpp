@@ -62,13 +62,6 @@
 #include <unistd.h>
 #endif
 
-#ifdef _WIN32
-#define FE9_FILE_MANAGER "Explorer"
-#elif defined(__linux__)
-#define FE9_FILE_MANAGER "the file manager"
-#else
-#define FE9_FILE_MANAGER "Finder"
-#endif
 
 extern "C" const char* fe9_card_dir(void);                                      /* card_dol.cpp */
 extern "C" int fe9_choose_folder(const char* prompt, char* out, int n);        /* app_mac.cpp */
@@ -453,6 +446,8 @@ void scripted(int frame) {
     }
 }
 }  // namespace
+
+void fe9_reveal_folder(const std::string& dir) { reveal(fs::path(dir)); }
 
 /* the mod menu page "Saves" (gamemenu.cpp) */
 void fe9_rows_saves(GRows& r) {

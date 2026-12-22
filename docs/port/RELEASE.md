@@ -62,7 +62,7 @@ fullscreen), on every platform:
 Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
 Alt+Return, Cmd+F on the Mac) switches and the choice is kept (Escape is "back" in the
 game, P7_APP.md). Later starts go straight to the game. The mod menu opens page 2 as a window in the game
-(Mods > Build Mods from Disc... or Generate Battle Models; Textures > Load HD Textures opens only
+(Mods > Generate Battle Models on the Map or Build Sharp Font and Button Icons; Textures > Load HD Textures opens only
 the folder chooser), with "Restart Now" afterwards.
 
 Automated runs (FE9_RUN_SECONDS, FE9_QUIT_FRAME, FE9_PAD_SCRIPT, FE9_INPUT_SIM, FE9_SHOT) show no
