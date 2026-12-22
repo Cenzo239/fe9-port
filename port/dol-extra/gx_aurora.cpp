@@ -569,6 +569,7 @@ struct Wide {
     bool veilWide = true;   /* the last full-screen fade covered the sides too */
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
     int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
+    int baseMenu = -10;         /* the last frame of the base's main menu */
     int event = -10;            /* the last frame of a story scene or a talk (E_Event) */
     bool roll = false;          /* the credits have begun in this scene */
     bool back = false;          /* the element drawn now is a menu's cloth or its handwriting */
@@ -964,6 +965,9 @@ void fe9_wide_proc(const u8* proc) {
     case 0x800A80F0u:   /* E_BackLetter: the handwriting on it */
         gW.anchor = kBack;
         break;
+    case 0x80168D3Cu:   /* E_Help: the balloon stands at its menu entry */
+        if (gFrameNo - gW.baseMenu <= 2) gW.anchor = kLeft;
+        break;
     default: break;
     }
     const u32 n = rd32(proc, 0x14);
@@ -983,6 +987,12 @@ static WideSide menuSide(const void* menu) {
     s16 r[4];
     memcpy(r, (const u8*)menu + 0x30, sizeof r);
     const int c = r[0] + r[2] / 2;
+    /* the base's main menu (its wooden column over the whole height) keeps its margin to the picture's
+       edge, and what opens beside it (Manage) goes along; the screens behind it stay in the middle */
+    if (gW.on && gFrameNo - gW.bases <= 2) {
+        if (r[0] == 26 && r[1] == 0 && r[2] == 148 && r[3] == 448) gW.baseMenu = gFrameNo;
+        if (gFrameNo - gW.baseMenu <= 2 && r[0] < 200 && r[2] <= 180) return kLeft;
+    }
     return !gW.on || !wideMap() || r[2] > 180 ? kMiddle : c > 400 ? kRight : c < 208 ? kLeft : kMiddle;
 }
 int fe9_wide_menu_shift(const void* menu) {

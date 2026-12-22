@@ -43,12 +43,15 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,
   `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
   right). The tent keeps its bottom so that the chest stays; its fade to black at the top is redrawn with
-  vertex colours, because the base's menu column ends in black there, and the candle is hidden behind
-  that column. The rooms of the other chapters' bases (stone room, kitchen, ship, hall, tent with a
+  vertex colours, because the base's menu column ends in black there. The rooms of the other chapters' bases (stone room, kitchen, ship, hall, tent with a
   curtain, castle) are placed the same way: they lose the top quarter. A base picture is told from story
   pictures, which the same function draws, by a running `Bases...` process and its grey tint (0xDB..0xFF
   by chapter; with 0xFF only when no `E_Event` runs). Title bars (two mirrored halves) go on mirrored to the picture
   edges. Windows, text and portraits keep their place and size, so the mouse needs nothing.
+* The base's main menu (window 26,0 148x448) goes to the left edge with its 4:3 margin, and with it the
+  small menu of Manage and the help balloon (`menuSide`, `E_Help`); the mouse follows through
+  `fe9_wide_menu_shift`. What it opens (Outfit, Support, Info, Save, "Leave base?") stays in the middle.
+  The menu covers the dark doorway painted at the left of the stone room (chapters 8 and 9).
   Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
   tent showed the mirror line.
 
