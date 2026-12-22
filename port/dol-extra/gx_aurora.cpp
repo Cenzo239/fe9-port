@@ -569,6 +569,8 @@ struct Wide {
     bool veilWide = true;   /* the last full-screen fade covered the sides too */
     bool painted = false;       /* a painted full-screen background in this frame: black sides */
     int bases = -10;            /* the last frame of the base's screens (Bases... processes) */
+    int topMenu = -10;          /* the last frame of any menu window, and the side of the last one drawn */
+    u8 topSide = 1;
     int baseMenu = -10;         /* the last frame of the base's main menu */
     int event = -10;            /* the last frame of a story scene or a talk (E_Event) */
     bool roll = false;          /* the credits have begun in this scene */
@@ -965,8 +967,8 @@ void fe9_wide_proc(const u8* proc) {
     case 0x800A80F0u:   /* E_BackLetter: the handwriting on it */
         gW.anchor = kBack;
         break;
-    case 0x80168D3Cu:   /* E_Help: the balloon stands at its menu entry */
-        if (gFrameNo - gW.baseMenu <= 2) gW.anchor = kLeft;
+    case 0x80168D3Cu:   /* E_Help: the balloon stands at its menu entry, so it goes with the menu */
+        if (gFrameNo - gW.topMenu <= 2) gW.anchor = gW.topSide;
         break;
     default: break;
     }
@@ -1008,7 +1010,8 @@ void fe9_wide_hook(int kind, const void* obj, int x) {
         gW.anchor = kBySide;
         if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "bt%d:%x", x, rd32(obj, 0x40));
     } else if (kind == kMenu) {
-        gW.anchor = menuSide(obj);
+        gW.anchor = gW.topSide = menuSide(obj);
+        gW.topMenu = gFrameNo;
         s16 r[4];
         memcpy(r, (const u8*)obj + 0x30, sizeof r);
         if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "menu:%d,%d:%dx%d", r[0], r[1], r[2], r[3]);
