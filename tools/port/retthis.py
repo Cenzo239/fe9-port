@@ -132,7 +132,12 @@ def the_set():
             tmp = CACHE + '.%d' % os.getpid()
             with open(tmp, 'w') as f:
                 f.write('\n'.join(sorted(_SET)) + '\n')
-            os.replace(tmp, CACHE)
+            try:
+                os.replace(tmp, CACHE)
+            except PermissionError:
+                # Windows: another worker of host_tu.py wrote the same list first and has it
+                # open; its copy is just as good (first build in a new folder)
+                os.remove(tmp)
     return _SET
 
 
