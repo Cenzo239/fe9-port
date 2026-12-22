@@ -819,7 +819,16 @@ void fn_8004DF20(void *arg0) {
 
     temp_r4 = ((u8*)arg0)[3];
     if ((temp_r4 & 2) && !(temp_r4 & 8)) {
+#if TARGET_PC /* mods: turbo leaves the idle motions at normal speed (port/dol-extra/gameplay.cpp) */
+        f32 fe9_idle_anim_rate(s32);
+        f32 *step = (f32 *)((u8 *)arg0 + 0x1C + 0x5C);
+        f32 full = *step;
+        *step = full * fe9_idle_anim_rate(((s8 *)arg0)[2]);
         fn_80060060((char*)arg0 + 0x1C);
+        *step = full;
+#else
+        fn_80060060((char*)arg0 + 0x1C);
+#endif
     }
 }
 

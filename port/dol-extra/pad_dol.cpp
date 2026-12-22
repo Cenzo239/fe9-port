@@ -57,6 +57,7 @@ static void ctlMouse(int kind, int b, float u, float v, int d) {
 }
 extern "C" __attribute__((weak)) void fe9_mods_menu_toggle(void);
 extern "C" __attribute__((weak)) void fe9_mods_danger_key(void);   /* mods.cpp (Aurora build) */  /* mods.cpp (Aurora build) */
+extern "C" __attribute__((weak)) void fe9_input_turbo_key(void);   /* input.cpp (Aurora build) */
 extern "C" __attribute__((weak)) int fe9_gamemenu_pad(void* status);   /* gamemenu.cpp (Aurora build) */
 
 extern "C" __attribute__((weak)) int fe9_input_sim(const char* name, uint32_t from, uint32_t count);   /* input.cpp (Aurora build) */
@@ -169,6 +170,7 @@ void clampTrigger(uint8_t* t, int min, int max) {
  *                           the button taps above (Aurora build)
  *   cam                     log the map cursor's cell and the camera target
  *   danger                  the danger-zone key (V): switches map.danger_zone (Aurora build)
+ *   turbo                   the turbo key (Tab): switches turbo on / off (Aurora build)
  *   modmenu                 the mod menu key (F1): opens / closes the mod menu (Aurora build);
  *                           while it is open the presses go to the menu, not to the game
  * Map commands (state-tied play on the battle map; a FAIL logs "fe9-ctl: read R FAIL ..." and
@@ -454,6 +456,7 @@ void ctlParse(const std::string& line) {
         return;
     }
     if (cmd == "cam") { gCtl.push_back({0, 0, 0, "", '@'}); return; }
+    if (cmd == "turbo") { gCtl.push_back({0, 0, 0, "", '>'}); return; }
     if (cmd == "danger") { gCtl.push_back({0, 0, 0, "", 'Z'}); return; }
     if (cmd == "restart") { gCtl.push_back({0, 0, 0, std::string(rest), 'v'}); return; }
     if (cmd == "rewind") { gCtl.push_back({(uint32_t)atoi(rest), 0, 0, "", 'R'}); return; }
@@ -772,6 +775,10 @@ uint16_t padCtlRun(uint32_t n) {
             float v[4];
             memcpy(v, g + 0x524, 8), memcpy(v + 2, g + 0x52C, 8);
             fprintf(stderr, "fe9-ctl: read %u cam cursor %.2f,%.2f camera %.2f,%.2f\n", n, v[0], v[1], v[2], v[3]);
+        }
+        else if (s.kind == '>') {
+            if (fe9_input_turbo_key) fe9_input_turbo_key();
+            fprintf(stderr, "fe9-ctl: read %u turbo\n", n);
         }
         else if (s.kind == 'Z') {
             if (fe9_mods_danger_key) fe9_mods_danger_key();
