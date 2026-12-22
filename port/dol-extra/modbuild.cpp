@@ -75,6 +75,9 @@ Step gSteps[] = {
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
+/* all three from an .nkit.iso on an Apple-silicon Mac: 3 minutes, 134 MB (battle models 108 MB,
+   sharp font 25 MB, button icons 1 MB); slower computers take longer */
+const char kBuildCost[] = "Takes 3 to 10 minutes, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
@@ -504,9 +507,10 @@ void hdRow() {
     takeChosen();
     const char* hd = fe9_setting("mods.hd_folder");
     const bool have = hd && *hd;
-    fe9ui::heading("HD textures (your own pack)");
-    fe9ui::hint("Choose the unpacked folder of your pack, for example hd-textures. Any name works: the game looks for "
-                "Dolphin texture files (tex1_...) in it and its subfolders. It is used in place, not copied.");
+    fe9ui::heading("Mod folder (optional)");
+    fe9ui::text("In this folder you can put your mods, for example:");
+    fe9ui::hint("- HD texture pack (Dolphin format, tex1_ files): read right from this folder, no extra disk space.");
+    fe9ui::hint("Just choose the folder, nothing is copied or converted.");
     if (have) fe9ui::text(hd);
     ImGui::BeginDisabled(gChoosing.load());
     if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
@@ -533,19 +537,28 @@ bool draw(bool setup) {
     bool leave = false;
     if (phase == 0) {
         fe9ui::beginPanel("Mods from your disc", setup);
-        fe9ui::text("These extras are made from your own copy of the game and saved only on this computer. "
-                    "You can switch each one on or off in the mod menu (F1) later.");
+        fe9ui::text("These extras are made from your own copy of the game and saved only on this computer.");
+        fe9ui::hint(kBuildCost);
+        fe9ui::hint("Want to play the original? You can turn each one off in the mod menu (F1) at any time.");
         fe9ui::gap(4);
         bool any = false;
-        for (auto& s : gSteps) {
+        /* the sharp font and the button icons are one choice (one package) */
+        auto box = [&](Step& s, const char* title, const char* about) {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * fe9ui::scale(), 3 * fe9ui::scale()));
-            ImGui::Checkbox(s.title, &s.want);
+            ImGui::Checkbox(title, &s.want);
             ImGui::PopStyleVar();
             ImGui::Indent();
-            fe9ui::hint(s.about);
+            fe9ui::hint(about);
             ImGui::Unindent();
-            any |= s.want;
-        }
+        };
+        box(gSteps[2], "Battle models on the map",
+            "See every unit in full battle detail on the map: the quality-enhanced battle models, with their "
+            "weapons, stand and walk on the map in place of the small map figures.");
+        box(gSteps[0], "Sharp font and button icons",
+            "The game's text redrawn crisp at any resolution, and Xbox, PlayStation or Switch buttons in the "
+            "button prompts.");
+        gSteps[1].want = gSteps[0].want;
+        for (auto& s : gSteps) any |= s.want;
         fe9ui::gap(6);
         hdRow();
         fe9ui::beginFooter();
