@@ -14,19 +14,24 @@ struct NodHandle;
 
 class DiscImage {
 public:
-    enum Result { Ok, Unreadable, NotADisc };
+    enum Result { Ok, Unreadable, NotADisc, Incomplete };
 
     DiscImage() = default;
     ~DiscImage() { close(); }
     DiscImage(const DiscImage&) = delete;
     DiscImage& operator=(const DiscImage&) = delete;
 
-    /* opens the image and checks that it is a GameCube disc (magic at 0x1C) */
+    /* opens the image and checks that it is a GameCube disc (magic at 0x1C); Incomplete: a
+       compressed file that is shorter than its header says */
     Result open(const std::string& path);
     void close();
     bool isOpen() const { return mFd >= 0 || mNod; }
     /* exactly len bytes at disc offset off; any thread */
     bool read(void* dst, size_t len, uint64_t off);
+    /* does the image reach the end of main.dol and of every file of the disc (FST)? False for a
+       cut-off copy; images without the unused end of the disc are fine. Damage in the middle is
+       not found. */
+    bool complete();
 
 private:
     int mFd = -1;               /* plain image */
