@@ -866,7 +866,7 @@ void wideRelease() {
         gW.painted = true;
         wideScissor();
     }
-    if (talk) sidePattern();
+    if (talk && fe9_side_pattern_on()) sidePattern();
     /* a fade over a painted 4:3 picture with black sides stays 4:3: white over them would be grey.
        With nothing else in the frame it keeps its width */
     const bool fade = full && plain && !gW.nextFull;

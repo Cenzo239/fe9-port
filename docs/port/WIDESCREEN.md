@@ -35,7 +35,8 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   ornament at both sides, in the manner of Radiant Dawn: dark stone with a vine pressed into it.
   `side_pattern.cpp` draws it at the first use (own design, no game data); `sidePattern()` puts it beside
   the picture with the picture's own quad (texture 608x296, up to 48 pixels off when it shakes), so it
-  has the same colour and blending and fades with it. It stays still when the picture shakes. Fades over
+  has the same colour and blending and fades with it. It stays still when the picture shakes. Mod menu,
+  Graphics, "Side pattern" (`graphics.side_pattern`, default on, live) turns it off. Fades over
   such a frame cover the whole width. Portraits are still cut at the 4:3 edge.
 * Menu backgrounds are drawn larger, so they fill the width and lose about a quarter of the height:
   the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,

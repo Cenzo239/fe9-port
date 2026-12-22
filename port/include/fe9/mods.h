@@ -20,6 +20,7 @@ int fe9_setting_int(const char* key, int def);
 int fe9_setting_bool(const char* key, int def);   /* on/1/yes/true -> 1, off/0/no/false -> 0 */
 float fe9_setting_float(const char* key, float def);
 void fe9_mods_set_live(const char* key, const char* value);   /* + applied in the next frame */
+int fe9_side_pattern_on(void);   /* graphics.side_pattern: the ornament beside talks in 16:9 */
 const char* fe9_aspect(void);   /* mods.cpp: graphics.aspect, 16:9 unless the player chose another */
 float fe9_wide_shift(void);   /* gx_aurora.cpp, 16:9: the x shift (2D space) of the element being made */
 int fe9_wide(void);   /* gx_aurora.cpp: graphics.aspect = 16:9 is on (this frame) */
