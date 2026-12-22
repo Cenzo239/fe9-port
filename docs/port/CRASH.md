@@ -128,4 +128,11 @@ Linux, 2026-12-20 (KDE Plasma / Wayland, AppImage, windowed):
 On KDE the alert is a `kdialog` (SDL's own box there is a plain X11 window), elsewhere SDL's
 message box (zenity on GNOME, not tested). The alert process gets the desktop's variables (`HOME`,
 session bus, `XDG_CURRENT_DESKTOP`, ...) and no blocked signals: without them "Show Report" ended in
-"Configuration file not writable".
+"Configuration file not writable". It also gets `LD_LIBRARY_PATH`, or in the AppImage it ends at once
+(`libnod.so` not found), and drops it before it starts other programs.
+
+Windows and Linux, 2026-12-22, with "Report on GitHub": alert, report, folder and issue page, no names or
+paths in the text. Windows: on a German system the box's buttons are "Ja / Nein / Abbrechen" while the text says
+"Yes / No / Cancel"; the call chain holds raw addresses only. Linux: AppImage on KDE with `abort` and
+`write`, all buttons; without the AppImage also `smash`, and SDL's box outside KDE. Not tested: no
+browser at all, zenity on GNOME.

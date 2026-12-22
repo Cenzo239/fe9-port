@@ -1041,7 +1041,8 @@ pid_t spawnDialog(const char* dir, const char* kind, const char* title, const ch
     static const char* const kPass[] = {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "HOME", "USER", "LANG",
                                         "LC_ALL", "LC_MESSAGES", "LANGUAGE", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP",
                                         "XDG_SESSION_TYPE", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-                                        "DESKTOP_SESSION", "KDE_FULL_SESSION", "KDE_SESSION_VERSION"};
+                                        "DESKTOP_SESSION", "KDE_FULL_SESSION", "KDE_SESSION_VERSION",
+                                        "LD_LIBRARY_PATH"};   /* AppImage: this program's own libraries (AppRun) */
     constexpr int nPass = sizeof kPass / sizeof *kPass;
     static char pass[nPass][1024];
     const char* env[5 + nPass + 1] = {envN, envU, envE, envT, "PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"};
@@ -1398,6 +1399,7 @@ static void openReportAndIssue(const char* dir) {
 int fe9_crash_dialog_main(int argc, char** argv) {
 #if defined(__linux__)
     if (argc < 6) return 2;
+    unsetenv("LD_LIBRARY_PATH");   /* only for the start of this program: kdialog, the file manager and the browser use the system's libraries */
     bool fatal = !strcmp(argv[2], "fatal");
     const char* const b2 = fatal ? "Report on GitHub" : "Quit and Report";
     SDL_MessageBoxButtonData bt[3] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, fatal ? "Show Report" : "Continue"},
