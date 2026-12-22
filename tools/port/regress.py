@@ -144,6 +144,13 @@ NEWGAME_UI = NEWGAME[:NEWGAME.index('shot talk') + 1] + ['a', 'wait 150', 'shot 
     NEWGAME[NEWGAME.index('shot talk') + 1:NEWGAME.index('shot menu')] + \
     ['a', 'wait 120', 'mark items', 'shot items', 'wait 30', 'mark ens', 'quit']
 
+# the talk log (Z) opened at the prologue's first text box: its heading line, the chapter title, is
+# visible (fn_80121A98: the title overran its buffer and ended the game); then again some lines later
+# and scrolled to the top, where the heading is visible again
+NEWGAME_TALKLOG = NEWGAME[:NEWGAME.index('tap a until c01.cmb 30 6000') + 1] + [
+    'wait 400', 'z', 'wait 90', 'shot first', 'wait 10', 'b', 'wait 90'] + rep(['a', 'wait 60'], 12) + [
+    'z', 'wait 90'] + rep(['up', 'wait 12'], 20) + ['shot top', 'wait 10', 'b', 'wait 90', 'mark ens', 'quit']
+
 # new game -> prologue won (port-late round 5): NEWGAME up to the tutorial answer, Options ->
 # Animation Off (battles on the map) / message speed Max, Ike next to Boyd, attacks on turns 2 and 3
 # (Boyd), vulnerary on turn 4, attack on turn 5 (Greil; the training battles always hit) -> exp,
@@ -295,6 +302,10 @@ SCEN = {
         crops={'plate': [(420, 445, 200, 30)], 'items': [(525, 225, 60, 60)]},
         timeout=300, stall_after=r'mark ens',
         need=[r'Scripts/C01\.cmb', r'EID_PHASEPLAYER', r'mark items', r'mark ens']),
+    'newgame_talklog': dict(
+        desc='new game -> talk log (Z) at the first text box and again later, scrolled to its heading',
+        ctl=NEWGAME_TALKLOG, env={'FE9_MOVIES': '0', 'FE9_AUDIO': 'null'}, nocompare=True,
+        timeout=300, stall_after=r'mark ens', need=[r'Scripts/C01\.cmb', r'mark ens']),
     'newgame_levelup': dict(
         desc='new game -> prologue won on the map (Animation Off): Boyd, Greil, exp, level-up screen, chapter end -> Chapter 1',
         ctl=NEWGAME_LEVELUP, env={'FE9_MOVIES': '0', 'FE9_AUDIO': 'null'}, nocompare=True,
