@@ -6,7 +6,6 @@
  * plain images open.
  */
 #include <fcntl.h>
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +17,9 @@
 #else
 #include <dlfcn.h>
 #endif
+
+#include <filesystem>
+#include <system_error>
 
 #if FE9_NOD
 #include <nod.h>
@@ -120,8 +122,9 @@ std::string fe9_nod_library(void) {
     /* dlsym: the address of the function itself may be a stub in the executable */
     void* p = dlsym(RTLD_DEFAULT, "nod_disc_open");
     Dl_info di;
-    char r[PATH_MAX];
-    if (p && dladdr(p, &di) && di.dli_fname && realpath(di.dli_fname, r)) return r;
+    std::error_code ec;   /* not realpath(): host_link.py makes a stub of macOS' realpath$DARWIN_EXTSN */
+    if (p && dladdr(p, &di) && di.dli_fname)
+        if (std::string r = std::filesystem::canonical(di.dli_fname, ec).string(); !ec) return r;
 #endif
     return "";
 }
