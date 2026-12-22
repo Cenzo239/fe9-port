@@ -18,8 +18,10 @@
 #include <dlfcn.h>
 #endif
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
+#include <vector>
 
 #if FE9_NOD
 #include <nod.h>
@@ -39,6 +41,7 @@ bool fdRead(int fd, void* dst, size_t len, uint64_t off) {
     }
     return true;
 }
+uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
 #if FE9_NOD
 uint32_t le32(const uint8_t* p) { return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]; }
@@ -53,6 +56,20 @@ bool compressedHeader(const uint8_t* h) {
     const uint32_t block = le32(h + 24), blocks = le32(h + 28);
     return size && size <= (16ull << 30) && block >= 512 && block <= (64u << 20) && !(block & (block - 1)) &&
            blocks == (size + block - 1) / block;
+}
+/* the least size a compressed file (compressedHeader) must have by its own header; 0 = its
+   header is cut off */
+uint64_t leastSize(int fd, const uint8_t* h) {
+    if (!memcmp(h, "CISO", 4)) {   /* block map; nod wants every block whole */
+        std::vector<uint8_t> map(0x8000 - 8);
+        if (!fdRead(fd, map.data(), map.size(), 8)) return 0;
+        const uint64_t used = (uint64_t)std::count(map.begin(), map.end(), 1);
+        return 0x8000 + used * le32(h + 4);
+    }
+    if (le32(h) == 0xB10BC001)     /* header, 8-byte pointer and 4-byte hash per block, data */
+        return 32 + 12ull * le32(h + 28) + (le32(h + 8) | (uint64_t)le32(h + 12) << 32);
+    uint8_t n[8];                  /* RVZ, WIA: wia_file_size */
+    return fdRead(fd, n, 8, 0x2C) ? (uint64_t)be32(n) << 32 | be32(n + 4) : 0;
 }
 #endif
 }  // namespace
@@ -69,9 +86,14 @@ DiscImage::Result DiscImage::open(const std::string& path) {
         mFd = fd;
         return Ok;
     }
-    ::close(fd);
 #if FE9_NOD
-    if (!compressedHeader(head)) return NotADisc;
+    const bool known = compressedHeader(head);
+    const uint64_t least = known ? leastSize(fd, head) : 0;
+    uint8_t last;
+    const bool whole = least && fdRead(fd, &last, 1, least - 1);
+    ::close(fd);
+    if (!known) return NotADisc;
+    if (!whole) return Incomplete;
     if (nod_disc_open(path.c_str(), nullptr, &mNod) != NOD_RESULT_OK) {
         const char* e = nod_error_message();
         fprintf(stderr, "fe9: disc image %s: %s\n", path.c_str(), e ? e : "unknown format");
@@ -80,8 +102,29 @@ DiscImage::Result DiscImage::open(const std::string& path) {
     }
     if (read(head, sizeof head, 0) && !memcmp(head + 0x1C, kMagic, 4)) return Ok;
     close();
+#else
+    ::close(fd);
 #endif
     return NotADisc;
+}
+
+bool DiscImage::complete() {
+    uint8_t boot[0x440], dol[0x100], last;
+    if (!read(boot, sizeof boot, 0)) return false;
+    const uint32_t dolAt = be32(boot + 0x420), fstAt = be32(boot + 0x424), fstSize = be32(boot + 0x428);
+    if (!read(dol, sizeof dol, dolAt)) return false;
+    uint64_t end = (uint64_t)dolAt + 0x100;
+    for (int i = 0; i < 18; i++)   /* 7 text + 11 data sections */
+        if (uint32_t n = be32(dol + 0x90 + 4 * i)) end = std::max(end, (uint64_t)dolAt + be32(dol + 4 * i) + n);
+    if (fstSize < 12 || fstSize > (64u << 20)) return true;   /* no usable FST: not a question of length */
+    std::vector<uint8_t> fst(fstSize);
+    if (!read(fst.data(), fst.size(), fstAt)) return false;
+    const uint32_t count = std::min(be32(&fst[8]), fstSize / 12);
+    for (uint32_t i = 1; i < count; i++) {
+        const uint8_t* e = &fst[i * 12];
+        if (!e[0] && be32(e + 8)) end = std::max(end, (uint64_t)be32(e + 4) + be32(e + 8));
+    }
+    return read(&last, 1, end - 1);
 }
 
 void DiscImage::close() {

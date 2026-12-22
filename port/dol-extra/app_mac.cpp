@@ -292,9 +292,12 @@ std::string checkDisc(const std::string& in, std::string& root) {
         if (r == DiscImage::NotADisc)
             return "This is not a GameCube disc image the game can read. It takes .iso, .gcm, .ciso, .gcz, .rvz and "
                    ".wia files, or an extracted disc.";
+        const char* cut = "This disc image is incomplete: the end of the file is missing. Please copy it again.";
+        if (r == DiscImage::Incomplete) return cut;
         if (r != DiscImage::Ok || !disc.read(boot, sizeof boot, 0)) return "This file could not be read.";
         if (memcmp(boot, kGameId, 6) != 0)
             return "This disc is " + idText(boot) + ". Only the US release of Fire Emblem: Path of Radiance (GFEE01) is supported.";
+        if (!disc.complete()) return cut;
         uint32_t dol = be32(boot + 0x420);
         std::string sha = disc.read(dh, sizeof dh, dol) ? sha1Range(disc, dol, dolSize(dh)) : "";
         if (sha != kDolSha1)

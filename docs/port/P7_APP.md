@@ -35,6 +35,9 @@ open panel through osascript). Accepted:
 * a compressed image (`.ciso`, `.gcz`, `.rvz`, `.wia`): also read in place, through nod
   (`disc_image.cpp`, `port/nod.cmake`). The mod builder gets nod's path from the app (`--nod`,
   `tools/mods/gcdisc.py`). Test: `tools/port/test_disc_formats.py`;
+* not an image whose end is missing (an interrupted copy): `DiscImage::open` compares a compressed
+  file with the size its header gives, `DiscImage::complete` looks for the end of main.dol and of
+  the last file of the FST. An image without the unused end of the disc is fine;
 * an extracted disc: the folder with `files/` and `sys/` (Dolphin "Extract Entire Disc"), its
   `files/` folder, or a folder with `DATA/files`.
 

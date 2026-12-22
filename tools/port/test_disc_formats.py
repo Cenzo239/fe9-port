@@ -99,6 +99,17 @@ def damaged(test, img, tmp):
     return fails
 
 
+def cuts(img, iso):
+    """(what, bytes that remain) of cut-off copies; of a plain image also one that lacks only what
+    lies behind the last file, which is complete"""
+    size = os.path.getsize(img)
+    res = [('half', size // 2), ('90 %', size * 9 // 10)]
+    if img != iso:
+        return res + [('last MB', size - (1 << 20)), ('FST', 0x40100)]
+    end = max(o + n for _p, o, n in gcdisc.image_entries(iso))
+    return [('half of the files', end // 2), ('last byte', end - 1)] + ([('unused end', end)] if end < size else [])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--nodtool', required=True)
@@ -106,6 +117,7 @@ def main():
     ap.add_argument('--disc')
     ap.add_argument('--work')
     ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--only', default='', help='only formats that start with this')
     a = ap.parse_args()
     work = tempfile.mkdtemp(prefix='fe9-disctest-', dir=a.work)
     bad = 0
@@ -138,6 +150,19 @@ def main():
             lines = ['%-14s %5d MB  %s; gcdisc %d file(s) %s'
                      % (name, size, p.stdout.strip() or p.stderr.strip(), m, 'equal' if same else 'DIFFER')]
             ok = p.returncode == 0 and same
+            cut = os.path.join(work, 'cut-' + name.replace(' ', ''))   # not next to the player's disc
+            for what, keep in cuts(img, iso):
+                with open(img, 'rb') as f, open(cut, 'wb') as g:
+                    left = keep
+                    while left:
+                        b = f.read(min(left, 1 << 22))
+                        g.write(b)
+                        left -= len(b)
+                q = subprocess.run([a.test, cut], capture_output=True, text=True).stdout.strip()
+                want = '0' if what == 'unused end' else '3'
+                lines.append('  cut-off (%s): %s' % (what, 'ok' if q == want else 'FAIL, %s instead of %s' % (q, want)))
+                ok = ok and q == want
+                os.remove(cut)
             if img != iso:
                 fails = damaged(a.test, img, img + '.bad')
                 lines += ['  damaged: ' + x for x in fails]
@@ -145,7 +170,7 @@ def main():
                 os.remove(img)
             return '\n'.join(lines), ok
         with ThreadPoolExecutor(a.jobs) as ex:
-            for line, ok in ex.map(check, [('iso', [])] + FORMATS):
+            for line, ok in ex.map(check, [x for x in [('iso', [])] + FORMATS if x[0].startswith(a.only)]):
                 print(line, flush=True)
                 bad += not ok
         for what, b in (('random', os.urandom(100000)), ('empty', b'')) + tuple(
@@ -154,7 +179,7 @@ def main():
             with open(img, 'wb') as f:
                 f.write(b)
             p = subprocess.run([a.test, img], capture_output=True, encoding='utf-8', errors='replace')
-            ok = p.returncode == 0 and p.stdout.strip() in ('1', '2')
+            ok = p.returncode == 0 and p.stdout.strip() in ('1', '2', '3')
             bad += not ok
             print('%-14s %s' % (what.strip('\1'), 'refused' if ok else 'FAIL (%s, exit %d)' % (p.stdout.strip(), p.returncode)))
     finally:

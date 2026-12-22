@@ -1,7 +1,8 @@
 /* disc_test.cpp: DiscImage against a plain image, without the game (tools/port/test_disc_formats.py).
      fe9_disc_test IMAGE PLAIN    every byte of both is the same, sequentially and at random offsets
                                   from two threads; prints the times
-     fe9_disc_test IMAGE          prints the open result (0 ok, 1 unreadable, 2 not a disc)
+     fe9_disc_test IMAGE          prints the open result (0 ok, 1 unreadable, 2 not a disc,
+                                  3 incomplete, also when only DiscImage::complete says so)
      fe9_disc_test --scan IMAGE   reads the first 16 MB; exit 0 fine, 1 an error was returned
      fe9_disc_test --nod          prints the path of the nod library */
 #include <stdio.h>
@@ -34,6 +35,7 @@ int main(int argc, char** argv) {
     }
     DiscImage a, b;
     int r = a.open(argv[1]);
+    if (r == DiscImage::Ok && !a.complete()) r = DiscImage::Incomplete;
     if (argc < 3) return printf("%d\n", r) < 0;
     if (r != DiscImage::Ok || b.open(argv[2]) != DiscImage::Ok) return puts("cannot open"), 1;
     FILE* f = fopen(argv[2], "rb");
