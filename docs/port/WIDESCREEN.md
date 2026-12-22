@@ -48,13 +48,13 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   pictures, which the same function draws, by a running `Bases...` process and its grey tint (0xDB..0xFF
   by chapter; with 0xFF only when no `E_Event` runs). Title bars (two mirrored halves) go on mirrored to the picture
   edges. Windows, text and portraits keep their place and size, so the mouse needs nothing.
+  Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
+  tent showed the mirror line.
 * The help balloon (`E_Help`) goes with the menu window drawn last, over the map and in the base.
 * The base's main menu (window 26,0 148x448) goes to the left edge with its 4:3 margin, and with it the
   small menu of Manage (`menuSide`); the mouse follows through
   `fe9_wide_menu_shift`. What it opens (Outfit, Support, Info, Save, "Leave base?") stays in the middle.
   The menu covers the dark doorway painted at the left of the stone room (chapters 8 and 9).
-  Mirrored sides were tried for the backgrounds too: the light spot of the cloth and the swords in the
-  tent showed the mirror line.
 
 ## Map edges
 fn_80018B24 (camera shift at the edges) is unchanged. Cursor at all four edges / corners, one save
