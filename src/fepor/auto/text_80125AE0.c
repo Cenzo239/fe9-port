@@ -1,6 +1,11 @@
 // Segment 0x80125ae0-0x80125b94 of fepor unit text_80120CCC (tools/carve.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#define CALM_SPEED(x) x
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -377,7 +382,7 @@ void fn_80125AE0(void *arg0)
     f32 s;
 
     if (fn_800AA188() != 0) {
-        b = *(f32 *)((u8 *)arg0 + 0x34);
+        b = CALM_SPEED(*(f32 *)((u8 *)arg0 + 0x34));
         a = *(f32 *)((u8 *)arg0 + 0x4C);
         *(f32 *)((u8 *)arg0 + 0x4C) = a + b;
         limit = lbl_8036A398;

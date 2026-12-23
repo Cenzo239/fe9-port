@@ -1,6 +1,12 @@
 // Segment 0x80123d1c-0x801248e4 of fepor unit text_80120CCC (tools/carve.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#define CALM_SPEED(x) x
+#define CALM_FRAMES fn_800067B4
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -383,7 +389,7 @@ void fn_80123D1C(void *arg0) {
     s32 i;
 
     fn_8006ECCC(*(s32 *)((u8 *)arg0 + 0x58), sp18, 8);
-    ring = fn_800067B4();
+    ring = CALM_FRAMES();
     sx = *(s8 *)((u8 *)arg0 + 0x4E);
     fade = *(s8 *)((u8 *)arg0 + 0x4F);
     ring &= 7;
@@ -539,7 +545,7 @@ void fn_80123D1C(void *arg0) {
                     } while (--tot);
                 }
             }
-            pts[1] -= lbl_8036A308;
+            pts[1] -= CALM_SPEED(lbl_8036A308);
         }
     }
 }
@@ -590,10 +596,13 @@ void fn_80124424(void *self) {
     f32 scale;
     f32 *pairs;
 
+#if TARGET_PC
+    if (*((u8 *)self + 0x4C) == 0 && !fe9_calm_one()) return;   /* turbo: the rain keeps its tempo */
+#endif
     rangeX = ((s8)*((u8 *)self + 0x50) + 0x10) << 8;
     rangeY = ((s8)*((u8 *)self + 0x51) + 0x10) << 8;
     {
-        s32 t = fn_800067B4();
+        s32 t = CALM_FRAMES();
         u8 flag = *((u8 *)self + 0x4D);
         pts = (s16 *)((u8 *)*(s16 **)((u8 *)self + 0x5C) + *(u16 *)((u8 *)self + 0x54) * (t & 7) * 6);
         if (flag != 0) {
@@ -641,7 +650,7 @@ void fn_80124424(void *self) {
         return;
     }
 
-    if ((fn_800067B4() & 3) == 0) {
+    if ((CALM_FRAMES() & 3) == 0) {
         Rearm_80124424(self, 0);
     }
 }
