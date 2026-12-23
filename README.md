@@ -8,7 +8,7 @@ Path of Radiance, running natively on Mac, Linux and Windows. No emulator: the g
 from the [Path of Radiance decompilation](https://github.com/Cenzo239/path-of-radiance-decomp)
 and is compiled into a regular program, with modern graphics, sound and controller support.
 
-The game can update itself from the Mod Menu.
+The game can be updated ingame from the Mod Menu.
 
 It's the sister project of the Radiant Dawn port
 ([fe10dc-port](https://github.com/Cenzo239/fe10dc-port)).
