@@ -40,6 +40,7 @@ float fe9_os_turbo(void);
 /* input.cpp */
 int fe9_input_turbo(void);                  /* 1 while turbo is on */
 void fe9_input_turbo_key(void);             /* test aid (FE9_PAD_CTL "turbo"): switch it */
+void fe9_input_set_movie(int on);           /* game thread: a movie runs, turbo waits */
 void fe9_input_set_scene_speed(float f);    /* game thread: tempo factor of the current scene */
 void fe9_input_menu(void);                  /* ImGui page "Controls" */
 void fe9_input_speed_menu(void);            /* ImGui rows: turbo factor / mode */
