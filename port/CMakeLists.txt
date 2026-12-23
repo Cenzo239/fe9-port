@@ -184,7 +184,7 @@ endif()
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
 set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/hdpack.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
-    dol-extra/savetransfer.cpp)
+    dol-extra/savetransfer.cpp dol-extra/update.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)
   add_library(fe9_gfx OBJECT ${FE9_GFX_SOURCES})
@@ -242,6 +242,10 @@ if(FE9_HOST)
     list(APPEND FE9_DOL_EXTRA dol-extra/win_posix.cpp)   # dlfcn / execinfo / pread (include/win)
   endif()
   add_library(fe9_host_rt OBJECT ${FE9_DOL_EXTRA})
+  # the release's number (docs/port/UPDATE.md): the updater compares it with the releases on GitHub
+  file(STRINGS version.txt FE9_VERSION LIMIT_COUNT 1)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/version.txt)
+  set_source_files_properties(dol-extra/host_main.cpp PROPERTIES COMPILE_DEFINITIONS "FE9_VERSION=\"${FE9_VERSION}\"")
   if(FE9_WIN)   # POSIX gap headers (dlfcn.h, execinfo.h, unistd.h wrapper) before the system ones
     target_include_directories(fe9_host_rt BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/win)
   endif()

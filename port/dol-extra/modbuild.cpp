@@ -24,6 +24,7 @@
 #include "fe9/hdpack.h"
 #include "fe9/mods.h"
 #include "fe9/setup.h"
+#include "fe9/update.h"
 
 #include <atomic>
 #include <chrono>
@@ -31,6 +32,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -164,6 +166,52 @@ Builder findBuilder() {
     if (b.py.empty()) b.py = "python3";
 #endif
     return b;
+}
+
+/* tools/mods/mod_versions.tsv: what today's builder makes. A mod whose mod.ini has a lower version
+   (none: 1, built by 0.2.0 or older) should be built again */
+struct Made {
+    std::string step, folder, note;
+    int version;
+};
+const std::vector<Made>& madeMods() {
+    static const std::vector<Made> v = [] {
+        std::vector<Made> r;
+        std::ifstream f(fs::path(findBuilder().script).parent_path() / "mod_versions.tsv");
+        for (std::string l; std::getline(f, l);) {
+            if (!l.empty() && l.back() == '\r') l.pop_back();
+            if (l.empty() || l[0] == '#') continue;
+            std::vector<std::string> c(1);
+            for (char ch : l)
+                if (ch == '\t') c.emplace_back();
+                else c.back() += ch;
+            if (c.size() == 5) r.push_back({c[0], c[1], c[4] == "-" ? "" : c[4], atoi(c[2].c_str())});
+        }
+        return r;
+    }();
+    return v;
+}
+int builtVersion(const fs::path& mod) {   /* 0 = not built */
+    std::error_code ec;
+    if (!fs::is_directory(mod, ec)) return 0;
+    std::ifstream f(mod / "mod.ini");
+    int n = 1;
+    for (std::string l; std::getline(f, l);)
+        if (sscanf(l.c_str(), " version = %d", &n) == 1) break;
+    return n;
+}
+/* the mods the page before the game suggests to rebuild: built, switched on, made by an older
+   builder, and not put off before for this version */
+std::vector<const Made*> outdatedMods() {
+    std::vector<const Made*> r;
+    if (getenv("FE9_MODS_DIR") || getenv("FE9_MODS")) return r;   /* tests with mods of their own */
+    for (const Made& m : madeMods()) {
+        const int have = builtVersion(fs::path(fe9_user_dir()) / "mods" / m.folder);
+        if (have && have < m.version && fe9_setting_bool(("mods." + m.folder).c_str(), 1) &&
+            fe9_setting_int(("mods." + m.folder + ".later").c_str(), 0) < m.version)
+            r.push_back(&m);
+    }
+    return r;
 }
 
 void handleLine(const std::string& l) {
@@ -434,6 +482,7 @@ void start() {
 }
 
 void restart() {
+    fe9_update_clean_exit();
 #ifdef _WIN32
     /* the same command line and environment again, then this process ends */
     std::wstring exe = exePathW(), cmd = GetCommandLineW();
@@ -645,6 +694,57 @@ bool fe9_modbuild_setup_page(void) {
     std::lock_guard<std::mutex> g(gLock);
     gHdError.clear();   /* seen here; the mod menu does not bring it up again */
     return true;
+}
+/* the page after an update that changed what the builder makes (setup.cpp) */
+bool fe9_modbuild_outdated(void) { return !outdatedMods().empty(); }
+bool fe9_modbuild_outdated_page(void) {
+    static const std::vector<const Made*> old = outdatedMods();
+    bool leave = false;
+    if (gPhase.load() != 0) {
+        leave = draw(true);
+    } else {
+        fe9ui::beginPanel(old.size() == 1 ? "A mod should be rebuilt" : "Some mods should be rebuilt", true);
+        fe9ui::text("This version of the game makes a better version of:");
+        fe9ui::gap(6);
+        for (const Made* m : old) {
+            for (Step& s : gSteps)
+                if (m->step == s.id) fe9ui::heading(s.title);
+            if (!m->note.empty()) fe9ui::hint(m->note.c_str());
+            fe9ui::gap(4);
+        }
+        fe9ui::text("The rebuild uses your own disc. What you have now keeps working until then.");
+        fe9ui::hint("Usually takes 1 to 5 minutes. You can also do it later on the page Mods of the mod menu (F1).");
+        fe9ui::beginFooter();
+        if (fe9ui::footerButton("Rebuild Now", fe9ui::Primary) || fe9ui::autoPress("outdated")) {
+            for (Step& s : gSteps) {
+                s.want = false;
+                for (const Made* m : old) s.want |= m->step == s.id;
+            }
+            start();
+        }
+        if (fe9ui::footerButton("Later", fe9ui::Secondary) || fe9ui::autoPress("later")) leave = true;
+        fe9ui::endPanel();
+    }
+    if (leave)   /* not at every start: the mod menu keeps the entry */
+        for (const Made* m : old)
+            if (builtVersion(fs::path(fe9_user_dir()) / "mods" / m->folder) < m->version)
+                fe9_setting_set(("mods." + m->folder + ".later").c_str(), std::to_string(m->version).c_str());
+    return leave;
+}
+/* mods.cpp: is the installed `version` of this mod older than what the builder makes? note: what is new */
+bool fe9_modbuild_newer(const std::string& folder, int version, std::string* note) {
+    for (const Made& m : madeMods())
+        if (m.folder == folder && version < m.version) {
+            if (note) *note = m.note;
+            return true;
+        }
+    return false;
+}
+bool fe9_modbuild_tools(std::string& py, std::string& scripts) {
+    Builder b = findBuilder();
+    py = b.py;
+    scripts = fs::path(b.script).parent_path().string();
+    return !b.dir.empty();
 }
 void fe9_modbuild_stop(void) {
     if (gPhase.load() != 1) return;

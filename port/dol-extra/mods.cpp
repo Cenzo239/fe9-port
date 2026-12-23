@@ -39,6 +39,7 @@
 #include <imgui_internal.h>
 
 #include "fe9/gamemenu.h"
+#include "fe9/update.h"
 #include "fe9/hdpack.h"
 #include "fe9/mods.h"
 
@@ -47,6 +48,7 @@ int fe9_modbuild_open(void);
 void fe9_modbuild_show(void);
 void fe9_modbuild_build(const char* only);
 void fe9_modbuild_choose_hd(void);
+bool fe9_modbuild_newer(const std::string& folder, int version, std::string* note);
 int fe9_modbuild_choosing(void);
 
 #include <SDL3/SDL_keyboard.h>
@@ -83,7 +85,6 @@ std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
 std::atomic<int> gDangerToggles{0};     /* the danger-zone key (input thread -> game thread) */
 std::string gModsRoot;
-constexpr int kFontVersion = 2;   /* sharp-font of today's builder (FONT_VERSION, tools/mods/build_all.py) */
 const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
 struct Mod {
@@ -388,7 +389,6 @@ void texturesMenu() {
             fe9_setting_set("mods.sharp-font", on ? "on" : "off");
             gDirty = true;
         }
-        if (m.version < kFontVersion && ImGui::Button("Update HD Sharp Font")) fe9_modbuild_build("font");
     }
     const char* hd = fe9_setting("mods.hd_folder");
     ImGui::BeginDisabled(fe9_modbuild_choosing() != 0);
@@ -397,6 +397,21 @@ void texturesMenu() {
     ImGui::SameLine();
     ImGui::TextDisabled("%s", hd && *hd ? hd : "no folder chosen");
     if (std::string e = hdFolderNote(); !e.empty()) ImGui::TextWrapped("%s", e.c_str());
+}
+
+/* mods made by an older builder (mod_versions.tsv): entries that build them again */
+struct Rebuild {
+    const char *folder, *step, *label, *what;
+};
+constexpr Rebuild kRebuild[] = {
+    {"battle-models", "battle", "Rebuild Battle Models", "battle models"},
+    {"sharp-font", "font", "Rebuild HD Sharp Font", "sharp fonts"},
+    {"button-icons", "icons", "Rebuild HD Button Icons", "button icons"},
+};
+bool outdated(const std::string& folder, std::string* note) {
+    for (const Mod& m : gMods)
+        if (m.id == folder) return fe9_modbuild_newer(folder, m.version, note);
+    return false;
 }
 
 /* mods that have their own rows on the Textures page */
@@ -417,6 +432,8 @@ void modsMenu() {
         ImGui::TextDisabled("%zu textures active%s", n, m.hasFiles ? ", game files (restart)" : "");
     }
     ImGui::TextDisabled("Folder: %s", gModsRoot.c_str());
+    for (const Rebuild& b : kRebuild)
+        if (outdated(b.folder, nullptr) && ImGui::Button(b.label)) fe9_modbuild_build(b.step);
     if (ImGui::Button("Build Mods from Disc...")) fe9_modbuild_show();
 }
 
@@ -677,6 +694,7 @@ void menu() {
         if (header("Restart chapter", false)) restartMenu();
         if (header("Controls", false)) fe9_input_menu();
         if (header("Saves", false)) fe9_saves_menu();
+        if (header("Updates", false)) fe9_update_menu();
     }
     ImGui::End();
     if (!open) gMenu = false;
@@ -819,6 +837,7 @@ void fe9_mods_frame(int frame) {
         fprintf(stderr, "fe9-mods: imgui %s\n", ui ? "frame active" : ImGui::GetCurrentContext() ? "no frame" : "no context");
         rep = true;
     }
+    fe9_update_frame(frame);  /* update.cpp: confirms a new version, installs a downloaded one */
     fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
     fe9_gamemenu_frame(ui);   /* the game-styled menu: also without a window (screenshots) */
     if (ui) menu();
@@ -1022,6 +1041,12 @@ void fe9_rows_textures(GRows& r) {
     }
 }
 
+bool fe9_mods_outdated(void) {
+    for (const Rebuild& b : kRebuild)
+        if (outdated(b.folder, nullptr)) return true;
+    return false;
+}
+
 /* Mods page: the mods of the mods folder, the battle models with what belongs to them (indented
    below their switch), a build entry only for what is missing, the folder itself */
 void fe9_rows_mods(GRows& r) {
@@ -1029,6 +1054,16 @@ void fe9_rows_mods(GRows& r) {
     auto have = [&](const char* id) { return fs::is_directory(fs::path(gModsRoot) / id, ec); };
     bool battle = false;
     for (const Mod& m : gMods) battle |= m.id == "battle-models";
+    for (const Rebuild& b : kRebuild) {   /* built by an older version of the game that made it differently */
+        std::string note;
+        if (!outdated(b.folder, &note)) continue;
+        if (!note.empty()) note = " New: " + note;
+        r.push_back(grow_action(b.label, [&b] {
+            gMenu = false;
+            fe9_modbuild_build(b.step);
+        }, std::string("Your ") + b.what + " were made by an older version of the game. Builds them again from your disc, "
+           "then a restart." + note));
+    }
     std::vector<Mod*> order;   /* the battle models last, with their rows below them */
     for (Mod& m : gMods)
         if (m.id != "battle-models") order.push_back(&m);
@@ -1090,14 +1125,6 @@ void fe9_rows_mods(GRows& r) {
             fe9_modbuild_build("font,icons");
         }, "The game's fonts redrawn sharp, and the Xbox, PlayStation and Switch button icons. Built from your disc, "
            "then a restart."));
-    else   /* the font built before the Ancient Language script was part of it */
-        for (const Mod& m : gMods)
-            if (m.id == "sharp-font" && m.version < kFontVersion)
-                r.push_back(grow_action("Update HD Sharp Font", [] {
-                    gMenu = false;
-                    fe9_modbuild_build("font");
-                }, "Your sharp font was built by an older version. Builds it again from your disc, now with the script of "
-                   "the Ancient Language, then a restart."));
     /* a folder of the player's own: an HD texture pack, used in place (the mod "hd-folder") */
     const char* hd = fe9_setting("mods.hd_folder");
     const bool haveHd = hd && *hd;

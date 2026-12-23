@@ -69,6 +69,9 @@ fullscreen), on every platform:
    Builds the mods, then the game starts with them, without a restart. Skip starts the game without them. Closing the window
    during a build stops the builder, and the page comes again at the next start.
 
+3. In place of 2, after an update that builds a mod differently: "A mod should be rebuilt" (MODS.md
+   "Versions of the built mods").
+
 Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
 Alt+Return, Cmd+F on the Mac) switches and the choice is kept (Escape is "back" in the
 game, P7_APP.md). Later starts go straight to the game. The mod menu opens page 2 as a window in the game
@@ -86,6 +89,9 @@ the memory card save (docs/port/SAVE_TRANSFER.md).
 
 The text uses a system font (Arial on the Mac and Windows, Liberation Sans, Noto Sans or DejaVu Sans on Linux), else the package's
 fonts/jp.otf.
+
+Players get later versions from the mod menu: [UPDATE.md](UPDATE.md), with what a release must keep
+to (`port/version.txt`, tag, file names, notes).
 
 ## macOS package
 

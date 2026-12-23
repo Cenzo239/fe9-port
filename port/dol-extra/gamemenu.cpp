@@ -35,6 +35,7 @@
    Mouse (window): hovering selects, a click activates (on the value: left/right half steps it),
    the wheel moves the selection, right click = back. */
 #include "fe9/gamemenu.h"
+#include "fe9/update.h"
 #include "fe9/mouse.h"
 #include "fe9/mods.h"
 
@@ -824,6 +825,7 @@ const Page kPages[] = {
     {"Saves", fe9_rows_saves},
     {"Restart Chapter", fe9_rows_restart},
     {"Change Control", fe9_rows_control_edit},
+    {"Updates", fe9_rows_updates},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
 enum { P_MAIN = 0 };
@@ -856,9 +858,15 @@ void go(int page) {
 }
 void rowsMain(GRows& r) {
     auto sec = [&](int p, const char* help) { r.push_back(grow_section(kPages[p].title, kPages[p].title, help)); };
+    const std::string update = fe9_update_value();
+    if (!update.empty()) {   /* first, or it is below the visible part of the list */
+        sec(13, "There is a newer version of the game: see what is new and install it.");
+        r.back().names = {update};
+    }
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync.");
     sec(2, "HD textures, your own HD texture folder, the sharp font and the button icons.");
     sec(3, "Installed mods, battle models, building mods from your disc.");
+    if (fe9_mods_outdated()) r.back().names = {"Rebuild"};
     sec(4, "Turbo key and the speed of battles, enemy phases and the EXP / level-up windows.");
     sec(5, "Instant text, auto-advance and the danger zone of the enemies.");
     sec(6, "Undo your last actions on the map.");
@@ -866,6 +874,7 @@ void rowsMain(GRows& r) {
     sec(7, "How level-ups decide stat gains.");
     sec(8, "Change keys and controller buttons, arrow keys for the camera or the cursor.");
     sec(10, "Export your saves, import saves from a file or from Dolphin.");
+    if (update.empty()) sec(13, "Look for a newer version of the game and install it.");
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
         sound("SFX_SYS_SELECT1");
@@ -889,7 +898,7 @@ void envPage() {
     }
 }
 
-bool selectable(const GRow& r) { return r.kind != GRow::Info; }
+bool selectable(const GRow& r) { return r.kind != GRow::Info || r.scroll; }
 int firstSel(const GRows& rows) {
     for (int i = 0; i < (int)rows.size(); i++)
         if (selectable(rows[i])) return i;
@@ -1129,7 +1138,7 @@ void drawAndHandle(bool ui, bool input = true) {
         bool on = (int)i == sel;
         if (r.kind == GRow::Info) {
             for (size_t k = 0; k < lines[i].size(); k++)
-                text(labelX, top + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : kGrey);
+                text(labelX, top + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : on ? kWhite : kGrey);
             continue;
         }
         if (on) bar(x0 + 22, top, x1 - 12, top + rowH, kBar);
@@ -1402,6 +1411,13 @@ static void titleHint(int drawUi) {
     titleHintRect(v.picW, &x0, &y0, &x1, &y1);
     cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
     titleHintRun(x0 + 14, y0 + 5, true);
+    static std::string note;   /* a newer version, looked up once a second */
+    if (gFrames % 60 == 0) note = toGame(fe9_update_note());
+    if (!note.empty()) {
+        const float w = textW(note, kHintSc) + 28, h = y1 - y0;
+        cmdRect(x1 - w, y0 - 4 - h, x1, y0 - 4, IM_COL32(0, 0, 0, 150));
+        text(x1 - w + 14, y0 - 4 - h + 5, kHintSc, note, kWhite);
+    }
     if (drawUi) emitImGui(*gRec);
     gLast = gRec;   /* screenshots */
     gRec = nullptr;

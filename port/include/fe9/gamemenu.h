@@ -32,6 +32,7 @@ struct GRow {
     std::string help;        /* shown at the bottom while the row is selected */
     bool enabled = true;
     bool warn = false;       /* Info: highlighted note (restart needed ...) */
+    bool scroll = false;     /* Info: can be selected, so that a long text scrolls */
     int indent = 0;          /* steps to the right: the row belongs to the row above */
 };
 using GRows = std::vector<GRow>;
@@ -66,8 +67,10 @@ void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);
 void fe9_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
 void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */
+void fe9_rows_updates(GRows& r);    /* update.cpp */
 void fe9_saves_menu(void);           /* savetransfer.cpp: the Advanced View part */
 void fe9_saves_frame(int frame);     /* savetransfer.cpp: game thread, from fe9_mods_frame */
+bool fe9_mods_outdated(void);         /* mods.cpp: a mod built from the disc should be rebuilt */
 std::string fe9_input_binding_text(const char* action);   /* input.cpp: "V key or L1 / LB / L button" */
 std::string fe9_input_key_name(const char* action);       /* its first key, "" without one */
 

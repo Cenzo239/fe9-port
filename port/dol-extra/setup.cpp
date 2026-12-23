@@ -1,7 +1,8 @@
 /* setup.cpp: the pages the app shows in its window before the game starts (docs/port/RELEASE.md,
  * "First start"):
  *   1. "Your game disc"       when no usable disc is stored (fe9_app_setup returned none)
- *   2. "Mods from your disc"  on the first start (settings.ini mods.setup unset; modbuild.cpp)
+ *   2. "Mods from your disc"  on the first start (settings.ini mods.setup unset; modbuild.cpp), or
+ *      "A mod should be rebuilt"  after an update that changed what the builder makes
  * They run on the main thread in a small window, with Aurora frames of their own
  * (gx_aurora.cpp fe9_gfx_setup_frame); no game code has run yet. Afterwards the window becomes the
  * game's (size, fullscreen) and the texture packs are loaded, so new mods need no restart.
@@ -30,6 +31,7 @@
 
 #include "fe9/mods.h"
 #include "fe9/setup.h"
+#include "fe9/update.h"
 
 extern "C" {
 int fe9_app_mode(void);                          /* app_mac.cpp */
@@ -346,6 +348,7 @@ bool discPage() {
     bool folder = fe9ui::footerButton("Choose Extracted Folder...", fe9ui::Secondary);
     ImGui::EndDisabled();
     if (fe9ui::footerLeft("Quit")) {
+        fe9_update_clean_exit();
         fflush(nullptr);
         _exit(0);
     }
@@ -371,6 +374,7 @@ void runPage(bool (*page)(void)) {
         if (!fe9_gfx_setup_frame(drawPage)) {
             fprintf(stderr, "fe9-setup: window closed\n");
             fe9_modbuild_stop();
+            fe9_update_clean_exit();
             fflush(nullptr);
             _exit(0);
         }
@@ -381,6 +385,7 @@ bool modsPageDue() {
     const char* s = fe9_setting("mods.setup");
     return !(s && *s) && !getenv("FE9_NO_MODS_SETUP");
 }
+bool rebuildPageDue() { return !getenv("FE9_NO_MODS_SETUP") && fe9_modbuild_outdated(); }
 }  // namespace
 
 extern "C" {
@@ -388,7 +393,7 @@ extern "C" {
 int fe9_setup_needed(int noDisc) {
     const char* g = getenv("FE9_GFX");
     const bool window = g && *g && strcmp(g, "off") && strcmp(g, "0") && strncmp(g, "offscreen", 9);
-    return fe9_app_mode() && !fe9_app_automated() && window && (noDisc || modsPageDue());
+    return fe9_app_mode() && !fe9_app_automated() && window && (noDisc || modsPageDue() || rebuildPageDue());
 }
 const char* fe9_setup_disc(void) {
     gDiscError = fe9_app_disc_error();
@@ -398,9 +403,10 @@ const char* fe9_setup_disc(void) {
     return gRoot;
 }
 void fe9_setup_mods(void) {
-    if (!modsPageDue()) return;
-    fprintf(stderr, "fe9-setup: page: mods\n");
-    runPage(fe9_modbuild_setup_page);
+    const bool first = modsPageDue();
+    if (!first && !rebuildPageDue()) return;
+    fprintf(stderr, "fe9-setup: page: %s\n", first ? "mods" : "rebuild mods");
+    runPage(first ? fe9_modbuild_setup_page : fe9_modbuild_outdated_page);
     fprintf(stderr, "fe9-setup: done\n");
 }
 }

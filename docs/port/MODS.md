@@ -91,11 +91,23 @@ writes one 8x sheet for each of the three 128x128 sheets; the font file and its 
 FE10 port fits each glyph to two samplings (4:3 and 16:9); PoR has one, but its 26 capitals share
 a large stroke at different sub-pixel positions, which is fitted to all of them together.
 
-`mod.ini` `version` (2 = with the Ancient Language script): for a `sharp-font` with a lower or no
-version the Mods page shows "Update HD Sharp Font" (in place of the build entry of the package),
-which builds only this mod again.
-A change that needs a new build raises `FONT_VERSION` (build_all.py, build_font_mod.sh) and
-`kFontVersion` (mods.cpp).
+## Versions of the built mods
+
+`tools/mods/mod_versions.tsv` lists the mods made from the disc with a version each. build_all.py
+writes it into the mod's `mod.ini` (`version`; none = 1, built by 0.2.0 or older). When a built mod
+has a lower version than the table of the running game, the game suggests to build it again: once
+on a page before the game ("Rebuild Now" / "Later"; only mods that are switched on; `mods.<mod>.later`
+remembers the answer for that version) and as an entry on the Mods page for as long as it is old.
+This also works after an update by hand. HD packs and mods from elsewhere are never mentioned.
+
+Raise a version only when the built files changed, not with every release. To find out, build all
+three mods with the Linux release package (no HD texture folder) and run
+
+    python3 -I tools/mods/check_mod_versions.py "<...>/Path of Radiance Data/mods"
+
+It compares them with the digests in the table. For a changed mod raise the version, write in its
+note what is new (the player reads it), and store the new digests with `--write`. Sharp font 2 =
+with the Ancient Language script.
 
 ## Checks
 

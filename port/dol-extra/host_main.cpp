@@ -33,6 +33,7 @@
 #endif
 
 #include "fe9/host.h"
+#include "fe9/update.h"
 
 extern "C" {
 extern void (*const fe9_ctors[])(void);
@@ -182,7 +183,14 @@ static void* watchThread(void*) {
 
 extern "C" int fe9_crash_dialog_main(int argc, char** argv);   /* crashreport.cpp: the crash alert process */
 
+extern "C" const char* fe9_version(void) { return FE9_VERSION; }
+
 int main(int argc, char** argv) {
+    /* the updater's trial start of a downloaded version (tools/mods/app_update.py) */
+    if (argc > 1 && !strcmp(argv[1], "--fe9-version")) {
+        printf("%s\n", fe9_version());
+        return 0;
+    }
     /* the crash alert runs in a fresh process of this binary (crashreport.cpp spawnDialog) */
     if (argc > 1 && !strcmp(argv[1], "--fe9-crash-dialog")) return fe9_crash_dialog_main(argc, argv);
 #if defined(__linux__)
@@ -205,7 +213,9 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     fe9_host_reserve();            /* the game's fixed addresses, before a dialog loads DLLs there */
 #endif
+    fe9_update_boot();             /* back to the old version when a new one did not start */
     const char* files = fe9_app_setup(argc, argv);
+    fprintf(stderr, "fe9-boot: version %s\n", fe9_version());
     fprintf(stderr, "fe9-boot: host init (window, static data)\n");
     fe9_host_init();
     /* first start: the disc and the mods are chosen in the window before the game starts */
