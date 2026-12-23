@@ -434,9 +434,12 @@ void fe9_rows_updates(GRows& r) {
     if (sAge-- <= 0) sCan = replaceable(), sAge = 300;   /* the page is built every frame */
     GRow page = grow_action("Open the Download Page", openPage, "Opens the game's release page on GitHub in your browser.");
     switch (s.phase) {
-    case Checking:
-        r.push_back(grow_info("Asking GitHub..."));
+    case Checking: {   /* where "Check for Updates" was: a second press must not reach the row below */
+        GRow w = grow_action("Asking GitHub...", nullptr, "Looks for a newer version.");
+        w.enabled = false;
+        r.push_back(w);
         break;
+    }
     case Newest:
         r.push_back(grow_info(s.error.empty() ? "This is the newest version." : s.error));
         break;

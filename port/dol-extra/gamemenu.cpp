@@ -863,6 +863,11 @@ void rowsMain(GRows& r) {
         sec(13, "There is a newer version of the game: see what is new and install it.");
         r.back().names = {update};
     }
+    static bool sFirst;   /* the entry moved: the pointer goes with it */
+    if (sFirst != !update.empty()) {
+        sFirst = !update.empty();
+        fe9_gamemenu_select("Updates");
+    }
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync.");
     sec(2, "HD textures, your own HD texture folder, the sharp font and the button icons.");
     sec(3, "Installed mods, battle models, building mods from your disc.");
