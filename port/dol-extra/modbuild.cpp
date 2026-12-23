@@ -15,11 +15,13 @@
  *   The package also carries the button glyphs (modbuilder/glyphs, Kenney Input Prompts, CC0)
  *   and, outside macOS, the vector fonts for the sharp font (modbuilder/fonts).
  * HD texture folder: settings.ini mods.hd_folder (any Dolphin-format pack, used in place;
- * mods.cpp loads it as the mod "hd-folder").
+ * mods.cpp loads it as the mod "hd-folder"); only a folder with textures of this game is taken
+ * (hdpack.cpp).
  */
 #include <imgui.h>
 
 #include "fe9/discimage.h"
+#include "fe9/hdpack.h"
 #include "fe9/mods.h"
 #include "fe9/setup.h"
 
@@ -66,7 +68,7 @@ struct Step {
     const char* about;
     bool want = true;
     int done = 0, total = 0;
-    int state = 0;      /* 0 waiting, 1 running, 2 ok, 3 failed, 4 skipped */
+    int state = 0;      /* 0 waiting, 1 running, 2 ok, 3 failed, 4 skipped, 5 cancelled */
     std::string msg;
 };
 Step gSteps[] = {
@@ -81,6 +83,7 @@ const char kBuildCost[] = "Usually takes 1 to 5 minutes, once, and about 150 MB 
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
+std::atomic<bool> gCancelled{false}; /* the player pressed Cancel in this build */
 std::mutex gLock;                    /* gSteps progress, gDiscStep, gLog */
 int gDiscDone, gDiscTotal;
 std::string gLast;                   /* the builder's last line (log) */
@@ -201,12 +204,15 @@ void takeLines(std::string& buf) {
         handleLine(l);
     }
 }
-/* the builder has ended: steps it did not finish have failed */
+/* the builder has ended: steps it did not finish have failed, or were cancelled by the player */
 void builderEnded() {
     {
         std::lock_guard<std::mutex> g(gLock);
         for (auto& s : gSteps)
-            if (s.want && s.state < 2) s.state = 3, s.msg = s.msg.empty() ? "stopped" : s.msg;
+            if (s.want && s.state < 2) {
+                s.state = gCancelled ? 5 : 3;
+                if (s.state == 3 && s.msg.empty()) s.msg = "stopped";
+            }
     }
     gPhase = 2;
 }
@@ -422,6 +428,7 @@ void start() {
     }
     if (const char* hd = fe9_setting("mods.hd_folder"); hd && *hd) a.insert(a.end(), {"--hd", hd});
     if (const char* g = getenv("FE9_MODBUILDER_GLYPHS"); g && *g) a.insert(a.end(), {"--glyphs", g});
+    gCancelled = false;
     gPhase = 1;
     std::thread(runBuilder, a).detach();
 }
@@ -463,25 +470,17 @@ void restart() {
 
 std::string gHdError;   /* why the folder chosen last was not taken; under gLock */
 
-/* is there a Dolphin texture file in this folder or below? */
-bool hasTextures(const fs::path& dir) {
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied |
-                                                             fs::directory_options::follow_directory_symlink, ec);
-         !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-        if (it->path().filename().native().compare(0, 5, fs::path("tex1_").native()) == 0) return true;
-    return false;
-}
-
 void chooseHd() {
     if (gChoosing.exchange(true)) return;
     std::thread([] {
         char buf[4096];
         if (fe9_choose_folder("Choose the folder of your HD texture pack (Dolphin format, tex1_ files)", buf, sizeof buf)) {
-            const bool ok = hasTextures(buf);
+            const HdPack p = fe9_hdpack_scan(buf);
+            fprintf(stderr, "fe9-modbuild: %s: %d textures, %d of this game\n", buf, p.files, p.game);
+            if (p.ok()) fe9_hdpack_known(buf, p);
             std::lock_guard<std::mutex> g(gLock);
-            gHdError = ok ? "" : "That folder has no texture files (tex1_...) in it or its subfolders.";
-            if (ok) {
+            gHdError = p.ok() ? "" : fe9_hdpack_text(p);
+            if (p.ok()) {
                 gChosen = buf;
                 gChosenReady = true;
             }
@@ -510,7 +509,13 @@ void hdRow() {
     fe9ui::heading("Mod folder (optional)");
     fe9ui::hint("Put your mods in it, for example an HD texture pack (Dolphin format, tex1_ files): read right from "
                 "this folder, nothing is copied, no extra disk space.");
-    if (have) fe9ui::text(hd);
+    if (have) {
+        fe9ui::text(hd);
+        HdPack p;   /* the stored folder can have changed since, or be from a version that did not check */
+        if (!fe9_hdpack_status(hd, p)) fe9ui::hint("Checking the textures...");
+        else if (p.ok()) fe9ui::hint(fe9_hdpack_text(p).c_str());
+        else fe9ui::error(fe9_hdpack_text(p).c_str());
+    }
     ImGui::BeginDisabled(gChoosing.load());
     if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
     ImGui::EndDisabled();
@@ -519,6 +524,8 @@ void hdRow() {
         if (fe9ui::button("Remove", fe9ui::Secondary)) {
             fe9_setting_set("mods.hd_folder", "");
             fe9_mods_hd_folder_changed();
+            std::lock_guard<std::mutex> g(gLock);
+            gHdError.clear();
         }
     }
     std::string e = fe9_choose_error();
@@ -575,24 +582,27 @@ bool draw(bool setup) {
     }
 
     std::lock_guard<std::mutex> g(gLock);
-    bool anyOk = false, allOk = true;
+    bool anyOk = false, allOk = true, failed = false;
     for (auto& s : gSteps)
-        if (s.state != 4) anyOk |= s.state == 2, allOk &= s.state == 2;
-    fe9ui::beginPanel(phase == 1 ? "Building your mods" : allOk ? "Your mods are ready" : "Some mods were not built", setup);
+        if (s.state != 4) anyOk |= s.state == 2, allOk &= s.state == 2, failed |= s.state == 3;
+    fe9ui::beginPanel(phase == 1 ? "Building your mods" : allOk ? "Your mods are ready"
+                      : failed ? "Some mods were not built" : "Building cancelled", setup);
     if (phase == 1)
         fe9ui::text(setup ? "This takes a few minutes. The game starts as soon as they are ready."
                           : "This takes a few minutes. The game waits.");
     else if (setup)
-        fe9ui::text(allOk ? "Starting the game..." : "You can start the game anyway and try again later from the mod menu (F1).");
+        fe9ui::text(allOk ? "Starting the game..." : failed ? "You can start the game anyway and try again later from the mod menu (F1)."
+                          : "You can start the game without the mods and build them later from the mod menu (F1).");
     else
-        fe9ui::text(anyOk ? "The new mods are used after a restart of the game." : "You can try again from the mod menu (F1).");
+        fe9ui::text(anyOk ? "The new mods are used after a restart of the game." : failed ? "You can try again from the mod menu (F1)."
+                          : "You can build them later from the mod menu (F1).");
     fe9ui::gap(8);
     const float disc = gDiscTotal ? (float)gDiscDone / (float)gDiscTotal : 0.f;
-    fe9ui::progress("Reading your disc", disc, disc >= 1.f ? "Done" : phase == 1 ? "Working..." : "Stopped", false);
+    fe9ui::progress("Reading your disc", disc, disc >= 1.f ? "Done" : phase == 1 ? "Working..." : failed ? "Stopped" : "Cancelled", false);
     for (auto& s : gSteps) {
         if (s.state == 4) continue;
         const float f = s.state == 2 ? 1.f : s.total ? (float)s.done / (float)s.total : 0.f;
-        fe9ui::progress(s.title, f, s.state == 2 ? "Done" : s.state == 3 ? "Failed" : s.state == 1 ? "Working..." : "Waiting",
+        fe9ui::progress(s.title, f, s.state == 2 ? "Done" : s.state == 3 ? "Failed" : s.state == 5 ? "Cancelled" : s.state == 1 ? "Working..." : "Waiting",
                         s.state == 3);
         if (s.state == 3 && !s.msg.empty()) {
             ImGui::PushID(s.id);
@@ -601,12 +611,15 @@ bool draw(bool setup) {
         }
     }
     fe9ui::gap(4);
-    fe9ui::hint(("Saved to " + (fs::path(fe9_user_dir()) / "mods").make_preferred().string()).c_str());
+    if (phase == 1 || anyOk) fe9ui::hint(("Saved to " + (fs::path(fe9_user_dir()) / "mods").make_preferred().string()).c_str());
     fe9ui::beginFooter();
     static int readyFrames;
     if (phase == 1) {
         readyFrames = 0;
-        if (fe9ui::footerButton("Cancel", fe9ui::Secondary) || fe9ui::autoPress("cancel")) cancelBuilder();
+        if (fe9ui::footerButton("Cancel", fe9ui::Secondary) || fe9ui::autoPress("cancel")) {
+            gCancelled = true;
+            cancelBuilder();
+        }
     } else if (setup) {
         if (allOk) {
             leave = ++readyFrames > 90;   /* long enough to read it */
@@ -629,6 +642,8 @@ bool draw(bool setup) {
 bool fe9_modbuild_setup_page(void) {
     if (!draw(true)) return false;
     fe9_setting_set("mods.setup", "done");   /* only now: a start broken off here asks again */
+    std::lock_guard<std::mutex> g(gLock);
+    gHdError.clear();   /* seen here; the mod menu does not bring it up again */
     return true;
 }
 void fe9_modbuild_stop(void) {
@@ -676,6 +691,10 @@ void fe9_modbuild_build(const char* only) {
 /* the mod menu's "Set Mod Folder" (Mods page): the folder chooser alone (the result is taken by
    fe9_modbuild_frame) */
 void fe9_modbuild_choose_hd(void) { chooseHd(); }
+std::string fe9_modbuild_hd_error(void) {
+    std::lock_guard<std::mutex> g(gLock);
+    return gHdError;
+}
 int fe9_modbuild_choosing(void) { return gChoosing.load() ? 1 : 0;
 }
 /* the game started again with the same command line (savetransfer.cpp after an import);

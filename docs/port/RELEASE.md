@@ -45,7 +45,9 @@ Not in a release: the mods made from the player's disc (sharp font, button icons
 models; HD texture pack). The app builds them from the player's disc: the page "Mods from your
 disc" (port/dol-extra/modbuild.cpp). It runs tools/mods/build_all.py with the Python the package
 bundles and shows its progress. The HD texture folder (settings.ini `mods.hd_folder`) is any
-Dolphin-format pack, read in place, subfolders included.
+Dolphin-format pack for this game, read in place, subfolders included. The folder chooser takes a
+folder only when at least a tenth of its textures are ones the game loads (port/dol-extra/hdpack.cpp;
+table hdpack_keys.inc, made by tools/mods/gen_pack_keys.py), and the page says how many it found.
 
 build_all.py runs the three steps at the same time, each in its own folder below `mods/.building`,
 and moves a mod in place when it is complete. build_battle_models.py treats every map folder of a
