@@ -72,6 +72,7 @@ static std::string prepareIssue(const std::string& dir, const std::string& syste
 #include <fcntl.h>
 #include <io.h>
 #include <shellapi.h>
+#include <dlfcn.h>   /* port/include/win: the executable's own symbols (win_posix.cpp) */
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -252,6 +253,27 @@ bool spawnDialog(const char* title, const char* msg, const char* dir) {
     return true;
 }
 
+/* "fn_800A7528+0xac" from the executable's COFF symbols (win_posix.cpp; the release keeps them),
+   "ucrtbase.dll+0x1234" in a library: a file name only, never its folder */
+void symName(char* b, size_t n, uintptr_t pc) {
+    Dl_info di{};
+    if (pc && dladdr((void*)pc, &di) && di.dli_sname && di.dli_saddr) {
+        snprintf(b, n, "%s+%#llx", di.dli_sname, (unsigned long long)(pc - (uintptr_t)di.dli_saddr));
+        return;
+    }
+    HMODULE m = nullptr;
+    char p[MAX_PATH];
+    if (pc && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                 (LPCSTR)pc, &m) && GetModuleFileNameA(m, p, sizeof p)) {
+        const char* s = strrchr(p, '\\');
+        const char* s2 = strrchr(p, '/');
+        if (s2 > s) s = s2;
+        snprintf(b, n, "%s+%#llx", s ? s + 1 : p, (unsigned long long)(pc - (uintptr_t)m));
+        return;
+    }
+    snprintf(b, n, "%#llx", (unsigned long long)pc);
+}
+
 FILE* openReport(char* dir, size_t n) {
     if (!gReady || gReports >= 30) return nullptr;
     std::error_code ec;
@@ -339,7 +361,11 @@ void writeReport(FILE* f, int sig, const EXCEPTION_RECORD* er, const CONTEXT* c,
     fprintf(f, "Handler backtrace\n-----------------\n");
     void* bt[64];
     USHORT nb = CaptureStackBackTrace(0, 64, bt, nullptr);
-    for (USHORT i = 0; i < nb; i++) fprintf(f, "  #%-2u %p\n", (unsigned)i, bt[i]);
+    for (USHORT i = 0; i < nb; i++) {
+        char s[300];
+        symName(s, sizeof s, (uintptr_t)bt[i]);
+        fprintf(f, "  #%-2u %s (%p)\n", (unsigned)i, s, bt[i]);
+    }
 
 #if defined(_M_X64) || defined(__x86_64__)
     if (c) {
@@ -444,7 +470,13 @@ void fe9_crash_fatal(int sig, void* si, void* uc) {
     if (sig == SIGABRT && gSmashed) pc = (uintptr_t)gSmashed;
     char what[512], cls[300];
     classify(cls, sizeof cls, sig, faultAddr, pc, exCode);
-    snprintf(what, sizeof what, "%s at %#llx", cls, (unsigned long long)pc);
+    if (pc) {   /* abort() has no faulting instruction: the call chain names where it came from */
+        char site[300];
+        symName(site, sizeof site, pc);
+        snprintf(what, sizeof what, "%s at %s", cls, site);
+    } else {
+        snprintf(what, sizeof what, "%s", cls);
+    }
     char dir[1100] = "";
     drain();
     FILE* f = openReport(dir, sizeof dir);
@@ -489,8 +521,21 @@ int fe9_crash_dialog_main(int argc, char** argv) {
             ExitProcess(0);
         }, (LPVOID)(uintptr_t)(atof(t) * 1000), 0, nullptr));
     const bool test = getenv("FE9_CRASH_ISSUE_TEST") != nullptr;   /* no box: write the public report, print the address */
+    /* Windows labels the buttons in the language of the system ("Ja / Nein"); the text names them
+       in English, so the buttons get English labels too (a hook on this thread, before the box shows) */
+    HHOOK hook = test ? nullptr : SetWindowsHookExA(WH_CBT, [](int code, WPARAM w, LPARAM l) -> LRESULT {
+        if (code == HCBT_ACTIVATE) {
+            HWND box = (HWND)w;
+            SetDlgItemTextA(box, IDYES, "&Yes");
+            SetDlgItemTextA(box, IDNO, "&No");
+            SetDlgItemTextA(box, IDOK, "OK");
+            SetDlgItemTextA(box, IDCANCEL, "Cancel");
+        }
+        return CallNextHookEx(nullptr, code, w, l);
+    }, nullptr, GetCurrentThreadId());
     int r = test ? IDYES
                  : MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNOCANCEL : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    if (hook) UnhookWindowsHookEx(hook);
     if (!fatal) {
         printf("%s", r == IDOK ? "Continue" : "Quit");
         fflush(stdout);
