@@ -47,6 +47,11 @@ disc" (port/dol-extra/modbuild.cpp). It runs tools/mods/build_all.py with the Py
 bundles and shows its progress. The HD texture folder (settings.ini `mods.hd_folder`) is any
 Dolphin-format pack, read in place, subfolders included.
 
+build_all.py runs the three steps at the same time, each in its own folder below `mods/.building`,
+and moves a mod in place when it is complete. build_battle_models.py treats every map folder of a
+model as work of its own, the slow ones first (`SLOW`, only the order), and puts the parts together
+in a fixed order: the mods do not depend on the number of cores or on which part is ready first.
+
 ## First start
 
 `port/dol-extra/setup.cpp`, before any game code runs, in the app's own window (960x640, never

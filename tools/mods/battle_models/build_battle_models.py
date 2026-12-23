@@ -234,11 +234,17 @@ def kind_of(graw, jids, cats):
     return "foot"
 
 
+# seconds of one map folder's motions, for the models where it takes long (M3 Max, 2026-12-23):
+# only the order the work starts in, the longest first; never the result
+SLOW = {"timt": 50, "pal1": 49, "pal3": 30, "pal2": 28, "kni2": 13, "fak1": 13, "kni1": 13, "drk2": 12,
+        "drm1": 12, "asn2": 11, "pek1": 11, "drk1": 7}
+
+
 def build_model(job):
-    """one model's folder (its own process): (model, its units.txt lines, size or None, log)"""
-    files, out, m, im, folders = job
+    """one model's folder without the map motions: (its units.txt lines, log)"""
+    files, out, m, im = job
     retarget_map = import_retarget()
-    lines, log, size = [], [], None
+    lines, log = [], []
     zdir, graw, motions, tex, kind = im["zdir"], im["graw"], im["motions"], im["tex"], im["kind"]
     gname = im["gname"]
     dst = os.path.join(out, "files", "ymu", "bm_" + m)
@@ -269,31 +275,50 @@ def build_model(job):
                 for root, sub in retarget_map.cloth_roots(bs):
                     lines.append("C\t%s\t%s" % (m, "\t".join(
                         bs.nodes[i].name for i in [root] + sorted(sub - {root}))))
-        for f in folders:
-            try:
-                got, why = retarget_map.retarget_folder(
-                    files, f, bs, base, laguz=kind if kind in ("beast", "bird", "dragon") else None,
-                    body=im["gs"], model=m)
-            except Exception as e:  # noqa: BLE001
-                got, why = {}, "failed: %s" % e
-            for n, d in got.items():
-                os.makedirs(os.path.join(dst, f), exist_ok=True)
-                with open(os.path.join(dst, f, n), "wb") as fo:
-                    fo.write(d)
-            if got:
-                lines.append("F\t%s\t%s" % (m, f))
-                if kind in ("beast", "bird", "dragon") and size is None:
-                    # laguz forms: as big as the map beast (hip heights)
-                    hs = retarget_map.retarget_folder.hscale
-                    sz = max(0.8, min(2.5, 1.0 / hs)) if hs > 0 else SIZE[kind]
-                    size = sz
-            log.append("    %s: %s" % (f, why if got else "battle motions (%s)" % why))
-        # a map folder without a shield takes a sibling's (round 5, Enzo: the generic soldier,
-        # whose map model has none, as the halberdier's soldier2 has)
-        for f, src in SHIELD_BORROW.get(m, {}).items():
-            sp, dp = os.path.join(dst, src, "shield.cmp"), os.path.join(dst, f, "shield.cmp")
-            if os.path.exists(sp) and os.path.isdir(os.path.dirname(dp)) and not os.path.exists(dp):
-                borrow_shield(files, sp, dp, f, src)
+    return lines, log
+
+
+def build_folder(job):
+    """the motions of one map folder on a model's battle skeleton: (motions built?, hip scale, log)"""
+    files, out, m, f, graw, gs, kind = job
+    retarget_map = import_retarget()
+    if not retarget_map:
+        return False, 0.0, []
+    dst = os.path.join(out, "files", "ymu", "bm_" + m, f)
+    try:
+        got, why = retarget_map.retarget_folder(
+            files, f, retarget_map.gmodel.GScene(graw), retarget_map.battle_base(files, m),
+            laguz=kind if kind in ("beast", "bird", "dragon") else None, body=gs, model=m)
+    except Exception as e:  # noqa: BLE001
+        got, why = {}, "failed: %s" % e
+    for n, d in got.items():
+        os.makedirs(dst, exist_ok=True)
+        with open(os.path.join(dst, n), "wb") as fo:
+            fo.write(d)
+    return bool(got), retarget_map.retarget_folder.hscale if got else 0.0, \
+        ["    %s: %s" % (f, why if got else "battle motions (%s)" % why)]
+
+
+def finish_model(job, model, parts):
+    """a model's parts put together in the order of its map folders, whichever was ready first:
+    (model, its units.txt lines, size or None, log)"""
+    files, out, m, im, folders = job
+    lines, log = model
+    size, kind = None, im["kind"]
+    dst = os.path.join(out, "files", "ymu", "bm_" + m)
+    for f, (got, hs, flog) in zip(folders, parts):
+        if got:
+            lines.append("F\t%s\t%s" % (m, f))
+            if kind in ("beast", "bird", "dragon") and size is None:
+                # laguz forms: as big as the map beast (hip heights)
+                size = max(0.8, min(2.5, 1.0 / hs)) if hs > 0 else SIZE[kind]
+        log += flog
+    # a map folder without a shield takes a sibling's (round 5, Enzo: the generic soldier,
+    # whose map model has none, as the halberdier's soldier2 has)
+    for f, src in SHIELD_BORROW.get(m, {}).items():
+        sp, dp = os.path.join(dst, src, "shield.cmp"), os.path.join(dst, f, "shield.cmp")
+        if os.path.exists(sp) and os.path.isdir(os.path.dirname(dp)) and not os.path.exists(dp):
+            borrow_shield(files, sp, dp, f, src)
     return m, lines, size, log
 
 
@@ -310,29 +335,43 @@ def import_retarget():
 
 
 def build_models(jobs):
-    """build_model for every job, on all cores (about 14 minutes one after the other on a laptop)"""
+    """every model on all cores: {model: finish_model's result}. A model and each of its map
+    folders are work of their own, so that a big model does not end up alone on one core"""
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")   # one thread per process
-    done = {}
+    work = []   # (seconds, key, function, its job)
+    for j in jobs:
+        files, out, m, im, folders = j
+        work.append((0, (m, None), build_model, (files, out, m, im)))
+        work += [(SLOW.get(m, 1), (m, f), build_folder, (files, out, m, f, im["graw"], im["gs"], im["kind"]))
+                 for f in folders]
+    work.sort(key=lambda w: -w[0])
+    left = {j[2]: 1 + len(j[4]) for j in jobs}
+    byname = {j[2]: j for j in jobs}
+    got, done = {}, {}
 
-    def took(r):
-        done[r[0]] = r
-        print("\n".join(r[3]))
-        print("PROGRESS battle %d %d" % (len(done), len(jobs)), flush=True)
+    def took(key, r):
+        got[key] = r
+        m = key[0]
+        left[m] -= 1
+        if not left[m]:
+            done[m] = finish_model(byname[m], got[m, None], [got[m, f] for f in byname[m][4]])
+            print("\n".join(done[m][3]))
+        print("PROGRESS battle %d %d" % (len(got), len(work)), flush=True)
 
-    print("PROGRESS battle 0 %d" % len(jobs), flush=True)
-    n = min(len(jobs), os.cpu_count() or 1, 16)
+    print("PROGRESS battle 0 %d" % len(work), flush=True)
+    n = min(len(work), os.cpu_count() or 1, 16)
     if n > 1:
         try:
             # spawn on every system: the same path on Windows, the Mac and Linux
             with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as ex:
-                # the models with the most map folders first
-                for f in as_completed([ex.submit(build_model, j) for j in sorted(jobs, key=lambda j: -len(j[4]))]):
-                    took(f.result())
+                running = {ex.submit(fn, job): key for _, key, fn, job in work}
+                for f in as_completed(running):
+                    took(running[f], f.result())
         except (OSError, BrokenProcessPool) as e:
-            print("no worker processes (%s): one model after the other" % e, flush=True)
-    for j in jobs:
-        if j[2] not in done:
-            took(build_model(j))
+            print("no worker processes (%s): one after the other" % e, flush=True)
+    for _, key, fn, job in work:
+        if key not in got:
+            took(key, fn(job))
     return done
 
 
