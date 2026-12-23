@@ -606,10 +606,11 @@ void loadTurboSettings() {
     if (gTurboFactor < 1.f) gTurboFactor = 1.f;
     gTurboToggleMode = strcmp(fe9_setting_str("speed.turbo_mode", "toggle"), "toggle") == 0;
 }
+std::atomic<bool> gMovie{false};   /* a movie runs: normal speed (gameplay.cpp) */
 /* gMtx held */
 void applyTurbo() {
     float f = gTurboOn ? gTurboFactor : gSceneSpeed.load();
-    if (gTurboPaused) f = 1.f;
+    if (gTurboPaused || gMovie) f = 1.f;
     fe9_os_set_turbo(f);
 }
 bool gamePressed(const Raw& r) {
@@ -900,6 +901,12 @@ void fe9_input_turbo_key(void) {
     std::lock_guard lk{gMtx};
     gTurboToggled = !gTurboToggled;
     gTurboOn = gTurboToggled;
+    applyTurbo();
+}
+void fe9_input_set_movie(int on) {
+    if (gMovie.exchange(on != 0) == (on != 0)) return;
+    if (getenv("FE9_TRACE_TEMPO")) fprintf(stderr, "fe9-input: movie %s\n", on ? "starts" : "ends");
+    std::lock_guard lk{gMtx};
     applyTurbo();
 }
 void fe9_input_set_scene_speed(float f) {

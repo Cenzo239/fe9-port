@@ -46,9 +46,10 @@ extern "C" {
 const char* fe9_user_dir(void);                         /* app_mac.cpp */
 __attribute__((weak)) unsigned fe9_input_take_presses(void);
 __attribute__((weak)) int fe9_mods_menu_open(void);
+__attribute__((weak)) void fe9_input_set_movie(int on);
 extern uint8_t lbl_80330708[];                          /* game state: +0x11 phase side */
 extern uint8_t lbl_802CA518[];                          /* map grids */
-extern uint8_t lbl_80284E78[], lbl_80284668[], lbl_80297AC8[], lbl_80297984[], lbl_8028FE50[];
+extern uint8_t lbl_80284E78[], lbl_80284668[], lbl_80297AC8[], lbl_80297984[], lbl_8028FE50[], lbl_8028C678[];
 void* fn_8000C0C0(void* script);                        /* first proc running this script */
 void fn_8002297C(void* map);                            /* rebuild unit layers + marked area */
 int64_t OSGetTime(void);
@@ -220,6 +221,11 @@ float fe9_gameplay_frame(void) {
     fe9_restart_frame();
     const Cfg& c = gCfg;
     if (!first && c.danger != dangerBefore) gDangerDirty = true;   /* redrawn on the free cursor */
+    /* E_ movie player (fn_800A6114): the picture follows the sound, which is always at normal
+       speed, but the player ends after as many game frames as the movie has pictures. With a faster
+       clock it ended early, so the clock is normal while a movie runs. */
+    bool movie = alive(lbl_8028C678);
+    if (fe9_input_set_movie) fe9_input_set_movie(movie);
     bool talk = alive(lbl_8028FE50);                                /* E_Talk */
     if (gTalkHash && !talk) talkEnd();
     gEnemyPhase = lbl_80330708[0x11] != 0 && alive(lbl_80284E78);   /* E_BMapMain */
@@ -240,7 +246,7 @@ float fe9_gameplay_frame(void) {
         refresh();
     }
     float f = 1.f;
-    if (!talk) {
+    if (!talk && !movie) {
         if (battle) f = c.battle;
         else if (windows) f = c.windows;
         if (gEnemyPhase && c.enemy > f) f = c.enemy;

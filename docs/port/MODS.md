@@ -147,6 +147,9 @@ arrows, window borders, looping map props and endless effects, the rings under t
 models in lists. Unchanged at full speed: walking, attacks, the 3D battle, windows opening and
 closing, EXP, everything the game waits for. `fe9_calm_step` only slows motions that loop.
 
+Movies always run at normal speed (`fe9_input_set_movie`, player process `lbl_8028C678`): the player
+counts game frames until the end, picture and sound do not get faster. Turbo goes on afterwards.
+
 Scene factors apply only while no conversation runs and multiply with turbo. Enemy phase =
 `lbl_80330708 + 0x11 != 0` while `E_BMapMain` runs.
 
