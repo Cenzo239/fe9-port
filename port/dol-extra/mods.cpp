@@ -39,6 +39,7 @@
 #include <imgui_internal.h>
 
 #include "fe9/gamemenu.h"
+#include "fe9/hdpack.h"
 #include "fe9/mods.h"
 
 void fe9_modbuild_frame(int frame);   /* modbuild.cpp */
@@ -156,7 +157,10 @@ void fillDirs(Mod& m) {
     fs::path root = m.variant.empty() ? m.base : m.base / m.variant;
     m.hasFiles = fs::is_directory(root / "files", ec);
     fs::path tex = root / "textures";
-    if (m.id == kHdFolderMod && !fs::is_directory(tex, ec)) {
+    /* a pack in this port's own layout (textures/portraits ...) can be switched by category */
+    bool byCategory = m.id != kHdFolderMod;
+    for (const char* c : kCats) byCategory |= fs::is_directory(tex / c, ec);
+    if (!byCategory) {
         /* a Dolphin-format pack chosen by the player: any layout, all of it "other" */
         if (fs::is_directory(root, ec)) m.otherDirs.push_back(root);
         return;
@@ -329,6 +333,19 @@ void graphicsMenu() {
     onOff("VSync (prevents tearing; off while turbo runs)", "graphics.vsync", nullptr, 1);
 }
 
+/* the menus' line about the HD texture folder: why the folder chosen last was not taken, else what
+   the folder in use holds; "" = no folder, or not looked at yet */
+std::string hdFolderNote(bool* bad = nullptr) {
+    std::string e = fe9_modbuild_hd_error();
+    if (bad) *bad = !e.empty();
+    if (!e.empty()) return e;
+    const char* hd = fe9_setting("mods.hd_folder");
+    HdPack p;
+    if (!hd || !*hd || !fe9_hdpack_status(hd, p)) return "";
+    if (bad) *bad = !p.ok();
+    return fe9_hdpack_text(p);
+}
+
 void texturesMenu() {
     for (int c = 0; c < kNumCats; c++) {
         int v = catHd(c) ? 1 : 0;
@@ -379,6 +396,7 @@ void texturesMenu() {
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::TextDisabled("%s", hd && *hd ? hd : "no folder chosen");
+    if (std::string e = hdFolderNote(); !e.empty()) ImGui::TextWrapped("%s", e.c_str());
 }
 
 /* mods that have their own rows on the Textures page */
@@ -1088,7 +1106,11 @@ void fe9_rows_mods(GRows& r) {
                                        "there. ") +
                                (haveHd ? std::string("Now: ") + hd : std::string("No folder chosen yet.")));
     set.enabled = !fe9_modbuild_choosing();
+    bool bad = false;
+    const std::string note = hdFolderNote(&bad);
+    if (!note.empty()) set.help = note + (haveHd ? std::string(" Now: ") + hd : "");
     r.push_back(set);
+    if (bad) r.push_back(grow_info("The chosen folder is no HD texture pack for this game.", true));
     r.push_back(grow_action("Show Mod Folder in " FE9_FILE_MANAGER, [] { fe9_reveal_folder(gModsRoot); },
                             "Put your own mods here, one folder each. " + gModsRoot));
 }
