@@ -65,12 +65,15 @@ RIGHT_WEAPON_ALIGN = os.environ.get("BM_RIGHT_WEAPON", "1") != "0"
 
 def rot(m):
     """rotation part of a 3x4 matrix, orthonormalised (removes scale)"""
-    cols = []
-    for j in range(3):
-        c = [m[i][j] for i in range(3)]
-        n = math.sqrt(sum(v * v for v in c)) or 1.0
-        cols.append([v / n for v in c])
-    return [[cols[j][i] for j in range(3)] for i in range(3)]
+    # written out (speed); sum() stays: Python 3.12+ rounds it differently from a + b + c
+    r0, r1, r2 = m[0], m[1], m[2]
+    a, b, c = r0[0], r1[0], r2[0]
+    d, e, f = r0[1], r1[1], r2[1]
+    g, h, i = r0[2], r1[2], r2[2]
+    n0 = math.sqrt(sum((a * a, b * b, c * c))) or 1.0
+    n1 = math.sqrt(sum((d * d, e * e, f * f))) or 1.0
+    n2 = math.sqrt(sum((g * g, h * h, i * i))) or 1.0
+    return [[a / n0, d / n1, g / n2], [b / n0, e / n1, h / n2], [c / n0, f / n1, i / n2]]
 
 
 def mul(a, b):

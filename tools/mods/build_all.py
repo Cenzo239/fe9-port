@@ -17,7 +17,10 @@ icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts,
 battle   battle-models: battle models on the map
 --work   scratch folder for the disc files (default: a temp folder, removed at the end)
 
-Progress for the app on stdout, one line each:
+The steps run at the same time: battle keeps all cores busy for about a minute, the other two
+need few. Each builds in its own folder below MODSDIR/.building.
+
+Progress for the app on stdout, one line each (the steps' lines mixed):
     STEP <id> <title>            a step starts
     PROGRESS <id> <done> <total>
     OK <id> | FAIL <id> <message> | SKIP <id> <reason>
@@ -30,12 +33,15 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'formats'))
 import gcdisc  # noqa: E402
+import lz10  # noqa: E402
+import texkeys  # noqa: E402
 
 PY = sys.executable
 STEPS = {
@@ -51,32 +57,68 @@ FONT_DEFAULTS = {
 }
 
 
+LOCK = threading.Lock()   # RUNNING, STOP, whole output lines, moving a finished mod in place
+RUNNING = set()           # the builder scripts at work
+STOP = False              # cancelled: start and install nothing more
+
+
+class Stopped(Exception):
+    """the build was cancelled while this step ran"""
+
+
 def say(*a):
-    print(*a, flush=True)
+    with LOCK:
+        print(*a, flush=True)
+
+
+def kill(p):
+    if os.name != 'nt':
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):   # it has just ended
+            pass
+    else:
+        p.kill()
+
+
+def stop_all():
+    """a cancelled build: end the builder scripts of every step"""
+    global STOP
+    with LOCK:
+        STOP = True
+        for p in RUNNING:
+            kill(p)
 
 
 def run(step, argv):
     """a builder script: its PROGRESS lines go to the app, the rest to stderr (the app's log)"""
-    # its own process group, so that a cancelled build stops its worker processes too (Windows: the
-    # app's job object does that)
-    p = subprocess.Popen([PY, '-B', '-I', '-X', 'utf8'] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         encoding='utf-8', errors='replace', start_new_session=os.name != 'nt')
+    with LOCK:
+        if STOP:
+            raise Stopped
+        # its own process group, so that a cancelled build stops its worker processes too (Windows:
+        # the app's job object does that)
+        p = subprocess.Popen([PY, '-B', '-I', '-X', 'utf8'] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             encoding='utf-8', errors='replace', start_new_session=os.name != 'nt')
+        RUNNING.add(p)
     last = ''
     try:
         for line in p.stdout:
             if line.startswith('PROGRESS '):
                 say(line.rstrip())
                 continue
-            sys.stderr.write(line)
+            with LOCK:
+                sys.stderr.write(line)
             last = line.strip() or last
-        p.wait()
     except BaseException:
-        if os.name != 'nt':
-            os.killpg(p.pid, signal.SIGKILL)
-        else:
-            p.kill()
-        p.wait()
+        kill(p)
         raise
+    finally:
+        p.stdout.close()
+        p.wait()
+        with LOCK:
+            RUNNING.discard(p)
+    if STOP:
+        raise Stopped
     if p.returncode:
         raise RuntimeError('%s: %s' % (os.path.basename(argv[0]), (last or 'exit %d' % p.returncode)[:200]))
 
@@ -135,6 +177,38 @@ def build_battle(files, out, a):
         raise RuntimeError('unexpected output folder')
 
 
+def build_step(s, files, stage, a, work):
+    """one mod, built below stage and moved in place when it is complete; True = built"""
+    mod, title, _ = STEPS[s]
+    say('STEP %s %s' % (s, title))
+    final = os.path.join(a.mods, mod)
+    out = os.path.join(stage, mod)
+    try:
+        os.makedirs(out)
+        if s == 'font':
+            build_font(files, out, a)
+        elif s == 'icons':
+            build_icons(files, out, a, work)
+        else:
+            build_battle(files, out, a)
+        old = final + '.old'
+        with LOCK:
+            if STOP:
+                raise Stopped
+            shutil.rmtree(old, ignore_errors=True)
+            if os.path.lexists(final):
+                os.replace(final, old) if not os.path.islink(final) else os.unlink(final)
+            os.replace(out, final)
+        shutil.rmtree(old, ignore_errors=True)
+        say('OK %s' % s)
+        return True
+    except Stopped:
+        return False
+    except Exception as e:  # noqa: BLE001
+        say('FAIL %s %s' % (s, str(e).replace('\n', ' ')))
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--disc', required=True)
@@ -153,6 +227,7 @@ def main():
         gcdisc.NOD = a.nod
     steps = [s for s in a.only.split(',') if s in STEPS]
     os.makedirs(a.mods, exist_ok=True)
+    stage = os.path.join(a.mods, '.building')
     work = a.work or tempfile.mkdtemp(prefix='fe9-modbuild-')
     ok = fail = 0
     try:
@@ -167,34 +242,28 @@ def main():
         gcdisc.extract(a.disc, files, [] if whole else prefixes,
                        lambda k, n: say('PROGRESS disc %d %d' % (k, n)))
         say('OK disc')
-        for s in steps:
-            mod, title, _ = STEPS[s]
-            say('STEP %s %s' % (s, title))
-            final = os.path.join(a.mods, mod)
-            stage = os.path.join(a.mods, '.building')
+        # the C helpers once before the steps share them (a checkout compiles them on first use)
+        lz10._fast_lib()
+        texkeys.xxh64(b'')
+        shutil.rmtree(stage, ignore_errors=True)
+        results = {}
+        threads = [threading.Thread(target=lambda s=s: results.update({s: build_step(s, files, stage, a, work)}))
+                   for s in steps]
+        try:
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        except BaseException:   # Cancel (stopped) arrives here, in the main thread
+            stop_all()
+            for t in threads:
+                if t.ident:
+                    t.join()
+            raise
+        finally:
             shutil.rmtree(stage, ignore_errors=True)
-            out = os.path.join(stage, mod)
-            os.makedirs(out)
-            try:
-                if s == 'font':
-                    build_font(files, out, a)
-                elif s == 'icons':
-                    build_icons(files, out, a, work)
-                else:
-                    build_battle(files, out, a)
-                old = final + '.old'
-                shutil.rmtree(old, ignore_errors=True)
-                if os.path.lexists(final):
-                    os.replace(final, old) if not os.path.islink(final) else os.unlink(final)
-                os.replace(out, final)
-                shutil.rmtree(old, ignore_errors=True)
-                say('OK %s' % s)
-                ok += 1
-            except Exception as e:  # noqa: BLE001
-                say('FAIL %s %s' % (s, str(e).replace('\n', ' ')))
-                fail += 1
-            finally:
-                shutil.rmtree(stage, ignore_errors=True)
+        ok = sum(1 for s in steps if results.get(s))
+        fail = len(steps) - ok
     finally:
         if not a.work:
             shutil.rmtree(work, ignore_errors=True)
