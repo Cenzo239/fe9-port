@@ -30,6 +30,6 @@ cat > "$OUT/mod.ini" <<INI
 [mod]
 name = Sharp Font
 description = Game fonts redrawn (Palatino, Japanese in Hiragino Sans), ${SCALE:-4}x
-version = 2
+version = $(awk -F'\t' '$2 == "sharp-font" {print $3}' tools/mods/mod_versions.tsv)
 INI
 echo "built $OUT"

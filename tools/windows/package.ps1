@@ -140,10 +140,11 @@ if ($Release) {
     & $pyb -B -I -c "import sys, PIL, PIL.Image, PIL.ImageFont, numpy; print('mod builder Python', sys.version.split()[0], 'Pillow', PIL.__version__, 'numpy', numpy.__version__)"
     if ($LASTEXITCODE) { throw 'the bundled Python does not start' }
 
-    # scripts (only what tools/mods/build_all.py runs)
+    # scripts (only what tools/mods/build_all.py runs) and the updater (docs/port/UPDATE.md)
     $tm = Join-Path $mb 'tools\mods'; $tf = Join-Path $mb 'tools\formats'
     New-Item -ItemType Directory -Force -Path "$tm\battle_models", "$tm\button_icons\glyphs", $tf, "$mb\fonts" | Out-Null
-    foreach ($n in 'build_all', 'gcdisc', 'font_build', 'font_trace', 'pack_replace', 'texkeys', 'decode_tpls') { Copy-Item "$Root\tools\mods\$n.py" $tm }
+    foreach ($n in 'build_all', 'gcdisc', 'font_build', 'font_trace', 'pack_replace', 'texkeys', 'decode_tpls', 'app_update') { Copy-Item "$Root\tools\mods\$n.py" $tm }
+    Copy-Item "$Root\tools\mods\mod_versions.tsv" $tm
     Copy-Item "$Root\tools\mods\battle_models\*.py" "$tm\battle_models"
     foreach ($n in 'build_button_icons.py', 'mapping.tsv', 'styles.tsv', 'LICENSE.txt') { Copy-Item "$Root\tools\mods\button_icons\$n" "$tm\button_icons" }
     Copy-Item "$Root\tools\mods\button_icons\glyphs\*.svg" "$tm\button_icons\glyphs"
@@ -208,7 +209,8 @@ $data = if ($Release) { @'
 Where things are
   Save files: %APPDATA%\Path of Radiance\card_a. They stay when you delete or update the game.
   Everything else (settings, controls, mods, log, shader cache): the folder "Path of Radiance
-  Data" next to fe9_host.exe. Put it next to the new fe9_host.exe when you update, or the game
+  Data" next to fe9_host.exe. Updates from the mod menu (F1, Updates) keep it. When you update by
+  hand, put it next to the new fe9_host.exe, or the game
   asks for your disc and offers to build the mods again. Where the game cannot write there (or
   the folder is missing) it uses %APPDATA%\Path of Radiance for this too.
 '@ } else { @'

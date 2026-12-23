@@ -49,12 +49,25 @@ STEPS = {
     'icons': ('button-icons', 'Controller button icons', ['window/']),
     'battle': ('battle-models', 'Battle models on the map', None),   # None: the whole disc
 }
-# mod.ini "version" of sharp-font: the mod menu offers an update for a lower one (kFontVersion in
-# port/dol-extra/mods.cpp). 2: with the Ancient Language script
-FONT_VERSION = 2
 FONT_DEFAULTS = {
     'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc'),
 }
+
+
+def versions():
+    """mod folder -> version of what this builder makes (mod_versions.tsv)"""
+    with open(os.path.join(HERE, 'mod_versions.tsv'), encoding='utf-8') as f:
+        rows = [s.rstrip('\n').split('\t') for s in f if s.strip() and s[0] != '#']
+    return {r[1]: int(r[2]) for r in rows}
+
+
+def stamp(out, version):
+    """the version into the finished mod's mod.ini: the game offers to rebuild a mod with a lower one"""
+    p = os.path.join(out, 'mod.ini')
+    with open(p, encoding='utf-8') as f:
+        lines = [s for s in f.read().splitlines() if s.split('=')[0].strip() != 'version']
+    with open(p, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines + ['version = %d' % version]) + '\n')
 
 
 LOCK = threading.Lock()   # RUNNING, STOP, whole output lines, moving a finished mod in place
@@ -148,8 +161,8 @@ def build_font(files, out, a):
                  os.path.join(out, 'files', 'system.cmp')] +
         ['Fonts/%s=%s' % (f, os.path.join(out, 'files', 'Fonts', f)) for f in ('talk.gcf', 'alpha.gcf', 'bigkana.gcf')])
     with open(os.path.join(out, 'mod.ini'), 'w', encoding='utf-8') as f:
-        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 4x\nversion = %d\n'
-                % (os.path.splitext(os.path.basename(latin))[0], FONT_VERSION))
+        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 4x\n'
+                % os.path.splitext(os.path.basename(latin))[0])
 
 
 def build_icons(files, out, a, work):
@@ -191,6 +204,7 @@ def build_step(s, files, stage, a, work):
             build_icons(files, out, a, work)
         else:
             build_battle(files, out, a)
+        stamp(out, versions()[mod])
         old = final + '.old'
         with LOCK:
             if STOP:

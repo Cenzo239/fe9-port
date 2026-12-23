@@ -863,6 +863,9 @@ __attribute__((weak)) void* fe9_gfx_hwnd(void) { return nullptr; }
 
 /* modbuild.cpp: a mod build still running when the window is closed */
 __attribute__((weak)) void fe9_modbuild_stop(void) {}
+/* update.cpp */
+__attribute__((weak)) void fe9_update_boot(void) {}
+__attribute__((weak)) void fe9_update_clean_exit(void) {}
 
 /* Runs `fn` as the default OS thread (priority 16, a window stack: stack addresses are
    32-bit representable) and waits forever. */
@@ -900,6 +903,7 @@ void fe9_os_run_main(int (*fn)(void)) {
             if (!fe9_gfx_pump()) {
                 fprintf(stderr, "fe9: window closed\n");
                 fe9_modbuild_stop();
+                fe9_update_clean_exit();
                 fflush(NULL);
                 _exit(0);
             }

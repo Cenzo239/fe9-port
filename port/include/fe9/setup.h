@@ -14,6 +14,8 @@ std::string fe9_choose_error(void);      /* why no file dialog could be opened; 
 
 /* modbuild.cpp */
 bool fe9_modbuild_setup_page(void);      /* draws the page; true = go on with the game */
+bool fe9_modbuild_outdated(void);        /* built mods that this version makes better */
+bool fe9_modbuild_outdated_page(void);   /* as fe9_modbuild_setup_page */
 extern "C" void fe9_modbuild_stop(void); /* the window was closed: stop a running build (weak default: os_dol.cpp) */
 std::string fe9_modbuild_font(void);     /* a font file of the package or "" */
 
@@ -55,7 +57,7 @@ bool footerLeft(const char* label);
 
 /* test hook (no mouse needed): FE9_MODBUILD_AUTO=word[,word...] presses the button `what` once it
    has been shown for FE9_MODBUILD_AUTO_DELAY frames (default 300), so that a screenshot can be
-   taken first. Words: disc, hd, build, skip, cancel, go, again, open */
+   taken first. Words: disc, hd, build, skip, cancel, go, again, open, outdated, later */
 bool autoPress(const char* what);
 }
 
