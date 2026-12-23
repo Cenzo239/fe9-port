@@ -17,7 +17,7 @@
    replacement to DIR/texture_dumps/tex1_*.dds (used to check tools/mods/texkeys.py).
 
    Overlay menu (F1, controller Back/Guide; input.cpp): Dear ImGui window "PoR Mods" with the
-   pages Graphics, Textures, Mods, Speed, Text and battles, Map, Game rules, Controls. Every
+   pages Graphics, Textures, Mods, Speed, Game rules, Controls. Every
    change is saved to settings.ini at once. FE9_MENU=1 opens it at start; FE9_MENU_ONLY=<page>
    opens only that page (screenshots). FE9_SET_AT="F:key=value;..." changes a setting at
    frame F (tests of live switches).
@@ -417,6 +417,15 @@ bool outdated(const std::string& folder, std::string* note) {
 /* mods that have their own rows on the Textures page */
 bool texturesMod(const std::string& id) { return id == "sharp-font" || id == "button-icons" || id == kHdFolderMod; }
 
+void dangerMenu() {
+    onOff("Danger zone", "map.danger_zone",
+          ("Shows every tile any enemy can attack on its next turn. On / off in game: " + fe9_input_binding_text("danger") +
+           ".").c_str());
+    static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
+    static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Game colour"};
+    radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
+}
+
 void modsMenu() {
     if (gMods.empty()) ImGui::TextDisabled("No mods in %s", gModsRoot.c_str());
     for (Mod& m : gMods) {
@@ -431,10 +440,19 @@ void modsMenu() {
         ImGui::SameLine();
         ImGui::TextDisabled("%zu textures active%s", n, m.hasFiles ? ", game files (restart)" : "");
     }
+    dangerMenu();
     ImGui::TextDisabled("Folder: %s", gModsRoot.c_str());
     for (const Rebuild& b : kRebuild)
         if (outdated(b.folder, nullptr) && ImGui::Button(b.label)) fe9_modbuild_build(b.step);
     if (ImGui::Button("Build Mods from Disc...")) fe9_modbuild_show();
+}
+
+void textMenu() {
+    onOff("Instant text", "text.instant", "Whole pages appear at once (like Text Speed \"Max\").");
+    static const char* kAuV[] = {"off", "slow", "normal", "fast"};
+    static const char* kAuN[] = {"Off", "Slow", "Normal", "Fast"};
+    radioRow("Auto-advance", "text.auto", kAuV, kAuN, 4);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pages turn by themselves after a reading pause.");
 }
 
 void tempoMenu() {
@@ -446,26 +464,11 @@ void tempoMenu() {
     static const char* kE4V[] = {"1", "2", "3", "5"};
     static const char* kE4N[] = {"1x", "2x", "3x", "5x"};
     radioRow("Enemy phase", "speed.enemy", kE4V, kE4N, 4);
-    onOff("A button changes the enemy phase speed", "speed.enemy_button",
-          "During the enemy phase each A press steps 1x -> 2x -> 3x -> 5x -> 1x (saved).");
     static const char* kWinV[] = {"1", "1.5", "2", "2.5", "3"};
     static const char* kWinN[] = {"1x", "1.5x", "2x", "2.5x", "3x"};
     radioRow("Exp and Level up animation", "speed.windows", kWinV, kWinN, 5);
-    ImGui::TextDisabled("Dialogue always runs at normal speed; the turbo key overrides all of these.");
-}
-
-void textMenu() {
-    onOff("Instant text", "text.instant", "Whole pages appear at once (like Text Speed \"Max\").");
-    static const char* kAuV[] = {"off", "slow", "normal", "fast"};
-    static const char* kAuN[] = {"Off", "Slow", "Normal", "Fast"};
-    radioRow("Auto-advance", "text.auto", kAuV, kAuN, 4);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pages turn by themselves after a reading pause.");
-    onOff("Danger zone", "map.danger_zone",
-          ("Shows every tile any enemy can attack on its next turn. On / off in game: " + fe9_input_binding_text("danger") +
-           ".").c_str());
-    static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
-    static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Game colour"};
-    radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
+    ImGui::Separator();
+    textMenu();
 }
 
 void rulesMenu() {
@@ -688,7 +691,6 @@ void menu() {
         if (header("Textures")) texturesMenu();
         if (header("Mods", false)) modsMenu();
         if (header("Speed")) tempoMenu();
-        if (header("Text and battles")) textMenu();
         if (header("Game rules", false)) rulesMenu();
         if (header("Rewind", false)) rewindMenu();
         if (header("Restart chapter", false)) restartMenu();
@@ -735,30 +737,22 @@ void crashBadge() {
     dl->AddText(ImGui::GetFont(), fs, p, IM_COL32(255, 210, 160, 255), b);
 }
 
-/* top right: turbo as a fast-forward symbol, else the enemy phase speed badge */
+/* top right: turbo as a fast-forward symbol */
 void badge() {
-    char b[32] = "";
-    bool turbo = fe9_input_turbo() != 0;
-    if (!turbo && !fe9_enemy_speed_badge(b, sizeof b)) return;
+    if (!fe9_input_turbo()) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImGuiIO& io = ImGui::GetIO();
     float fs = io.DisplaySize.y * 0.03f;
     if (fs < 13.f) fs = 13.f;
-    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, b);
-    float icon = turbo ? ts.y * 1.25f : 0.f;
-    float w = icon + ts.x;
+    float w = fs * 1.25f;
     ImVec2 p(io.DisplaySize.x - w - fs, fs * 0.6f);
-    dl->AddRectFilled(ImVec2(p.x - fs * 0.45f, p.y - fs * 0.2f), ImVec2(p.x + w + fs * 0.45f, p.y + ts.y + fs * 0.2f),
+    dl->AddRectFilled(ImVec2(p.x - fs * 0.45f, p.y - fs * 0.2f), ImVec2(p.x + w + fs * 0.45f, p.y + fs * 1.2f),
                       IM_COL32(0, 0, 0, 140), fs * 0.3f);
-    const ImU32 col = IM_COL32(255, 230, 120, 255);
-    if (turbo) {
-        float h = ts.y * 0.62f, top = p.y + (ts.y - h) * 0.5f, tw = icon * 0.5f;
-        for (int i = 0; i < 2; i++) {
-            float x = p.x + i * tw;
-            dl->AddTriangleFilled(ImVec2(x, top), ImVec2(x + tw, top + h * 0.5f), ImVec2(x, top + h), col);
-        }
+    float h = fs * 0.62f, top = p.y + (fs - h) * 0.5f, tw = w * 0.5f;
+    for (int i = 0; i < 2; i++) {
+        float x = p.x + i * tw;
+        dl->AddTriangleFilled(ImVec2(x, top), ImVec2(x + tw, top + h * 0.5f), ImVec2(x, top + h), IM_COL32(255, 230, 120, 255));
     }
-    dl->AddText(ImGui::GetFont(), fs, ImVec2(p.x + icon, p.y), col, b);
 }
 } // namespace
 
@@ -1118,6 +1112,11 @@ void fe9_rows_mods(GRows& r) {
         g.indent = 1;
         r.push_back(g);
     }
+    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
+                            "Where enemies can attack next turn. On / off in game: " + fe9_input_binding_text("danger") + "."));
+    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
+                            {"Yellow", "Green", "Pink", "White", "Game colour"}, "Colour of the danger zone tiles.", "yellow"));
+    r.back().indent = 1;
     /* the other mods made from the disc, one package: only while a part of it is not there */
     if (!have("sharp-font") || !have("button-icons"))
         r.push_back(grow_action("Build HD Sharp Font and HD Button Icons", [] {
@@ -1160,22 +1159,15 @@ void fe9_rows_tempo(GRows& r) {
                             "Speed of the battle scenes.", "1"));
     r.push_back(grow_choice("Enemy phase", "speed.enemy", {"1", "2", "3", "5"}, {"1x", "2x", "3x", "5x"},
                             "Speed of the enemy (and other) phases.", "1"));
-    r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
-                            "During the enemy phase each A press steps 1x, 2x, 3x, 5x, 1x (saved)."));
     r.push_back(grow_choice("Exp and Level up animation", "speed.windows", {"1", "1.5", "2", "2.5", "3"},
                             {"1x", "1.5x", "2x", "2.5x", "3x"},
                             "Speed of the EXP bar and the level-up window.", "1"));
-    r.push_back(grow_info("Dialogue always runs at normal speed; turbo overrides all of these."));
 }
 
 void fe9_rows_text(GRows& r) {
     r.push_back(grow_toggle("Instant text", "text.instant", "Whole pages appear at once (like Text Speed Max)."));
     r.push_back(grow_choice("Auto-advance", "text.auto", {"off", "slow", "normal", "fast"}, {"Off", "Slow", "Normal", "Fast"},
                             "Pages turn by themselves after a reading pause.", "off"));
-    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
-                            "Where enemies can attack next turn. On / off in game: " + fe9_input_binding_text("danger") + "."));
-    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
-                            {"Yellow", "Green", "Pink", "White", "Game colour"}, "Colour of the danger zone tiles.", "yellow"));
 }
 
 void fe9_rows_rules(GRows& r) {

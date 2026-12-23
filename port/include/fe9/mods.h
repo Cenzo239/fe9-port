@@ -45,7 +45,6 @@ void fe9_input_set_scene_speed(float f);    /* game thread: tempo factor of the 
 void fe9_input_menu(void);                  /* ImGui page "Controls" */
 void fe9_input_speed_menu(void);            /* ImGui rows: turbo factor / mode */
 void fe9_input_save_fullscreen(void);       /* game thread: F11 to settings.ini */
-unsigned fe9_input_take_presses(void);      /* game thread: GC buttons pressed since the last call */
 
 /* rewind.cpp (the overlay is in mods.cpp) */
 void fe9_rewind_frame(void);
@@ -77,7 +76,6 @@ void fe9_mods_rewind_key(void);             /* mods.cpp: rewind action pressed (
 
 /* gameplay.cpp (game hooks; each returns the original behaviour when its switch is off) */
 float fe9_gameplay_frame(void);             /* game thread, every frame: scene tempo factor */
-int fe9_enemy_speed_badge(char* buf, int n);
 
 #ifdef __cplusplus
 }

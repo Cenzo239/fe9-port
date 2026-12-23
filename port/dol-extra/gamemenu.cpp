@@ -809,6 +809,7 @@ struct Page {
 void rowsSpeed(GRows& r) {
     fe9_rows_turbo(r);
     fe9_rows_tempo(r);
+    fe9_rows_text(r);
 }
 void rowsMain(GRows& r);
 const Page kPages[] = {
@@ -817,7 +818,6 @@ const Page kPages[] = {
     {"Textures", fe9_rows_textures},
     {"Mods", fe9_rows_mods},
     {"Speed", rowsSpeed},
-    {"Text and Battles", fe9_rows_text},
     {"Rewind", fe9_rows_rewind},
     {"Game Rules", fe9_rows_rules},
     {"Controls", fe9_rows_controls},
@@ -857,20 +857,19 @@ void go(int page) {
     sound("SFX_SYS_SELECT1");
 }
 void rowsMain(GRows& r) {
-    auto sec = [&](int p, const char* help) { r.push_back(grow_section(kPages[p].title, kPages[p].title, help)); };
-    sec(1, "Resolution, aspect ratio, anti-aliasing, VSync.");
-    sec(2, "HD textures, your own HD texture folder, the sharp font and the button icons.");
-    sec(3, "Installed mods, battle models, building mods from your disc.");
+    auto sec = [&](const char* page, const char* help) { r.push_back(grow_section(page, page, help)); };
+    sec("Graphics", "Resolution, aspect ratio, anti-aliasing, VSync.");
+    sec("Textures", "HD textures, your own HD texture folder, the sharp font and the button icons.");
+    sec("Mods", "Installed mods, battle models, the danger zone of the enemies, building mods from your disc.");
     if (fe9_mods_outdated()) r.back().names = {"Rebuild"};
-    sec(4, "Turbo key and the speed of battles, enemy phases and the EXP / level-up windows.");
-    sec(5, "Instant text, auto-advance and the danger zone of the enemies.");
-    sec(6, "Undo your last actions on the map.");
-    sec(11, "Start this chapter again from the battle preparations or the base.");
-    sec(7, "How level-ups decide stat gains.");
-    sec(8, "Change keys and controller buttons, arrow keys for the camera or the cursor.");
-    sec(10, "Export your saves, import saves from a file or from Dolphin.");
+    sec("Speed", "Turbo key, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
+    sec("Rewind", "Undo your last actions on the map.");
+    sec("Restart Chapter", "Start this chapter again from the battle preparations or the base.");
+    sec("Game Rules", "How level-ups decide stat gains.");
+    sec("Controls", "Change keys and controller buttons, arrow keys for the camera or the cursor.");
+    sec("Saves", "Export your saves, import saves from a file or from Dolphin.");
     const std::string update = fe9_update_value();
-    sec(13, update.empty() ? "Look for a newer version of the game and install it."
+    sec("Updates", update.empty() ? "Look for a newer version of the game and install it."
                            : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
     r.push_back(grow_action("Advanced View", [] {

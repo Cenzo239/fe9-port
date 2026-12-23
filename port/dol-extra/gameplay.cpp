@@ -9,7 +9,6 @@
    speed.battle = 1 | 1.5 | 2 | 3      1          clock factor while the 3D battle (E_KiriEnt) runs
    speed.enemy = 1 | 2 | 3 | 5         1          ... for another army's whole phase
    speed.windows = 1 | 1.5 | 2 | 2.5 | 3  1          ... while the EXP bar / level-up window runs
-   speed.enemy_button = off | on       off        A during another army's phase steps speed.enemy
    battle.anims = game | on | map      game       Attack Animations forced On (3D) or Off (map
                                                   animation), fn_801A5008 / fn_801A5268
    text.instant = off | on             off        Message Speed reported as Max (whole pages, no
@@ -22,14 +21,14 @@
    map.danger_color = yellow | green | pink | white | original   colour of marked areas while
                                                   the zone is on (fn_80049E24)
    rules.levelups = original | fixed | max        level-up gains (fn_80034130; caps stay)
-   speed.map, battle.anims and text.skip_read are no longer read (removed from the menu).
+   speed.map, speed.enemy_button, battle.anims and text.skip_read are no longer read (removed
+   from the menu).
 
    The clock factors apply only while no conversation runs; the turbo key wins over them.
    Part of fe9_host_rt (headless builds too); the input side lives in the Aurora build, so
    those functions are weak here. */
 #include "fe9/calm.h"
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -44,8 +43,6 @@
 
 extern "C" {
 const char* fe9_user_dir(void);                         /* app_mac.cpp */
-__attribute__((weak)) unsigned fe9_input_take_presses(void);
-__attribute__((weak)) int fe9_mods_menu_open(void);
 __attribute__((weak)) void fe9_input_set_movie(int on);
 extern uint8_t lbl_80330708[];                          /* game state: +0x11 phase side */
 extern uint8_t lbl_802CA518[];                          /* map grids */
@@ -59,7 +56,7 @@ void fn_80060060(uint8_t* actor);                       /* one frame of a model'
 
 namespace {
 struct Cfg {
-    int mapFast = 0, anims = 0, instant = 0, autoMode = 0, skipRead = 0, danger = 0, enemyButton = 0, levelups = 0;
+    int mapFast = 0, anims = 0, instant = 0, autoMode = 0, skipRead = 0, danger = 0, levelups = 0;
     unsigned dangerRgb = 0;   /* 0 = the game's colour */
     float enemy = 1.f, battle = 1.f, windows = 1.f;
 };
@@ -86,7 +83,6 @@ void refresh() {
     c.dangerRgb = !strcmp(dc, "yellow") ? 0xFFE000u : !strcmp(dc, "green") ? 0x30FF50u
                 : !strcmp(dc, "pink") ? 0xFF40D0u : !strcmp(dc, "white") ? 0xFFFFFFu : 0u;
     c.enemy = factor("speed.enemy", 5.f);
-    c.enemyButton = fe9_setting_bool("speed.enemy_button", 0);
     c.battle = factor("speed.battle", 4.f);
     c.windows = factor("speed.windows", 4.f);
     const char* lv = fe9_setting_str("rules.levelups", "original");
@@ -102,10 +98,6 @@ bool alive(uint8_t* script) { return fn_8000C0C0(script) != nullptr; }
 bool trace(const char* what) {
     const char* t = getenv("FE9_TRACE_MODS");
     return t && (!strcmp(t, "1") || strstr(t, what));
-}
-long long nowMs() {
-    return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 /* ---- read conversations ---- */
@@ -145,10 +137,7 @@ void talkEnd() {
     gTalkWasRead = false;
 }
 
-/* ---- enemy phase speed button ---- */
-const float kEnemySteps[] = {1.f, 2.f, 3.f, 5.f};
 bool gEnemyPhase;
-std::atomic<long long> gBadgeUntilMs{0};
 bool gDangerDirty;
 
 /* ---- idle motions while the clock runs faster: turbo, scene speeds (fe9_idle_anim_rate) ---- */
@@ -202,15 +191,6 @@ bool loops(uint8_t* actor) {
 
 extern "C" {
 
-/* mods.cpp: text of the enemy phase speed badge, 0 = none */
-int fe9_enemy_speed_badge(char* buf, int n) {
-    const Cfg& c = cfg();
-    if (!c.enemyButton || !gEnemyPhase) return 0;
-    if (c.enemy <= 1.f && nowMs() > gBadgeUntilMs.load()) return 0;
-    snprintf(buf, n, "Enemy phase %gx", c.enemy);
-    return 1;
-}
-
 /* game thread, every frame (mods.cpp): settings into the cache, clock factor of the scene */
 float fe9_gameplay_frame(void) {
     int dangerBefore = gCfg.danger;
@@ -231,19 +211,6 @@ float fe9_gameplay_frame(void) {
     bool battle = alive(lbl_80284668);                              /* E_KiriEnt: 3D battle */
     gBattleScene = battle;
     bool windows = alive(lbl_80297AC8) || alive(lbl_80297984);      /* E_ExpWindow, E_LevelUp */
-    unsigned presses = fe9_input_take_presses ? fe9_input_take_presses() : 0;
-    bool menu = fe9_mods_menu_open && fe9_mods_menu_open();
-    if ((presses & 0x100) && c.enemyButton && gEnemyPhase && !talk && !windows && !menu) {
-        float next = 1.f;
-        for (float v : kEnemySteps)
-            if (v > c.enemy + 0.01f) { next = v; break; }
-        char b[8];
-        snprintf(b, sizeof b, "%g", next);
-        fe9_setting_set("speed.enemy", b);
-        gBadgeUntilMs = nowMs() + 2000;
-        fprintf(stderr, "fe9-mods: enemy phase speed %gx\n", next);
-        refresh();
-    }
     float f = 1.f;
     if (!talk && !movie) {
         if (battle) f = c.battle;
