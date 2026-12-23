@@ -8,7 +8,7 @@
                                                   (fn_8018931C / fn_80189698 via fe9_gamespeed)
    speed.battle = 1 | 1.5 | 2 | 3      1          clock factor while the 3D battle (E_KiriEnt) runs
    speed.enemy = 1 | 2 | 3 | 5         1          ... for another army's whole phase
-   speed.windows = 1 | 2 | 3           1          ... while the EXP bar / level-up window runs
+   speed.windows = 1 | 1.5 | 2 | 2.5 | 3  1          ... while the EXP bar / level-up window runs
    speed.enemy_button = off | on       off        A during another army's phase steps speed.enemy
    battle.anims = game | on | map      game       Attack Animations forced On (3D) or Off (map
                                                   animation), fn_801A5008 / fn_801A5268

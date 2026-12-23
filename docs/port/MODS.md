@@ -126,7 +126,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
 | | `speed.battle` 1 \| 1.5 \| 2 \| 3 | 1 | clock factor while the battle scene (`E_KiriEnt`) runs |
 | | `speed.enemy` 1 \| 2 \| 3 \| 5, `speed.enemy_button` | 1, off | clock factor for the other armies' phases; with the button on, **A** during an enemy phase steps 1→2→3→5→1 (badge "Enemy phase 3x") |
-| | `speed.windows` 1 \| 2 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
+| | `speed.windows` 1 \| 1.5 \| 2 \| 2.5 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
 | Text and battles | `text.instant` | off | Message Speed reported as Max: whole pages, no `[W]` pauses (`fn_80120354`, `fn_80122170`) |
 | | `text.auto` off \| slow \| normal \| fast | off | a page waiting for A turns itself after 75/45/20 frames + 5/4/2 per character (`fn_80122524`) |
 | | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
