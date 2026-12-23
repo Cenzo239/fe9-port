@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_80132800.c (tools/cut_fepor.py).
 /* Functions from 0x80132800 to 0x80149F38, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 #if TARGET_PC /* passthrough callees with the definition's prototype (register arguments) */
 s32 fn_80138908__pt(void *) __asm__(FE9_SYM_PFX "fn_80138908");
 void fn_80009B8C__pt(s8) __asm__(FE9_SYM_PFX "fn_80009B8C");
@@ -881,7 +886,7 @@ extern "C" void fn_80137F14(PortraitPanelObject *self, s32 arg1) {
         fn_8005F7E0(self->unk50, red, green, blue);
         fn_8005F7B0(self->unk50, fn_80138908(self));
         fn_8005F780(self->unk50, 0xFF);
-        fn_80060060(self->unk50);
+        CALM_STEP(self->unk50);
         fn_800609DC(self->unk50);
         fn_8004DDB8(self->unk22 - 2);
         fn_8000A258();

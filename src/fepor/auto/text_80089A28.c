@@ -8,6 +8,12 @@
 #define FADE_COLOR(o, v) (*(u32 *)((o) + 0x40) = (v))
 #endif
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#define CALM_TICKS OSGetTick
+#endif
 typedef struct {
     f32 x, y;
     u8 unk8[4];
@@ -842,7 +848,7 @@ void fn_8008AB7C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32
     width = arg2; x = arg0; y = arg1; cidx = arg3;
     handle = lbl_803674F4;
     if (width <= 0x50) width = 0x50;
-    phase = (f32)((OSGetTime() / ((*(u32 *)0x800000F8 >> 2) / 1000)) % 1500) / lbl_803696F8;
+    phase = (f32)((CALM_TIME() / ((*(u32 *)0x800000F8 >> 2) / 1000)) % 1500) / lbl_803696F8;
     if ((u8)arg6 == 0) alpha = arg4;
     else {
         s = (f32)sin(lbl_803696FC * phase);
@@ -1373,7 +1379,7 @@ void fn_8008BF68(s32 arg0, s32 arg1, u8 arg2) {
         fn_80007884();
         return;
     }
-    ms = OSGetTick() / ((*(u32 *)0x800000F8 >> 2) / 1000);
+    ms = CALM_TICKS() / ((*(u32 *)0x800000F8 >> 2) / 1000);
     rem = ms % 500;
     phase = (f32)rem;
     ratio = phase / 500.0f;

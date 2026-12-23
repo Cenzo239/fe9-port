@@ -1,6 +1,11 @@
 // Segment 0x8005a310-0x8005ac24 of fepor unit text_8005A2A8 (tools/carve.py).
 /* Functions from 0x8005A2A8 to 0x8005ADE4, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#endif
 
 s32 fn_8005A2A8(void);
 
@@ -319,7 +324,7 @@ if(!arg4) {
 ((Obj *)arg0)->v3(arg1,arg2,arg3);
 return;
 }
-time=(u32)(OSGetTime()/((*(u32 *)0x800000F8>>2)/1000))%600;
+time=(u32)(CALM_TIME()/((*(u32 *)0x800000F8>>2)/1000))%600;
 if(time<300) level=(s32)fn_800067BC(0,lbl_80369188,lbl_80369198,(f32)time,lbl_8036919C);
 else level=(s32)fn_800067BC(0,lbl_80369198,lbl_80369188,(f32)(time-300),lbl_8036919C);
 #if TARGET_PC

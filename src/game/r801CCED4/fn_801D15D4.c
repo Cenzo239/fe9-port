@@ -1,4 +1,9 @@
 #include "m2c_prelude.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#endif
 
 #pragma use_lmw_stmw on
 /* wip draft (rewritten from the asm in round 32: real prototypes, Stroke struct view shared with fn_801D0480, GXColor
@@ -186,7 +191,7 @@ void fn_801D15D4(Stroke *o) {
     s32 i;
     s32 v;
 
-    o->timer = OSGetTime() / ((*(u32 *)0x800000F8 / 4) / 1000) % 3000;
+    o->timer = CALM_TIME() / ((*(u32 *)0x800000F8 / 4) / 1000) % 3000;
     if (o->flags & 2) {
         o->time++;
         o->alpha = fn_800067BC(0, o->from, o->to, o->time, o->duration);

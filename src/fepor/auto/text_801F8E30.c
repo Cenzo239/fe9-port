@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_801F196C.c (tools/cut_fepor.py).
 /* Functions from 0x801F196C to 0x801FC620, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 
 
 typedef struct {
@@ -482,7 +487,7 @@ clear:
             fn_8005F7E0(draw, 0x80, 0x80, 0x80);
             fn_8005F7B0(draw, 0xFF);
             fn_8005F780(draw, 0xFF);
-            fn_80060060(draw);
+            CALM_STEP(draw);
             fn_800609DC(draw);
             fn_80007898(0xB);
             fn_80007340(fn_80069F04, draw);

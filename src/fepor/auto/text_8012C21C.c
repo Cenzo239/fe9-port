@@ -1,6 +1,11 @@
 // Segment 0x8012c21c-0x8012c368 of fepor unit text_80127E94 (tools/carve.py).
 /* Functions from 0x80127E94 to 0x8012C368, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_FRAMES fn_800067B4
+#endif
 typedef struct AiItemEntry { char *name; u32 key; u8 (*fn)(void *, s32); } AiItemEntry;
 static inline AiItemEntry *Ai_FindItemEntry(void *unit, u32 key) {
 extern AiItemEntry lbl_802909F8[];
@@ -239,7 +244,7 @@ void fn_8012C21C(void *arg0) {
         fn_80109B30(cur, fn_80109B48(cur));
     }
     if (w44 != NULL) {
-        if ((fn_800067B4() & 0x1FF) < 0x100) {
+        if ((CALM_FRAMES() & 0x1FF) < 0x100) {
             w44[0x41] = fn_80109B24(cur);
             w48[0x41] = fn_80109B24(cur) - 0x4D;
         } else {
@@ -252,7 +257,7 @@ void fn_8012C21C(void *arg0) {
         fn_80109B30((void *)lbl_80367A88, fn_80109B48((void *)lbl_80367A88));
     }
     if (*(void **)((u8 *)arg0 + 0x44) != NULL) {
-        if ((fn_800067B4() & 0x1FF) < 0x100) {
+        if ((CALM_FRAMES() & 0x1FF) < 0x100) {
             *(u8 *)((u8 *)*(void **)((u8 *)arg0 + 0x44) + 0x41) = fn_80109B24((void *)lbl_80367A88);
             *(u8 *)((u8 *)*(void **)((u8 *)arg0 + 0x48) + 0x41) = fn_80109B24((void *)lbl_80367A88) - 0x4D;
         } else {

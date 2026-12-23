@@ -27,6 +27,7 @@
    The clock factors apply only while no conversation runs; the turbo key wins over them.
    Part of fe9_host_rt (headless builds too); the input side lives in the Aurora build, so
    those functions are weak here. */
+#include "fe9/calm.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -38,6 +39,7 @@
 #include <string>
 #include <unordered_set>
 
+#include "fe9/endian.h"
 #include "fe9/mods.h"
 
 extern "C" {
@@ -49,6 +51,9 @@ extern uint8_t lbl_802CA518[];                          /* map grids */
 extern uint8_t lbl_80284E78[], lbl_80284668[], lbl_80297AC8[], lbl_80297984[], lbl_8028FE50[];
 void* fn_8000C0C0(void* script);                        /* first proc running this script */
 void fn_8002297C(void* map);                            /* rebuild unit layers + marked area */
+int64_t OSGetTime(void);
+int fn_800067B4(void);                                  /* frame counter */
+void fn_80060060(uint8_t* actor);                       /* one frame of a model's motion */
 }
 
 namespace {
@@ -147,18 +152,50 @@ bool gDangerDirty;
 
 /* ---- idle motions while the clock runs faster: turbo, scene speeds (fe9_idle_anim_rate) ---- */
 float gIdleRate = 1.f;
+/* the same for decoration (fe9/calm.h) */
+long long gCalmLag;    /* OSGetTime ticks its clock is behind */
+int gCalmLagFrames;    /* the same in frames */
+int gCalmOne = 1;      /* frames it moves on in this game frame */
+bool gBattleScene;     /* 3D battle: its effects stay at the scene's tempo */
+void calmFrame(double hostSec) {
+    static long long lastTicks;
+    static float part;
+    long long t = OSGetTime();
+    gCalmOne = 1;
+    if (gIdleRate < 1.f) {
+        long long ahead = t - lastTicks - (long long)(hostSec * 40500000.);
+        if (lastTicks && ahead > 0) gCalmLag += ahead;
+        part += gIdleRate;
+        gCalmOne = part >= 1.f ? 1 : 0;
+        part -= gCalmOne;
+        gCalmLagFrames += 1 - gCalmOne;
+    } else {
+        part = 0.f;
+    }
+    lastTicks = t;
+}
 void idleRate() {
     static std::chrono::steady_clock::time_point last;
     auto now = std::chrono::steady_clock::now();
-    float frames = std::chrono::duration<float>(now - last).count() * 60.f;   /* host time since the last frame */
+    double sec = std::chrono::duration<double>(now - last).count();   /* host time since the last frame */
+    float frames = (float)(sec * 60.);
     last = now;
     float f = fe9_os_turbo();
-    if (f <= 1.f) { gIdleRate = 1.f; return; }
+    if (f <= 1.f) { gIdleRate = 1.f; calmFrame(sec); return; }
     if (gIdleRate >= 1.f) gIdleRate = 1.f / f;
     /* the time a frame really took, smoothed: a machine that does not reach the full speed
        shows the idle motions at normal speed too */
     gIdleRate += (std::min(frames, 1.f) - gIdleRate) / 16.f;
     gIdleRate = std::min(std::max(gIdleRate, 1.f / f), 1.f);
+    calmFrame(sec);
+}
+/* a motion that loops (as fn_80060060 decides it): the game does not wait for its end */
+bool loops(uint8_t* actor) {
+    uint32_t mode = *(uint32_t*)actor & 0x300;
+    if (mode) return mode == 0x100;
+    for (uint8_t* n = actor; n; n = (uint8_t*)fe9_p32(*(uint32_t*)(n + 4)))
+        if (uint8_t* anim = (uint8_t*)fe9_p32(*(uint32_t*)(n + 0x44))) return *(int32_t*)(anim + 0x10) != 0;
+    return false;
 }
 } // namespace
 
@@ -187,6 +224,7 @@ float fe9_gameplay_frame(void) {
     if (gTalkHash && !talk) talkEnd();
     gEnemyPhase = lbl_80330708[0x11] != 0 && alive(lbl_80284E78);   /* E_BMapMain */
     bool battle = alive(lbl_80284668);                              /* E_KiriEnt: 3D battle */
+    gBattleScene = battle;
     bool windows = alive(lbl_80297AC8) || alive(lbl_80297984);      /* E_ExpWindow, E_LevelUp */
     unsigned presses = fe9_input_take_presses ? fe9_input_take_presses() : 0;
     bool menu = fe9_mods_menu_open && fe9_mods_menu_open();
@@ -237,6 +275,28 @@ int fe9_danger_zone(void) { return cfg().danger; }
    never waits for the end of a looping motion (fn_8004BF80). Map models and battle models
    (battlemodels.cpp) both come through here. */
 float fe9_idle_anim_rate(int motion) { return motion == 0 || motion == 8 ? gIdleRate : 1.f; }
+
+/* fe9/calm.h */
+long long fe9_calm_time(void) { return OSGetTime() - gCalmLag; }
+unsigned fe9_calm_ticks(void) { return (unsigned)fe9_calm_time(); }
+int fe9_calm_frames(void) { return fn_800067B4() - gCalmLagFrames; }
+int fe9_calm_one(void) { return gCalmOne; }
+void fe9_calm_step(void* actor) {
+    uint8_t* a = (uint8_t*)actor;
+    if (gIdleRate >= 1.f || gBattleScene || !loops(a)) { fn_80060060(a); return; }
+    /* fn_80060060 also advances the second motion it blends with (+0x74), by that one's own step */
+    float* step[4];
+    float full[4];
+    int n = 0;
+    for (uint8_t* m = a; m && n < 4; m = (uint8_t*)fe9_p32(*(uint32_t*)(m + 0x74))) {
+        step[n] = (float*)(m + 0x5C);
+        full[n] = *step[n];
+        *step[n] = full[n] * gIdleRate;
+        n++;
+    }
+    fn_80060060(a);
+    while (n--) *step[n] = full[n];
+}
 
 unsigned fe9_danger_color(unsigned game) {
     const Cfg& c = cfg();

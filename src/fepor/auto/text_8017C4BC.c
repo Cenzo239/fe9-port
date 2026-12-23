@@ -1,6 +1,11 @@
 // Segment 0x8017c4bc-0x8017d4b8 of fepor unit text_8017C4BC (tools/carve.py).
 // Segment 0x8017c4bc-0x8017d604 of fepor unit text_80163200 (tools/carve.py).
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 #pragma cplusplus on
 struct UiAnimatedSprite {
     virtual void m08(); virtual void m0C(); virtual void m10();
@@ -2044,7 +2049,7 @@ void fn_8017CE1C(void *self, void *arg1) {
             dig = (u8)((s8)v + 1);
         }
         fn_8001003C(halfW, t29, 6, 1, 0, lbl_8036ABE0, lbl_8036ABE8, (const char *)((u8 *)lbl_80278838 + 0x54), dig);
-        tick = OSGetTick();
+        tick = CALM_TICKS();
         bus = *(u32 *)0x800000F8 >> 2;
         tpm = bus / 1000;
         ms = tick / tpm;

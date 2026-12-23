@@ -142,6 +142,10 @@ Level-ups "Random" reads "Random (original)".
 
 With turbo or a scene factor, units standing on the map (motions `wait` and `ready`, map and battle
 models) keep their normal animation speed (`fe9_idle_anim_rate`, `fn_8004DF20`).
+Decoration does too (`port/include/fe9/calm.h`): map cursor, hand pointer, pulsing selections and
+arrows, window borders, looping map props and endless effects, the rings under the units, standing
+models in lists. Unchanged at full speed: walking, attacks, the 3D battle, windows opening and
+closing, EXP, everything the game waits for. `fe9_calm_step` only slows motions that loop.
 
 Scene factors apply only while no conversation runs and multiply with turbo. Enemy phase =
 `lbl_80330708 + 0x11 != 0` while `E_BMapMain` runs.

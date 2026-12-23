@@ -1,6 +1,11 @@
 // Segment 0x80138e58-0x80139e5c of fepor unit text_80132800 (tools/carve.py).
 /* Functions from 0x80132800 to 0x80149F38, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 #pragma cplusplus on
 struct MenuCenteredLabel {
 virtual void v0()=0;
@@ -1008,7 +1013,7 @@ extern "C" void fn_80139084(void *arg0, s32 arg1) {
             }
             fn_8005F7B0(spr, 0xFF);
             fn_8005F780(spr, 0xFF);
-            fn_80060060(spr);
+            CALM_STEP(spr);
             fn_800609DC(spr);
             fn_80007898(0xB);
             fn_80007340(&fn_80069F04, (s32)spr);

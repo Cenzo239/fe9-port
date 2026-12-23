@@ -9,6 +9,11 @@
 #define FE9_BE16(p) (*(u16 *)(p))
 #endif
 #include "structs.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 #pragma cplusplus on
 class WindowDrawInterface {
 public:
@@ -23125,9 +23130,9 @@ void fn_8005F7B0(void *,s32);void fn_8005F7E0(void *,s32,s32,s32);void fn_800606
 extern u8 lbl_8032AC58[],lbl_802CA518[];extern f32 lbl_8028E588[],lbl_8028E578[];extern f32 lbl_8036A014,lbl_8036A030,lbl_8036A034,lbl_8036A038,lbl_8036A03C;
 f32 m108[12],mD8[12],mA8[12],m78[12],m48[12],m18[12],q[4];
 u8 *base,*origin,*p,*h,*qp,*obj; f32 *xs,*ys,*x,*y; void *terrain; s32 i; f32 offset,angle,step,fx,fy,fz;
-fn_80060060(lbl_8032AC58+0x288);
+CALM_STEP(lbl_8032AC58+0x288);
 base=lbl_8032AC58;p=base;i=0;
-do {fn_80060060(p+8);i++;p+=0xA0;}while(i<4);
+do {CALM_STEP(p+8);i++;p+=0xA0;}while(i<4);
 ys=lbl_8028E588;xs=lbl_8028E578;
 origin=lbl_8032AC58;
 M2C_FIELD(origin,f32 *,0x5E0)=(f32)arg0;M2C_FIELD(base,f32 *,0x5E4)=(f32)arg1;
@@ -23295,10 +23300,10 @@ void fn_800F20E0(void) {
     void fn_800F1C24(void *);
     s32 i;
 
-    fn_80060060(lbl_8032AC58 + 0x288);
+    CALM_STEP(lbl_8032AC58 + 0x288);
     i = 0;
     do {
-        fn_80060060(lbl_8032AC58 + i * 0xA0 + 8);
+        CALM_STEP(lbl_8032AC58 + i * 0xA0 + 8);
         i += 1;
     } while (i < 4);
     fn_800F1C24(lbl_8032AC58);

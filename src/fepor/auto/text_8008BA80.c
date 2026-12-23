@@ -4,6 +4,11 @@
 extern const f32 lbl_80369724;
 extern const f32 lbl_80369728;
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 typedef struct {
     f32 x, y;
     u8 unk8[4];
@@ -347,7 +352,7 @@ void fn_8008BF68(s32 arg0, s32 arg1, u8 arg2) {
         fn_800077D8((f32)(arg0 - 0x20), (f32)(arg1 + 0xC), (f32)sp.x, (f32)sp.y);
         fn_80007884();
     } else {
-    ms = OSGetTick() / ((*(u32 *)0x800000F8 >> 2) / 1000);
+    ms = CALM_TICKS() / ((*(u32 *)0x800000F8 >> 2) / 1000);
     rem = ms % 500;
     phase = (f32)rem;
     ratio = phase / lbl_80369724;

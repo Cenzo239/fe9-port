@@ -1,6 +1,11 @@
 /* Functions from 0x8007C5E4 to 0x8009F0BC, found by decomp-toolkit. */
 #include "common.h"
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 extern void* lbl_803674E8;
 extern f32 lbl_803696C8;
 
@@ -109,7 +114,7 @@ s32 fn_8008CE28(void *arg0, s32 arg1) {
         color[2] = src[2];
         color[3] = src[3];
     } else {
-        pulse = (s32)fn_80059EB8(0x3E8, OSGetTick() / ((*(u32 *)0x800000F8 >> 2) / 1000), lbl_80369734, lbl_80369738);
+        pulse = (s32)fn_80059EB8(0x3E8, CALM_TICKS() / ((*(u32 *)0x800000F8 >> 2) / 1000), lbl_80369734, lbl_80369738);
         color[1] = 0x80;
         color[2] = 0x80;
         color[0] = pulse;

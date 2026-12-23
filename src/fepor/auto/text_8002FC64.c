@@ -1,6 +1,11 @@
 // Segment 0x8002fc64-0x80031508 of fepor unit text_8002887C (tools/carve.py).
 /* Functions from 0x8002887C to 0x80033080, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#endif
 void fn_801481CC(void *, s32);
 
 void fn_8002F6E8(void *arg0, u8 arg1, u8 arg2, u8 arg3, u8 arg4);
@@ -541,7 +546,7 @@ void fn_8002FC64(u32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     }
     fn_8006EEFC(&slot, "window/btl_mae.cms");
 
-    t = (u32)(OSGetTime() / ((*(volatile u32 *)0x800000F8 >> 2) / 1000)) % 500;
+    t = (u32)(CALM_TIME() / ((*(volatile u32 *)0x800000F8 >> 2) / 1000)) % 500;
     if (t <= 200) {
         shift = fn_800067BC(4, (0.0f), (5.0f), (f32)t, (200.0f));
     } else {

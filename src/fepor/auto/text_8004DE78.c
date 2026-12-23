@@ -1,6 +1,11 @@
 // Segment 0x8004de78-0x8004e040 of fepor unit text_8003FCF0 (tools/carve.py).
 /* Functions from 0x800330F8 to 0x80055C70, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_ONE() 1
+#endif
 extern f64 lbl_80368F90;
 static inline void Map_WriteColorVertex(f32 x, f32 y, f32 z, const u8 *color) {
 u8 r=color[0],g=color[1],b=color[2],a=color[3];
@@ -859,7 +864,7 @@ void fn_8004DF58(void *unit)
         }
         if (!(*(u32 *)((u8 *)unit + 0x1a0) & 1)) {
             if (*(*(u8 **)((u8 *)unit + 0x190) + 8) == lbl_80330708[0x11]) {
-                angle = *(u16 *)unit + 1;
+                angle = *(u16 *)unit + CALM_ONE();
                 *(u16 *)unit = angle % 360;
             }
         }

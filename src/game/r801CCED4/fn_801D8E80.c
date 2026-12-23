@@ -1,4 +1,9 @@
 #include "m2c_prelude.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#endif
 
 #pragma use_lmw_stmw on
 /* wip draft (m2c, rewritten in round 32: real prototypes, no fake arguments, state struct view, GXColor locals, sprite inline helper, indexed loops): fn_801D8E80. Not built; compiles with cflags_game EXACT (round 33: literal float constants, `0x2D + ...` slot y,
@@ -446,7 +451,7 @@ void fn_801D8E80(s8 *arg0) {
                 f32 s;
                 f32 bob;
                 SetDepth((-5.0f));
-                t = (f32)(OSGetTime() / ((*(u32 *)0x800000F8 / 4) / 1000) % 2000) / (2000.0f);
+                t = (f32)(CALM_TIME() / ((*(u32 *)0x800000F8 / 4) / 1000) % 2000) / (2000.0f);
                 s = sin((3.141592f) * ((2.0f) * t));
                 bob = (4.0f) * s;
                 DrawSprite(7, m->x - 0x18, (f32)(m->y + 4) + bob, &wb, &hb);

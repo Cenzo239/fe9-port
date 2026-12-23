@@ -1,6 +1,12 @@
 // Segment 0x801b484c-0x801b5db0 of fepor unit text_801B3258 (tools/carve.py).
 /* Functions from 0x801B3258 to 0x801E4380, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#define CALM_TICKS OSGetTick
+#endif
 static inline u8 *Battle_FindActiveSideUnit(void) {
     extern u8 lbl_80330EAC[];
     u8 *unit;
@@ -455,7 +461,7 @@ void fn_801B484C(void *arg0, f32 f1, f32 f2, f32 f3, f32 f4)
     fn_80009C0C((-1.0f));
     fn_8000A248();
 
-    pulse = __cvt_sll_flt(__mod2i(__div2i(OSGetTime(),
+    pulse = __cvt_sll_flt(__mod2i(__div2i(CALM_TIME(),
         (s64)((*(u32 *)0x800000F8 >> 2) / 1000)), (s64)1500));
     pulse = (f32)sin((6.283184f) * (pulse / (1500.0f)));
     alpha = (s32)((25.0f) + (0.5f) * ((50.0f) * ((1.0f) + pulse)));
@@ -615,7 +621,7 @@ void fn_801B484C(void *arg0, f32 f1, f32 f2, f32 f3, f32 f4)
 #undef STAT_BASE
 #undef STAT_BONUS
 
-    period = (OSGetTick() / ((*(u32 *)0x800000F8 >> 2) / 1000)) % 450;
+    period = (CALM_TICKS() / ((*(u32 *)0x800000F8 >> 2) / 1000)) % 450;
     for (i = 0; i < count; i++) {
         if (period <= 150) {
             *(f32 *)(self + 0x70 + i * 0x10) = fn_800067BC(
