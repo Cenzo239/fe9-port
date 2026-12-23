@@ -511,9 +511,16 @@ void restart() {
     if (const char* ai = getenv("APPIMAGE"); ai && *ai) snprintf(p, sizeof p, "%s", ai);   /* the AppImage again */
 #endif
     fflush(nullptr);
+    /* the timer thread preempts the game with SIGUSR2 (os_dol.cpp preemptIfSpinning). execv resets the
+       handler, so one that arrives meanwhile would end the new program before its main(). Ignored
+       signals stay ignored until the new program sets its handler. */
+    struct sigaction ign = {}, old = {};
+    ign.sa_handler = SIG_IGN;
+    sigaction(SIGUSR2, &ign, &old);
     char* av[] = {p, nullptr};
     execv(p, av);
     perror("fe9-modbuild: restart");
+    sigaction(SIGUSR2, &old, nullptr);
 #endif
 }
 

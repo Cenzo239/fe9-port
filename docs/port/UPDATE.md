@@ -25,6 +25,8 @@ default). The requests go to GitHub (`api.github.com`, `github.com`) and carry t
    the program last. "Path of Radiance Data" and files the package does not hold stay as they are;
    saves and the Mac's settings lie elsewhere anyway. Then the game restarts, at once when the
    player waited on the page, else with "Restart Now".
+   The restart is an `execv`, which resets signal handlers: SIGUSR2 (the timer thread's preemption) is
+   ignored across it, or a late one ends the new program before its `main` (modbuild.cpp `restart`).
 4. **First start**: after 600 game frames the new version counts as started and `.fepor-update` is
    removed. If it crashed before that, its next start puts the old version back and starts it, and
    the page and the title screen say so. Closing the window early is not a failure.
