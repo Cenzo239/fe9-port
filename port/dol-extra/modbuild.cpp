@@ -75,9 +75,9 @@ Step gSteps[] = {
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
-/* all three from an .nkit.iso on an Apple-silicon Mac: 3 minutes, 134 MB (battle models 108 MB,
-   sharp font 25 MB, button icons 1 MB); slower computers take longer */
-const char kBuildCost[] = "Takes 3 to 10 minutes, once, and about 150 MB of disk space.";
+/* all three, measured 2026-12-23: 48 s on an M3 Max Mac, 1:43 on a Windows PC, 5:17 on a Linux
+   laptop; 134 MB (battle models 108 MB, sharp font 25 MB, button icons 1 MB) */
+const char kBuildCost[] = "Usually takes 1 to 5 minutes, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */

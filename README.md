@@ -31,7 +31,7 @@ Grab the latest build from the [Releases](../../releases) page:
 | **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
 
 On the first start you pick your disc. Then you can build extras from it (battle models on the
-map, sharper font, controller button icons; 3 to 10 minutes, once) and choose a mod folder, for
+map, sharper font, controller button icons; usually 1 to 5 minutes, once) and choose a mod folder, for
 example with an HD texture pack. After that the game starts in fullscreen (**F11** toggles).
 
 ## What's new compared to the original
@@ -43,7 +43,8 @@ after a Game Over and the extras you built. With everything off, the game plays 
 - **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier")
 - **Restart** a chapter from the battle preparations, the base or its beginning, also after a
   Game Over
-- **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text
+- **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text; in turbo the
+  cursor, menus and waiting units keep their normal speed, and movies play in full
 - **Mouse control** on the map and in menus
 - **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
   Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
