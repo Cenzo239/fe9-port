@@ -933,7 +933,7 @@ void fe9_input_speed_menu(void) {
     if (ImGui::RadioButton("Hold", !toggle)) fe9_setting_set("speed.turbo_mode", "hold");
     ImGui::SameLine();
     if (ImGui::RadioButton("Toggle", toggle)) fe9_setting_set("speed.turbo_mode", "toggle");
-    ImGui::TextDisabled("Turbo: Tab or right stick click (input.ini \"turbo\"); pauses while a game button is held.");
+    ImGui::TextDisabled("Turbo: Tab or right stick click (input.ini \"turbo\")");
     std::lock_guard lk{gMtx};
     loadTurboSettings();
     applyTurbo();
@@ -954,7 +954,6 @@ void fe9_rows_turbo(GRows& r) {
     std::string key = fe9_input_binding_text("turbo");
     r.push_back(grow_choice("Turbo key", "speed.turbo_mode", {"toggle", "hold"}, {"Toggle", "Hold"},
                             "Turbo: " + key + ". Toggle: each press switches it on or off. Hold: only while held.", "toggle"));
-    r.push_back(grow_info("Turbo pauses while a game button is held."));
 }
 
 /* the bindings of a port action as words for the menu's help texts: "V key or

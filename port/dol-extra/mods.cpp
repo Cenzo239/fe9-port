@@ -467,7 +467,6 @@ void tempoMenu() {
     static const char* kWinV[] = {"1", "1.5", "2", "2.5", "3"};
     static const char* kWinN[] = {"1x", "1.5x", "2x", "2.5x", "3x"};
     radioRow("Exp and Level up animation", "speed.windows", kWinV, kWinN, 5);
-    ImGui::TextDisabled("Dialogue always runs at normal speed; the turbo key overrides all of these.");
     ImGui::Separator();
     textMenu();
 }
@@ -1163,7 +1162,6 @@ void fe9_rows_tempo(GRows& r) {
     r.push_back(grow_choice("Exp and Level up animation", "speed.windows", {"1", "1.5", "2", "2.5", "3"},
                             {"1x", "1.5x", "2x", "2.5x", "3x"},
                             "Speed of the EXP bar and the level-up window.", "1"));
-    r.push_back(grow_info("Dialogue always runs at normal speed; turbo overrides all of these."));
 }
 
 void fe9_rows_text(GRows& r) {
