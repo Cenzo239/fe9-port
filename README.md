@@ -40,11 +40,11 @@ Almost everything can be switched in the mod menu: press **F1** or the controlle
 **Start**, or choose **Mods** in the map menu. On from the start are 16:9, mouse control, Restart
 after a Game Over and the extras you built. With everything off, the game plays like the original.
 
-- **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier")
+- **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier") toggleable and customizable in mod menu
 - **Restart** a chapter from the battle preparations, the base or its beginning, also after a
   Game Over
 - **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text; in turbo the
-  cursor, menus and waiting units keep their normal speed, and movies play in full
+  cursor, menus, music and waiting units keep their normal speed, and movies play in full
 - **Mouse control** on the map and in menus
 - **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
   Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
