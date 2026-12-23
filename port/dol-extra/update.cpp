@@ -460,9 +460,9 @@ void fe9_rows_updates(GRows& r) {
         r.push_back(grow_info("Version " + s.version + " is available.", true));
         if (sCan) {
             GRow a = grow_action("Install Version " + s.version, install,
-                                 "Save first: the game restarts by itself when the download (" +
+                                 "Save first: the game restarts by itself after the download (" +
                                      std::to_string((s.size + (1 << 19)) >> 20) +
-                                     " MB) is ready. Saves, settings and mods stay as they are.");
+                                     " MB), and what you did since your last save is lost. Saves, settings and mods stay.");
             a.enabled = !gPending && !gBusy;
             r.push_back(a);
         } else {
