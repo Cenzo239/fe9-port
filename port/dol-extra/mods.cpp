@@ -431,9 +431,9 @@ void tempoMenu() {
     radioRow("Enemy phase", "speed.enemy", kE4V, kE4N, 4);
     onOff("A button changes the enemy phase speed", "speed.enemy_button",
           "During the enemy phase each A press steps 1x -> 2x -> 3x -> 5x -> 1x (saved).");
-    static const char* kF3V[] = {"1", "2", "3"};
-    static const char* kF3N[] = {"1x", "2x", "3x"};
-    radioRow("Exp and Level up animation", "speed.windows", kF3V, kF3N, 3);
+    static const char* kWinV[] = {"1", "1.5", "2", "2.5", "3"};
+    static const char* kWinN[] = {"1x", "1.5x", "2x", "2.5x", "3x"};
+    radioRow("Exp and Level up animation", "speed.windows", kWinV, kWinN, 5);
     ImGui::TextDisabled("Dialogue always runs at normal speed; the turbo key overrides all of these.");
 }
 
@@ -1135,7 +1135,8 @@ void fe9_rows_tempo(GRows& r) {
                             "Speed of the enemy (and other) phases.", "1"));
     r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
                             "During the enemy phase each A press steps 1x, 2x, 3x, 5x, 1x (saved)."));
-    r.push_back(grow_choice("Exp and Level up animation", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
+    r.push_back(grow_choice("Exp and Level up animation", "speed.windows", {"1", "1.5", "2", "2.5", "3"},
+                            {"1x", "1.5x", "2x", "2.5x", "3x"},
                             "Speed of the EXP bar and the level-up window.", "1"));
     r.push_back(grow_info("Dialogue always runs at normal speed; turbo overrides all of these."));
 }
