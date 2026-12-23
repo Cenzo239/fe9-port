@@ -32,13 +32,17 @@ Grab the latest build from the [Releases](../../releases) page:
 
 On the first start you pick your disc. Then you can build extras from it (battle models on the
 map, sharper font, controller button icons; usually 1 to 5 minutes, once) and choose a mod folder, for
-example with an HD texture pack. After that the game starts in fullscreen (**F11** toggles).
+example with an HD texture pack. After that the game starts in fullscreen.
+
+- **Fullscreen or window:** **F11**
+- **Mod menu:** **F1** or the controller's **Select**, or hold **Start** on the controller for a
+  second. It opens at any time, even during movies.
 
 ## What's new compared to the original
 
-Almost everything can be switched in the mod menu: press **F1** or the controller's **Select**, hold
-**Start**, or choose **Mods** in the map menu. On from the start are 16:9, mouse control, Restart
-after a Game Over and the extras you built. With everything off, the game plays like the original.
+Almost everything can be switched in the mod menu (**F1**). On from the start are 16:9, mouse
+control, Restart after a Game Over and the extras you built. With everything off, the game plays
+like the original.
 
 - **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier")
 - **Restart** a chapter from the battle preparations, the base or its beginning, also after a
