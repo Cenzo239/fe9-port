@@ -593,6 +593,7 @@ struct Wide {
     struct W { u8 size; u64 v; } w[64];
 } gW;
 constexpr float kWideW = 608.f, kWideX = 76.f, kWideS = 0.75f;
+constexpr uint8_t kFogMapChapter = 26;   /* fogBackdrop: chapter 25, map bmap26 */
 constexpr float kWideM = kWideW / 6.f;   /* a side area, 4:3 pixels */
 
 void wideViewport() {
@@ -1807,6 +1808,17 @@ GXColorS10 colorS10Arg(uint64_t v) {
     memcpy(&c, argIsPtr(v) ? (const void*)v : (const void*)&v, 8);
     return c;
 }
+/* 16:9, chapter 25: the opening's camera looks past the end of the scenery (top left, 2 % of the
+   picture for 3 s). Everything far away there has the colour of the fog, so the empty background
+   gets it too, before the map is drawn. Only this map: elsewhere the background shows on purpose
+   (the dark gateway of chapter 18) or through the sea (chapter 3). docs/port/WIDESCREEN.md */
+void fogBackdrop(GXFogType type, GXColor k) {
+    if (!gW.on || type == GX_FOG_NONE || lbl_80330708[0x10] != kFogMapChapter) return;
+    if (!gW.persp || gW.vp[2] < kWideW || gW.drawn3d || gW.painted || gFrameNo - gW.map > 2) return;
+    if (FE9_ENV_ONCE("FE9_TEST_VOID")) return;
+    wideRelease();
+    GXClear(GX_TRUE, GX_FALSE, GX_FALSE, k, 0xFFFFFF);
+}
 }
 extern "C" {
 void fe9_GXSetCopyClear(uint64_t c, u32 z) { 
@@ -1819,6 +1831,7 @@ void fe9_GXSetTevColor(GXTevRegID id, uint64_t c) { COLOR_TRACE("SetTevColor", i
 void fe9_GXSetTevColorS10(GXTevRegID id, uint64_t c) { GXSetTevColorS10(id, colorS10Arg(c)); }
 void fe9_GXSetTevKColor(GXTevKColorID id, uint64_t c) { COLOR_TRACE("SetTevKColor", id, c) GXSetTevKColor(id, colorArg(c)); }
 void fe9_GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, uint64_t c) {
+    fogBackdrop(type, colorArg(c));
     GXSetFog(type, startz, endz, nearz, farz, colorArg(c));
 }
 void fe9_GXSetFogColor(uint64_t c) { GXSetFogColor(colorArg(c)); }
