@@ -37,6 +37,8 @@ example with an HD texture pack. After that the game starts in fullscreen.
 - **Fullscreen or window:** **F11**
 - **Mod menu:** **F1** or the controller's **Select**, or hold **Start** on the controller for a
   second. It opens at any time, even during movies.
+- **Updates:** from version 0.3.0 on, the game can update itself: mod menu > **Updates**. Saves,
+  settings and mods stay.
 
 ## What's new compared to the original
 
@@ -48,19 +50,21 @@ like the original.
 - **Restart** a chapter from the battle preparations, the base or its beginning, also after a
   Game Over
 - **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text; in turbo the
-  cursor, menus, music and waiting units keep their normal speed, and movies play in full
+  cursor, menus, music, weather and waiting units keep their normal speed, and movies play in full
 - **Mouse control** on the map and in menus
 - **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
   Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
 - **Danger zone** for enemy ranges
 - **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the
   edges), 4:3 or stretched
-- **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
+- **HD textures** (any Dolphin-format pack for this game), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch
 - **Battle models on the map** instead of the small map models
 - **Level-ups:** random as in the original, average or maximum
 - Saves use the GameCube memory card format, so Dolphin saves can be copied in and out
   (import and export are in the mod menu)
+- **Updates from the mod menu:** the game goes online only when you check for a new version, or at
+  every start if you switch that on
 
 ## Where your files go
 
