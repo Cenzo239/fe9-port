@@ -1255,10 +1255,6 @@ void fe9_input_menu(void) {
     }
 }
 
-/* game thread: GameCube buttons the game saw pressed (edges) since the last call */
-static std::atomic<unsigned> gPressAccum{0};
-unsigned fe9_input_take_presses(void) { return gPressAccum.exchange(0); }
-
 /* test aid (FE9_PAD_CTL "key NAME [N]"): as an FE9_INPUT_SIM entry from read `from` on */
 int fe9_input_sim(const char* name, uint32_t from, uint32_t count) {
     Sim s{from, count, {}, name};
@@ -1311,11 +1307,6 @@ int fe9_input_pad(uint32_t n, void* status) {
     if (l > 0.9f) b |= 0x0040;
     if (rr > 0.9f) b |= 0x0020;
     st->button = b;
-    {
-        static uint16_t prevB;
-        if (b & ~prevB) gPressAccum.fetch_or(b & ~prevB);
-        prevB = b;
-    }
     auto stick = [&](int pos, int neg, float full) {
         float v = ctl(r, pos) - ctl(r, neg);
         return (int8_t)lrintf(std::fmax(-1.f, std::fmin(1.f, v)) * full);
