@@ -858,16 +858,6 @@ void go(int page) {
 }
 void rowsMain(GRows& r) {
     auto sec = [&](int p, const char* help) { r.push_back(grow_section(kPages[p].title, kPages[p].title, help)); };
-    const std::string update = fe9_update_value();
-    if (!update.empty()) {   /* first, or it is below the visible part of the list */
-        sec(13, "There is a newer version of the game: see what is new and install it.");
-        r.back().names = {update};
-    }
-    static bool sFirst;   /* the entry moved: the pointer goes with it */
-    if (sFirst != !update.empty()) {
-        sFirst = !update.empty();
-        fe9_gamemenu_select("Updates");
-    }
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync.");
     sec(2, "HD textures, your own HD texture folder, the sharp font and the button icons.");
     sec(3, "Installed mods, battle models, building mods from your disc.");
@@ -879,7 +869,10 @@ void rowsMain(GRows& r) {
     sec(7, "How level-ups decide stat gains.");
     sec(8, "Change keys and controller buttons, arrow keys for the camera or the cursor.");
     sec(10, "Export your saves, import saves from a file or from Dolphin.");
-    if (update.empty()) sec(13, "Look for a newer version of the game and install it.");
+    const std::string update = fe9_update_value();
+    sec(13, update.empty() ? "Look for a newer version of the game and install it."
+                           : "There is a newer version of the game: see what is new and install it.");
+    if (!update.empty()) r.back().names = {update};
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
         sound("SFX_SYS_SELECT1");
