@@ -64,6 +64,21 @@ the look without it). Chapters 1..29 checked; prologue only at its start.
   These are indoor maps with black surroundings: it is black on black and cannot be told apart.
 * Under the sea of chapters 9, 11, 12, 13 and 23 the ground ends; the water goes on, as in 4:3.
 
+## Chapter openings
+The cameras of the openings look at other places than the map cursor does. Base -> talks -> opening ->
+Fight -> first turn of chapters 8..13 and 15..29, and the scenes after chapters 1, 2, 5, 6 and 7, a picture
+every 8 (12) reads at speed 6..10 with `FE9_TEST_VOID=1` in 16:9 (the openings from a base also in 4:3):
+* Chapter 25, first camera move: the scenery ends at the top left, 2 % of the picture for 3.3 s (4:3:
+  0.05 %). Neither culling nor the far plane: without both it is the same. Everything beyond 80 units
+  there has the colour of the fog, so `fogBackdrop` (gx_aurora.cpp) clears the background to that colour
+  before the map is drawn. Only in 16:9, only on this map (chapter byte 26): on other maps with fog
+  the background shows on purpose (the dark gateway of chapter 18) or through the sea (chapter 3).
+  `FE9_TEST_VOID` still shows the gap.
+* Chapter 23, top right behind the sea: up to 0.3 %, a map without fog. Not patched.
+* Chapters 7, 10, 16 and the map table after chapter 5: black surroundings, black on black.
+* Not run: the prologue, chapters 1 and 4, the opening of chapter 14, the last talk before the first turn of
+  chapter 11.
+
 ## Known faults
 * With the side pattern off, a white fade from a painted picture to a 3D scene (or back) changes from 4:3 to the whole width at
   full white.
