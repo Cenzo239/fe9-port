@@ -7,6 +7,11 @@
 extern f64 lbl_8036A4F0;
 extern f64 lbl_8036A4F8;
 #include "unit.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 #pragma cplusplus on
 struct UnitListDrawablePanel {
     u8 pad[0x24];
@@ -616,7 +621,7 @@ void fn_8012FF60(void *arg0) {
             PSMTXConcat(spD4, sp14, (u8 *)model + 0x10);
             fn_8005F7B0(model, 0xFF);
             fn_8005F780(model, 0xFF);
-            fn_80060060(model);
+            CALM_STEP(model);
             fn_800609DC(model);
             fn_8000A258();
             fn_80009D74(lbl_8036A510, lbl_8036A510, lbl_8036A58C, lbl_8036A50C);

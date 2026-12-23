@@ -3,6 +3,11 @@
 /* Functions from 0x800C40F4 to 0x801035C8, found by decomp-toolkit. */
 #include "common.h"
 #include "structs.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 static inline s32 Heap_FindUnusedIndex(void **table) {
     s32 i;
     for (i = 0; i < 16; i++) {
@@ -2903,9 +2908,9 @@ void fn_8005F7B0(void*, u8);void fn_8005F7E0(void *,s32,s32,s32);void fn_800606B
 extern u8 lbl_8032AC58[],lbl_802CA518[];extern f32 lbl_8028E588[],lbl_8028E578[];extern f32 lbl_8036A014,lbl_8036A030,lbl_8036A034,lbl_8036A038,lbl_8036A03C;
 f32 m108[12],mD8[12],mA8[12],m78[12],m48[12],m18[12],q[4];
 u8 *base,*origin,*p,*h,*qp,*obj; f32 *xs,*ys,*x,*y; void *terrain; s32 i; f32 offset,angle,step,fx,fy,fz;
-fn_80060060(lbl_8032AC58+0x288);
+CALM_STEP(lbl_8032AC58+0x288);
 base=lbl_8032AC58;p=base;i=0;
-do {fn_80060060(p+8);i++;p+=0xA0;}while(i<4);
+do {CALM_STEP(p+8);i++;p+=0xA0;}while(i<4);
 ys=lbl_8028E588;xs=lbl_8028E578;
 origin=lbl_8032AC58;
 M2C_FIELD(origin,f32 *,0x5E0)=(f32)arg0;M2C_FIELD(base,f32 *,0x5E4)=(f32)arg1;

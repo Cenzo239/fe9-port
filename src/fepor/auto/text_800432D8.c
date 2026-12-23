@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_80042558.c (tools/cut_fepor.py).
 /* Functions from 0x800330F8 to 0x80055C70, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 extern u8 lbl_802CA518[];
 
 typedef struct { f32 x, y, z; } Vec;
@@ -687,7 +692,7 @@ void fn_800432D8(void *arg0) {
         mask = *(u32 *)(*(u8 **)(ent + 0x10) + 0xBC);
         if ((mask & 1) == 0 && (flags & 1) == 0) {
             if ((mask & 0x400) != 0) {
-                fn_80060060(sub);
+                CALM_STEP(sub);
             }
             if ((flags & 0x80) == 0) {
                 if ((mask & 0x80) != 0) {
@@ -746,7 +751,7 @@ void fn_800432D8(void *arg0) {
         m = *(u32 *)(*(u8 **)(ent + 0x10) + 0xBC);
         if ((u32)(m & 1) == 1 && (flags & 1) == 0) {
             if ((m & 0x400) != 0) {
-                fn_80060060(sub);
+                CALM_STEP(sub);
             }
             if ((flags & 0x80) == 0) {
                 if ((m & 0x80) != 0) {

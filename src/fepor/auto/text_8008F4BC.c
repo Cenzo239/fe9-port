@@ -2,6 +2,11 @@
 /* Functions from 0x8007C5E4 to 0x8009F0BC, found by decomp-toolkit. */
 #include "common.h"
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_FRAMES fn_800067B4
+#endif
 extern void* lbl_803674E8;
 extern f32 lbl_803696C8;
 
@@ -62,7 +67,7 @@ void fn_80007668(u8 *src);
 /* palette colour i, cycling with the frame counter */
 static inline fn_8008F4BC_Color fn_8008F4BC_Cycle(void *self, s32 i) {
     s32 fn_800067B4(void);
-    return fn_8008F4BC_PAL(self)[(i - fn_800067B4()) & 0x1F];
+    return fn_8008F4BC_PAL(self)[(i - CALM_FRAMES()) & 0x1F];
 }
 
 static inline void fn_8008F4BC_Quad(void *self, s32 a, s32 b, s32 c, s32 d) {

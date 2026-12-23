@@ -3,6 +3,11 @@
 /* Functions from 0x800C40F4 to 0x801035C8, found by decomp-toolkit. */
 #include "common.h"
 #include "structs.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 static inline s32 Heap_FindUnusedIndex(void **table) {
     s32 i;
     for (i = 0; i < 16; i++) {
@@ -169,7 +174,7 @@ static inline void Init_800F20E0_Entries(void *arg) {
     s32 i;
     i = 0;
     do {
-        fn_80060060(base + i * 0xA0 + 8);
+        CALM_STEP(base + i * 0xA0 + 8);
         i++;
     } while (i < 4);
 }
@@ -2860,7 +2865,7 @@ void fn_800F20E0(void) {
     void fn_80060060(void *);
     void fn_800F1C24(void *);
 
-    fn_80060060(lbl_8032AC58 + 0x288);
+    CALM_STEP(lbl_8032AC58 + 0x288);
     Init_800F20E0_Entries(&lbl_8032AC58);
     fn_800F1C24(lbl_8032AC58);
 }

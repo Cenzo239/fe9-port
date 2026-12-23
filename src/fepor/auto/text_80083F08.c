@@ -2,6 +2,11 @@
 /* Functions from 0x8007C5E4 to 0x8009F0BC, found by decomp-toolkit. */
 #include "common.h"
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 extern void* lbl_803674E8;
 extern f32 lbl_803696C8;
 
@@ -448,7 +453,7 @@ f24v = lbl_80369608 + bx;
     PSMTXCopy(sp120, (u8 *)*(void **)((u8 *)arg0 + 0x60) + 0x10);
     fn_8005F7B0(*(void **)((u8 *)arg0 + 0x60), *(u8 *)((u8 *)arg0 + 8));
     fn_8005F780(*(void **)((u8 *)arg0 + 0x60), 0xFF);
-    fn_80060060(*(void **)((u8 *)arg0 + 0x60));
+    CALM_STEP(*(void **)((u8 *)arg0 + 0x60));
     fn_800609DC(*(void **)((u8 *)arg0 + 0x60));
     fn_8000A258();
     fn_80009D74(lbl_80369418, lbl_80369418, lbl_80369664, lbl_80369430);

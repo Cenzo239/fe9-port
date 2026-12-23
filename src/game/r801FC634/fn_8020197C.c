@@ -1,4 +1,9 @@
 #include "m2c_prelude.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 
 #pragma use_lmw_stmw on
 /* wip draft (m2c, fixed by hand: float prototypes, cos args, tick math, texture stack structs; round 32: C++ via
@@ -85,7 +90,7 @@ static inline void DrawBar(s16 cx, s16 cy, s16 barW, u8 pulse) {
 
     alpha = 0x19;
     if (pulse) {
-        ms = (OSGetTick() / TICKS_PER_MS) % 1500;
+        ms = (CALM_TICKS() / TICKS_PER_MS) % 1500;
         t = (f32)ms / 1500.0f;
         t = cos(6.2831855f * t);
         alpha = 51.0f * (0.5f * t + 0.5f) + 25.0f;
@@ -154,7 +159,7 @@ static inline void DrawArrow(Menu *arg1, f32 dy) {
     fn_8000A258();
     fn_8000A174(&arrow.obj, 0x10);
     fn_8000A248();
-    ms = (OSGetTick() / TICKS_PER_MS) % 500;
+    ms = (CALM_TICKS() / TICKS_PER_MS) % 500;
     bob = (f32)ms / 500.0f;
     bob = cos(6.2831855f * bob);
     bob = 4.0f * (1.0f + bob);

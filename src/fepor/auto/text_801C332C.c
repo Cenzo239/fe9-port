@@ -1,6 +1,11 @@
 // Segment 0x801c332c-0x801c4394 of fepor unit text_801B3258 (tools/carve.py).
 /* Functions from 0x801B3258 to 0x801E4380, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#endif
 static inline u8 *Battle_FindActiveSideUnit(void) {
     extern u8 lbl_80330EAC[];
     u8 *unit;
@@ -1211,7 +1216,7 @@ void fn_801C36E8(void *arg0) {
     fn_80009C0C((-4.0f));
     fn_8000A248();
 
-    c = __cvt_sll_flt(__mod2i(__div2i(OSGetTime(), (s64)((*(u32 *)0x800000F8 >> 2) / 1000)), 0x7D0)) / (2000.0f);
+    c = __cvt_sll_flt(__mod2i(__div2i(CALM_TIME(), (s64)((*(u32 *)0x800000F8 >> 2) / 1000)), 0x7D0)) / (2000.0f);
     d = (4.0f) * (f32)sin((3.141592f) * ((2.0f) * c));
     b = (f32)(*(s16 *)((u8 *)self + 0x146) - 8) + d;
     a = (f32)(*(s16 *)((u8 *)self + 0x144) - 0x24);

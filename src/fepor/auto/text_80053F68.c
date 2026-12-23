@@ -1,6 +1,11 @@
 // Segment 0x80053f68-0x80054314 of fepor unit text_8003FCF0 (tools/carve.py).
 /* Functions from 0x800330F8 to 0x80055C70, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_STEP fn_80060060
+#endif
 extern f64 lbl_80368F90;
 static inline void Map_WriteColorVertex(f32 x, f32 y, f32 z, const u8 *color) {
 u8 r=color[0],g=color[1],b=color[2],a=color[3];
@@ -1149,7 +1154,8 @@ void fn_80053F68(void *arg0) {
             inner = *(void **)((u8 *)arg0 + 0x30);
             *(u32 *)((u8 *)inner + 8) = *(u32 *)((u8 *)inner + 8) & ~0x08000000;
         } else if ((flags & 0x800) == 0) {
-            fn_80060060(gfx);
+            if (flags & 4) CALM_STEP(gfx);   /* runs until it is removed: nothing waits for its end */
+            else fn_80060060(gfx);
         }
 
         cb = *(u8 (**)(void *))((u8 *)*(void **)((u8 *)arg0 + 0x30) + 0x40);

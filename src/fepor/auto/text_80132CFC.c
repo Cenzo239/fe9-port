@@ -1,6 +1,11 @@
 // Segment 0x80132cfc-0x80133e50 of fepor unit text_80132800 (tools/carve.py).
 /* Functions from 0x80132800 to 0x80149F38, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 #pragma cplusplus on
 struct MenuCenteredLabel {
 virtual void v0()=0;
@@ -652,7 +657,7 @@ extern "C" void fn_80133230(void *self, void *other) {
                 *(s16 *)((u8 *)self + 0x42) + (s16)((t - fn_800102BC(-1, lbl_8036A5AC)) >> 1),
                 r29);
         } else if (mode == 1) {
-            u32 tick = OSGetTick();
+            u32 tick = CALM_TICKS();
             u32 bus = *(u32 *)0x800000F8 >> 2;
             u32 tpm = ((u32)(((u64)0x10624DD3 * bus) >> 32)) >> 6;
             u32 ms = tick / tpm;

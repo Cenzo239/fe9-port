@@ -1,5 +1,11 @@
 /* Functions from 0x801F196C to 0x801FC620, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TIME OSGetTime
+#define CALM_STEP fn_80060060
+#endif
 
 
 typedef struct {
@@ -1561,7 +1567,7 @@ void fn_801F3E60(void *arg0) {
         fn_80009C0C(lbl_8036B8B8);
         fn_8000A248();
         if (*(u32 *)((u8 *)p + 8) & 8) {
-            phase = (f32)((OSGetTime() / (s64)((*(u32 *)0x800000F8 >> 2) / 1000)) % 2000);
+            phase = (f32)((CALM_TIME() / (s64)((*(u32 *)0x800000F8 >> 2) / 1000)) % 2000);
             f31v = lbl_8036B85C * (f32)sin(lbl_8036B8C0 * (lbl_8036B8AC * (phase / lbl_8036B8BC)));
             f29v = (f32)(*(s16 *)((u8 *)p + 0x14) + 1) + f31v;
             f30v = (f32)(*(s16 *)((u8 *)p + 0x12) - 0x18);
@@ -3809,7 +3815,7 @@ clear:
             fn_8005F7E0(draw, 0x80, 0x80, 0x80);
             fn_8005F7B0(draw, 0xFF);
             fn_8005F780(draw, 0xFF);
-            fn_80060060(draw);
+            CALM_STEP(draw);
             fn_800609DC(draw);
             fn_80007898(0xB);
             fn_80007340(fn_80069F04, draw);

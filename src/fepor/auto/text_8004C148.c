@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_80042558.c (tools/cut_fepor.py).
 /* Functions from 0x800330F8 to 0x80055C70, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_FRAMES fn_800067B4
+#endif
 extern u8 lbl_802CA518[];
 
 typedef struct { f32 x, y, z; } Vec;
@@ -1179,7 +1184,7 @@ void fn_8004C444(void *arg0) {
     angle = (f32)*(u16 *)arg0;
     x = *(f32 *)((u8 *)arg0 + 4);
     y = *(f32 *)((u8 *)arg0 + 8);
-    f1 = fn_80059EB8(0x80, fn_800067B4(), lbl_80368FD4, lbl_80369000);
+    f1 = fn_80059EB8(0x80, CALM_FRAMES(), lbl_80368FD4, lbl_80369000);
 
     alpha = (s32)(((f32)((u8 *)arg0)[0x27] * f1) / lbl_80369000);
     a = *(Vec *)(tbl + 0x1C);

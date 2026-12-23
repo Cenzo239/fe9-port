@@ -1,6 +1,11 @@
 // Segment 0x80128160-0x801285c4 of fepor unit text_80127E94 (tools/carve.py).
 /* Functions from 0x80127E94 to 0x8012C368, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_TICKS OSGetTick
+#endif
 typedef struct AiItemEntry { char *name; u32 key; u8 (*fn)(void *, s32); } AiItemEntry;
 static inline AiItemEntry *Ai_FindItemEntry(void *unit, u32 key) {
 extern AiItemEntry lbl_802909F8[];
@@ -163,7 +168,7 @@ void fn_801283D4(void *arg0) {
     }
     x = *(f32 *)(self + 0x40) / length;
     y = *(f32 *)(self + 0x44) / length;
-    ticks = OSGetTick();
+    ticks = CALM_TICKS();
     period = *(s32 *)(self + 0x38);
     wave = (f32)sin(((f32)((ticks / ((*(u32 *)0x800000F8 >> 2) / 1000)) % period) / (f32)(s32)period) * lbl_8036A3F0);
     amplitude = *(f32 *)(self + 0x3C);

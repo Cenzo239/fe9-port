@@ -1,6 +1,11 @@
 /* Functions from 0x8007C5E4 to 0x8009F0BC, found by decomp-toolkit. */
 #include "common.h"
 #include "global.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_FRAMES fn_800067B4
+#endif
 typedef struct HudColor { u8 r, g, b, a; } HudColor;
 extern void* lbl_803674E8;
 extern f32 lbl_803696C8;
@@ -322,7 +327,7 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             fn_8000A258();
             fn_8000A174(0, 0);
             fn_8000A248();
-            phase = 7 - (fn_800067B4() & 7);
+            phase = 7 - (CALM_FRAMES() & 7);
             span = (targetY + 3 - barY) / 8;
             cumulative = 0;
             for (j = 0; j < 8; j++) {
@@ -427,7 +432,7 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             fn_8000A258();
             fn_8000A174(0, 0);
             fn_8000A248();
-            phase = 7 - (fn_800067B4() & 7);
+            phase = 7 - (CALM_FRAMES() & 7);
             span = (targetY + 3 - barY) / 8;
             cumulative = 0;
             for (j = 0; j < 8; j++) {
@@ -532,7 +537,7 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             fn_8000A258();
             fn_8000A174(0, 0);
             fn_8000A248();
-            phase = 7 - (fn_800067B4() & 7);
+            phase = 7 - (CALM_FRAMES() & 7);
             span = (targetY + 3 - barY) / 8;
             cumulative = 0;
             for (j = 0; j < 8; j++) {

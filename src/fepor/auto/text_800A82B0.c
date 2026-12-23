@@ -1,6 +1,11 @@
 // Segment 0x800a82b0-0x800a83c8 of fepor unit text_800A39F8 (tools/carve.py).
 /* Functions from 0x800A39F8 to 0x800A9384, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* decoration at normal tempo in turbo */
+#else
+#define CALM_FRAMES fn_800067B4
+#endif
 extern u8 lbl_8028C750[16];
 extern u16 lbl_8026E408[];
 extern void strcat(void *, s32);
@@ -254,7 +259,7 @@ void fn_800A82B0(void *self) {
     f32 uvOff;
     s32 scroll;
 
-    *(s32 *)((u8 *)self + 0x34) = (s32)(fn_800067B4() & 0x3FF);
+    *(s32 *)((u8 *)self + 0x34) = (s32)(CALM_FRAMES() & 0x3FF);
     fn_8000A258();
     fn_80009D74(lbl_80369B60, lbl_80369B60, lbl_80369B64, lbl_80369B68);
     fn_80009F90(*(s32 *)((u8 *)self + 0x30), 0, 0);
