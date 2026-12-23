@@ -554,6 +554,7 @@ int fe9_gfx_init(int argc, char** argv) {
      the sides, windows sliding in); painted backgrounds (a full-screen textured quad) and movies
      keep black sides, the pictures of story scenes and talks get an ornament there (sidePattern). */
 extern "C" uint8_t lbl_80330708[];   /* BMST: +0x10 chapter (31: the last one) */
+extern "C" uint32_t lbl_8036730C;    /* the map model part being drawn (fn_8006C2A4), a game address */
 void fe9_side_pattern(std::vector<uint8_t>& rgb, int& w, int& h);   /* side_pattern.cpp */
 namespace {
 struct Wide {
@@ -1482,6 +1483,58 @@ void fe9_GXBegin(GXPrimitive p, GXVtxFmt f, u16 n) {
     if (wideHold(p, f, n)) return;
     GXBegin(p, f, n);
 }
+/* 16:9, chapter 23: the opening's camera sees a little past the far edge of the sea (top right).
+   The sea is one flat sheet over the empty background and its texture coordinates come from the
+   position, so the same sheet goes on beyond that edge: drawn right after the game's own, with its
+   state and matrices, from the edge's own two corners (no seam, no overlap). The size is read from
+   the loaded mesh. docs/port/WIDESCREEN.md */
+constexpr uint8_t kSeaMapChapter = 24;   /* chapter 23, map bmap24 */
+static void seaBeyondEdge(const void* list, u32 nbytes) {
+    if (!gW.on || lbl_80330708[0x10] != kSeaMapChapter || !gW.persp || gW.vp[2] < kWideW || gW.texGens != 3) return;
+    const PendArr& pos = gPend[GX_VA_POS];
+    if (!lbl_8036730C || !pos.data || pos.stride != 6) return;
+    auto be16 = [](const u8* p) { return (u16)(p[0] << 8 | p[1]); };
+    const u8* part = (const u8*)hostPtr((const void*)(uintptr_t)lbl_8036730C);
+    const u8* dl = (const u8*)hostPtr(list);
+    u32 desc, own;   /* native words (the game's structures are converted at load) */
+    memcpy(&desc, part + 0x10, 4);
+    memcpy(&own, part + 0x14, 4);
+    if (own != (u32)(uintptr_t)list || (desc & 0x0FFFFFFF) != 0x4600) return;   /* 16-bit indices: position, normal, texture */
+    int x0 = 32767, x1 = -32768, z0 = 32767, y = 0;
+    bool any = false;
+    for (u32 i = 0; i + 3 <= nbytes && dl[i];) {
+        const u32 n = be16(dl + i + 1);
+        i += 3;
+        if (i + n * 6 > nbytes) return;
+        for (u32 k = 0; k < n; k++, i += 6) {
+            const u8* v = (const u8*)pos.data + be16(dl + i) * 6;
+            const int vx = (s16)be16(v), vy = (s16)be16(v + 2), vz = (s16)be16(v + 4);
+            if (any && vy != y) return;   /* not a flat sheet: not the sea */
+            any = true, y = vy;
+            x0 = std::min(x0, vx), x1 = std::max(x1, vx), z0 = std::min(z0, vz);
+        }
+    }
+    if (!any || x1 - x0 < 8192) return;
+    /* Aurora reads both on its own thread, later: kept, and the same bytes for the whole map */
+    alignas(32) static u8 sPos[8 * 6], sList[64];
+    constexpr int kFar = 12000;
+    const int xs[4] = {std::max(x0 - kFar, -32768), x0, x1, std::min(x1 + kFar, 32767)};
+    u8 np[sizeof sPos];
+    for (int i = 0; i < 8; i++) {
+        const int c[3] = {xs[i / 2], y, i & 1 ? std::max(z0 - kFar, -32768) : z0};
+        for (int k = 0; k < 3; k++) np[i * 6 + k * 2] = (u8)(c[k] >> 8), np[i * 6 + k * 2 + 1] = (u8)c[k];
+    }
+    if (memcmp(np, sPos, sizeof np) != 0) {
+        AuroraGXWaitDraws();
+        memcpy(sPos, np, sizeof np);
+        memset(sList, 0, sizeof sList);
+        sList[0] = (u8)(GX_TRIANGLESTRIP | (dl[0] & 7)), sList[2] = 8;
+        for (int i = 0; i < 8; i++) sList[3 + i * 6 + 1] = (u8)i;   /* normal and texture index 0, as in the game's list */
+    }
+    GXSetArray(GX_VA_POS, sPos, sizeof sPos, 6, false);
+    GXCallDisplayList(sList, sizeof sList);
+    gPend[GX_VA_POS].dirty = true, gPendAny = true;   /* the game's array again for the next draw */
+}
 /* the buffer often arrives as a 32-bit game address (callers declare the allocator's result as
    a pointer while it returns a 32-bit word) */
 void fe9_GXBeginDisplayList(void* list, u32 size) {
@@ -1504,6 +1557,7 @@ void fe9_GXCallDisplayList(const void* list, u32 nbytes) {
     if (veil) { gW.stretch = true; wideViewport(); wideScissor(); }
     GXCallDisplayList(hostPtr(list), nbytes);
     if (veil) { gW.stretch = false; wideViewport(); wideScissor(); }
+    seaBeyondEdge(list, nbytes);
 }
 
 /* EFB copies to textures: Aurora names a copy by its destination pointer and finds it again
