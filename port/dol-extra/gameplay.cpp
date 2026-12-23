@@ -216,7 +216,6 @@ float fe9_gameplay_frame(void) {
     int dangerBefore = gCfg.danger;
     bool first = !gCfgLoaded;
     refresh();
-    idleRate();
     fe9_rewind_frame();
     fe9_restart_frame();
     const Cfg& c = gCfg;
@@ -283,6 +282,10 @@ int fe9_danger_zone(void) { return cfg().danger; }
 float fe9_idle_anim_rate(int motion) { return motion == 0 || motion == 8 ? gIdleRate : 1.f; }
 
 /* fe9/calm.h */
+/* Once per step of the game's main loop, not per picture: when a picture is late the game runs a
+   step without drawing (fn_8006DFD8 sets bit 2 of lbl_803682A4), so a slow machine in turbo has
+   more steps than pictures, and the decoration moves in every step. */
+void fe9_game_frame(void) { idleRate(); }
 long long fe9_calm_time(void) { return OSGetTime() - gCalmLag; }
 unsigned fe9_calm_ticks(void) { return (unsigned)fe9_calm_time(); }
 int fe9_calm_frames(void) { return fn_800067B4() - gCalmLagFrames; }

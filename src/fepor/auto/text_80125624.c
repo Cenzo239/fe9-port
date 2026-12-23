@@ -2,6 +2,11 @@
 // Cut from fepor-decomp unit auto__text_80120CCC.c (tools/cut_fepor.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#define CALM_SPEED(x) x
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -342,8 +347,8 @@ void fn_80125624(void *arg0) {
     scale = 1.0f;
     for (i = 0; i < 2; i++) {
         f32 v;
-        obj->scrollX[i] += obj->speedX * scale - delta.x;
-        obj->scrollY[i] += obj->speedY * scale - delta.y;
+        obj->scrollX[i] += CALM_SPEED(obj->speedX * scale) - delta.x;
+        obj->scrollY[i] += CALM_SPEED(obj->speedY * scale) - delta.y;
         v = obj->scrollX[i];
         obj->scrollX[i] = v - (f32)((s32)(v / 128.0f) * 128);
         v = obj->scrollY[i];

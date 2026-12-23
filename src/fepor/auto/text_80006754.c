@@ -27,6 +27,9 @@ extern u16 jumptable_80283AE8[];
 #pragma scheduling on
 
 #pragma opt_common_subs off
+#if TARGET_PC
+void fe9_game_frame(void);   /* gameplay.cpp: tempo of the decoration */
+#endif
 void fn_80006754(void) {
     extern u32 lbl_80367118;
     extern u64 lbl_80367120;
@@ -38,5 +41,8 @@ void fn_80006754(void) {
     lbl_80367120 = lbl_80367128;
     time = OSGetTime();
     lbl_80367128 = time;
+#if TARGET_PC
+    fe9_game_frame();
+#endif
 }
 #pragma opt_common_subs reset

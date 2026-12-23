@@ -13,6 +13,7 @@ unsigned fe9_calm_ticks(void);      /* OSGetTick() for pulses */
 int fe9_calm_frames(void);          /* fn_800067B4(), the frame counter, for pulses */
 int fe9_calm_one(void);             /* what a counter raised by 1 every frame moves on: 1 or 0 */
 void fe9_calm_step(void* actor);    /* fn_80060060 for a decorative model */
+void fe9_game_frame(void);          /* fn_80006754: once per step of the game, drawn or not */
 #ifdef __cplusplus
 }
 #endif
@@ -20,5 +21,6 @@ void fe9_calm_step(void* actor);    /* fn_80060060 for a decorative model */
 #define CALM_TICKS fe9_calm_ticks
 #define CALM_FRAMES fe9_calm_frames
 #define CALM_ONE() fe9_calm_one()
+#define CALM_SPEED(x) ((x) * fe9_calm_one())   /* what something moves on in one frame */
 #define CALM_STEP fe9_calm_step
 #endif

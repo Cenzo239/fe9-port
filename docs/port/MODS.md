@@ -146,6 +146,9 @@ Decoration does too (`port/include/fe9/calm.h`): map cursor, hand pointer, pulsi
 arrows, window borders, looping map props and endless effects, the rings under the units, standing
 models in lists. Unchanged at full speed: walking, attacks, the 3D battle, windows opening and
 closing, EXP, everything the game waits for. `fe9_calm_step` only slows motions that loop.
+The weather too: sandstorm, snow, rain, clouds and the water wave on the map, and the falling snow of
+the bases (`CALM_SPEED`). The tempo is measured once per step of the game (`fe9_game_frame` in
+`fn_80006754`), not per picture: when a picture is late the game runs a step without drawing.
 
 Movies always run at normal speed (`fe9_input_set_movie`, player process `lbl_8028C678`): the player
 counts game frames until the end, picture and sound do not get faster. Turbo goes on afterwards.

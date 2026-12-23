@@ -1,6 +1,11 @@
 // Segment 0x80125dd8-0x80125f3c of fepor unit text_80120CCC (tools/carve.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#define CALM_SPEED(x) x
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -373,10 +378,10 @@ void fn_80125DD8(void *arg0) {
             fn_8000C188(arg0);
         }
         *(f32 *)((char *)arg0 + 0x4C) =
-            (*(f32 *)((char *)arg0 + 0x38) * *(f32 *)((char *)arg0 + 0x34))
+            CALM_SPEED((*(f32 *)((char *)arg0 + 0x38) * *(f32 *)((char *)arg0 + 0x34)))
             + *(f32 *)((char *)arg0 + 0x4C);
         *(f32 *)((char *)arg0 + 0x50) =
-            (*(f32 *)((char *)arg0 + 0x3C) * *(f32 *)((char *)arg0 + 0x34))
+            CALM_SPEED((*(f32 *)((char *)arg0 + 0x3C) * *(f32 *)((char *)arg0 + 0x34)))
             + *(f32 *)((char *)arg0 + 0x50);
     }
 }
@@ -384,8 +389,8 @@ void fn_80125DD8(void *arg0) {
 void fn_80125E5C(void *arg0) {
     u8 fn_800AA188();
     if (fn_800AA188() != 0) {
-        M2C_FIELD(arg0, f32 *, 0x4C) = (f32) ((M2C_FIELD(arg0, f32 *, 0x38) * M2C_FIELD(arg0, f32 *, 0x34)) + M2C_FIELD(arg0, f32 *, 0x4C));
-        M2C_FIELD(arg0, f32 *, 0x50) = (f32) ((M2C_FIELD(arg0, f32 *, 0x3C) * M2C_FIELD(arg0, f32 *, 0x34)) + M2C_FIELD(arg0, f32 *, 0x50));
+        M2C_FIELD(arg0, f32 *, 0x4C) = (f32) (CALM_SPEED((M2C_FIELD(arg0, f32 *, 0x38) * M2C_FIELD(arg0, f32 *, 0x34))) + M2C_FIELD(arg0, f32 *, 0x4C));
+        M2C_FIELD(arg0, f32 *, 0x50) = (f32) (CALM_SPEED((M2C_FIELD(arg0, f32 *, 0x3C) * M2C_FIELD(arg0, f32 *, 0x34))) + M2C_FIELD(arg0, f32 *, 0x50));
     }
 }
 
@@ -400,10 +405,10 @@ void fn_80125EB8(void *arg0) {
             fn_8000C188(arg0);
         }
         *(f32 *)((char *)arg0 + 0x4C) =
-            (*(f32 *)((char *)arg0 + 0x38) * *(f32 *)((char *)arg0 + 0x34))
+            CALM_SPEED((*(f32 *)((char *)arg0 + 0x38) * *(f32 *)((char *)arg0 + 0x34)))
             + *(f32 *)((char *)arg0 + 0x4C);
         *(f32 *)((char *)arg0 + 0x50) =
-            (*(f32 *)((char *)arg0 + 0x3C) * *(f32 *)((char *)arg0 + 0x34))
+            CALM_SPEED((*(f32 *)((char *)arg0 + 0x3C) * *(f32 *)((char *)arg0 + 0x34)))
             + *(f32 *)((char *)arg0 + 0x50);
     }
 }

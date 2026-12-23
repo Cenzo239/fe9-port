@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_801FC634.c (tools/cut_fepor.py).
 /* Functions from 0x801FC634 to 0x8022C1E8, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#define CALM_SPEED(x) x
+#endif
 
 #include <dolphin/os.h>
 extern s32 lbl_803682F0;
@@ -171,8 +176,8 @@ void fn_801FDED8(void *proc)
                        (f32)(*(s32 *)((u8 *)self + 0x38) >> 16), (f32)size, (f32)size);
         fn_80007698(*(u8 *)((u8 *)self + 0x33));
         fn_80007884();
-        *(s32 *)((u8 *)self + 0x34) = *(s32 *)((u8 *)self + 0x34) + *(s32 *)((u8 *)self + 0x3C);
-        *(s32 *)((u8 *)self + 0x38) = *(s32 *)((u8 *)self + 0x38) + *(s32 *)((u8 *)self + 0x40);
+        *(s32 *)((u8 *)self + 0x34) = *(s32 *)((u8 *)self + 0x34) + CALM_SPEED(*(s32 *)((u8 *)self + 0x3C));
+        *(s32 *)((u8 *)self + 0x38) = *(s32 *)((u8 *)self + 0x38) + CALM_SPEED(*(s32 *)((u8 *)self + 0x40));
         if (*(s32 *)((u8 *)self + 0x34) < (s32)0xFFF80000) {
             *(s32 *)((u8 *)self + 0x34) = 0x02600000;
         }
@@ -199,8 +204,8 @@ void fn_801FDED8(void *proc)
                        (f32)(*(s32 *)((u8 *)self + 0x4C) >> 16), (f32)size, (f32)size);
         fn_80007698(*(u8 *)((u8 *)self + 0x47));
         fn_80007884();
-        *(s32 *)((u8 *)self + 0x48) = *(s32 *)((u8 *)self + 0x48) + *(s32 *)((u8 *)self + 0x50);
-        *(s32 *)((u8 *)self + 0x4C) = *(s32 *)((u8 *)self + 0x4C) + *(s32 *)((u8 *)self + 0x54);
+        *(s32 *)((u8 *)self + 0x48) = *(s32 *)((u8 *)self + 0x48) + CALM_SPEED(*(s32 *)((u8 *)self + 0x50));
+        *(s32 *)((u8 *)self + 0x4C) = *(s32 *)((u8 *)self + 0x4C) + CALM_SPEED(*(s32 *)((u8 *)self + 0x54));
         if (*(s32 *)((u8 *)self + 0x48) < (s32)0xFFF80000) {
             *(s32 *)((u8 *)self + 0x48) = 0x02600000;
         }
@@ -227,8 +232,8 @@ void fn_801FDED8(void *proc)
                        (f32)(*(s32 *)((u8 *)self + 0x60) >> 16), (f32)size, (f32)size);
         fn_80007698(*(u8 *)((u8 *)self + 0x5B));
         fn_80007884();
-        *(s32 *)((u8 *)self + 0x5C) = *(s32 *)((u8 *)self + 0x5C) + *(s32 *)((u8 *)self + 0x64);
-        *(s32 *)((u8 *)self + 0x60) = *(s32 *)((u8 *)self + 0x60) + *(s32 *)((u8 *)self + 0x68);
+        *(s32 *)((u8 *)self + 0x5C) = *(s32 *)((u8 *)self + 0x5C) + CALM_SPEED(*(s32 *)((u8 *)self + 0x64));
+        *(s32 *)((u8 *)self + 0x60) = *(s32 *)((u8 *)self + 0x60) + CALM_SPEED(*(s32 *)((u8 *)self + 0x68));
         if (*(s32 *)((u8 *)self + 0x5C) < (s32)0xFFF80000) {
             *(s32 *)((u8 *)self + 0x5C) = 0x02600000;
         }

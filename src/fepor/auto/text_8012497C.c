@@ -1,6 +1,10 @@
 // Segment 0x8012497c-0x80125388 of fepor unit text_80120CCC (tools/carve.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* weather at normal tempo in turbo */
+#else
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -428,6 +432,13 @@ void fn_8012497C(void *arg0) {
         }
         *(u8 *)((u8 *)self + 0x4D) = (u8)(s32)t;
     }
+
+#if TARGET_PC
+    else if (!fe9_calm_one()) {   /* turbo: the snow stands still in this frame, only drawn */
+        limit = 0;
+        if (*(u8 *)((u8 *)fn_80040844() + 0x68) == 0 && fn_800AA188() == 0) return;
+    }
+#endif
 
     cam = fn_80040844();
     gqrVal = 0x08070807;
