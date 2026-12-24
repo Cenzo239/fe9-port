@@ -31,7 +31,7 @@
    the processes: screen to black, a 3D battle or a movie is skipped with Start until its process
    is gone, no disc or card work may be open, then every process but the game script, the faders
    and the face loader is ended (their destructors run) and the map goes as at the end of
-   E_BMapMain.
+   E_BMapMain. A tutorial demonstration is left this way too, also while its own cursor is free.
 
    FE9_PAD_CTL "restart start|base|prep" for tests; FE9_TRACE_MODS=restart logs. */
 #include <algorithm>
@@ -84,6 +84,11 @@ void fn_80089650(int kind, int ms);      /* the events' own fader, as fn_8008A29
 void fn_801E2594(void* file);            /* free the card file buffer */
 int fe9_dvd_busy(void);                  /* dvd_dol.cpp */
 int32_t CARDGetResultCode(int32_t chan);
+extern uint8_t lbl_80367190[];           /* first event script file (game address): "cmb", +3 'S' = sleeps, +0x1C next */
+int32_t fn_80013D4C(void);               /* CmFreeScript: drop the last one */
+void fn_80013BD4(void);                  /* CmWakeupScripts */
+uint16_t fn_8005C144(const char* name);  /* state of a file: 0 = only on the disc, 0x8000 = none */
+void fn_8005C7C8(const char* name);      /* free it, only when it is in memory */
 }
 
 namespace fs = std::filesystem;
@@ -379,6 +384,30 @@ static void unwindScript(uint8_t* c) {
     }
     c[0x1C] = 0;
 }
+/* A tutorial demonstration runs on a map, units and an event script of its own (C80.cmb and later); the
+   chapter's script sleeps behind it (TutorialIn, TutorialOut in Scripts/startup.cmb). */
+static const uint8_t* sleepingScript() {
+    for (uint32_t a = w32(lbl_80367190); a;) {
+        const uint8_t* f = (const uint8_t*)FE9_WII(a);
+        if (f[3] == 'S') return f;
+        a = w32(f + 0x1C);
+    }
+    return nullptr;
+}
+int fe9_tutorial_demo(void) { return sleepingScript() != nullptr; }
+/* The end of a map frees one script, the last: after a demonstration the chapter's stayed in the list, its
+   memory was used again and the game hung at the next event. As TutorialOut; without a script behind the
+   sleeping one (the demonstration only just loads) that one is the last and stays for the end of the map. */
+static void endDemo() {
+    if (const uint8_t* f = sleepingScript()) {
+        if (w32(f + 0x1C)) fn_80013D4C();
+        fn_80013BD4();
+    }
+    static char* mess;
+    if (!mess) mess = (char*)memcpy(fe9_alloc(16, 32), "mess/tut.m", 11);
+    uint16_t state = fn_8005C144(mess);
+    if (state && !(state & 0x8000)) fn_8005C7C8(mess);
+}
 static void endProcesses(const uint8_t* ctl) {
     for (int i = 0; i < 0x100; i++) {
         uint8_t* p = lbl_802A66D8 + i * 0x70;
@@ -396,6 +425,7 @@ static void endProcesses(const uint8_t* ctl) {
     fn_800142B0(0);
     lbl_80367110 = 0;
     fn_80089650(0, 0);
+    endDemo();
     if (lbl_803682F0[0]) fn_801E2594(lbl_803682F0);   /* a save window was open */
 }
 /* main loop, before the round of the game's processes */

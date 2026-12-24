@@ -223,6 +223,7 @@ float fe9_gameplay_frame(void) {
 
 /* free map cursor of the player phase (fn_800291D8, every frame it runs) */
 int fe9_free_cursor(void) {   /* 1: the cursor takes no input this frame (restart.cpp) */
+    if (fe9_tutorial_demo()) return 0;   /* the demonstration's cursor, map and units, not the player's */
     if (fe9_restart_cursor()) return 1;
     fe9_checkpoint_cursor();   /* before the rewind point: it keeps the random numbers */
     fe9_rewind_cursor();

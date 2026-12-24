@@ -64,6 +64,7 @@ void fe9_rewind_reset(void);   /* the chapter starts again: no points, all uses 
 
 /* restart.cpp (the list is in mods.cpp) */
 void fe9_restart_frame(void);
+int fe9_tutorial_demo(void);              /* a tutorial demonstration runs */
 int fe9_restart_cursor(void);              /* free cursor: 1 = no input, the map is being left */
 int fe9_restart_ready(void);
 int fe9_restart_options(int* out);         /* up to 3 image numbers; returns how many */
