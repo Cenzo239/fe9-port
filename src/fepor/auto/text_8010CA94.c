@@ -461,10 +461,17 @@ s32 fn_8010CAA4(void) {
     return 0;
 }
 
+#if TARGET_PC /* AI staff handler: the callee's result stays in r3 and the caller tests it */
+s32 fn_8010CAAC(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
+    s32 fn_8010EA20(void *, s32, u8 (*)(void *));
+    return fn_8010EA20(arg0, arg1, arg2);
+}
+#else
 void fn_8010CAAC(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
     s32 fn_8010EA20(void *, s32, u8 (*)(void *));
     fn_8010EA20(arg0, arg1, arg2);
 }
+#endif
 
 #pragma use_lmw_stmw on
 #pragma opt_strength_reduction off

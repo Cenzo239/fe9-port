@@ -1,6 +1,12 @@
 // Segment 0x800d6c1c-0x800d6f34 of fepor unit text_800C40F4 (tools/carve.py).
 /* Functions from 0x800C40F4 to 0x801035C8, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC /* a 32-bit game address that is compared with real pointers: a raw cast only works for
+   loads and stores (rebased at the fault, docs/port/P3_BOOT.md 1), never for == on the Mac */
+#define FE9_PTR(v) fe9_p32((u32)(v))
+#else
+#define FE9_PTR(v) (v)
+#endif
 #include "structs.h"
 #pragma cplusplus on
 class WindowDrawInterface {
@@ -1087,8 +1093,8 @@ void fn_800D6C1C(void *arg0, void *arg1)
     goto check;
 
     while (1) {
-        parent = (Node *)(node->parent_color & ~1U);
-        grandparent = (Node *)(parent->parent_color & ~1U);
+        parent = (Node *)FE9_PTR(node->parent_color & ~1U);
+        grandparent = (Node *)FE9_PTR(parent->parent_color & ~1U);
 
         if (parent == grandparent->left) {
             uncle = grandparent->right;
@@ -1100,11 +1106,11 @@ void fn_800D6C1C(void *arg0, void *arg1)
 
                     uncle->parent_color &= ~1U;
 
-                    parent = (Node *)(
+                    parent = (Node *)FE9_PTR(
                         *(volatile unsigned int *)&node->parent_color & ~1U
                     );
 
-                    grandparent = (Node *)(
+                    grandparent = (Node *)FE9_PTR(
                         *(volatile unsigned int *)&parent->parent_color & ~1U
                     );
 
@@ -1120,23 +1126,23 @@ void fn_800D6C1C(void *arg0, void *arg1)
                 fn_800D6E8C(node, &root);
             }
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
             parent->parent_color &= ~1U;
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
-            grandparent = (Node *)(
+            grandparent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&parent->parent_color & ~1U
             );
             grandparent->parent_color |= 1;
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
-            grandparent = (Node *)(
+            grandparent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&parent->parent_color & ~1U
             );
 
@@ -1151,11 +1157,11 @@ void fn_800D6C1C(void *arg0, void *arg1)
 
                     uncle->parent_color &= ~1U;
 
-                    parent = (Node *)(
+                    parent = (Node *)FE9_PTR(
                         *(volatile unsigned int *)&node->parent_color & ~1U
                     );
 
-                    grandparent = (Node *)(
+                    grandparent = (Node *)FE9_PTR(
                         *(volatile unsigned int *)&parent->parent_color & ~1U
                     );
 
@@ -1171,23 +1177,23 @@ void fn_800D6C1C(void *arg0, void *arg1)
                 fn_800D6E0C(node, &root);
             }
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
             parent->parent_color &= ~1U;
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
-            grandparent = (Node *)(
+            grandparent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&parent->parent_color & ~1U
             );
             grandparent->parent_color |= 1;
 
-            parent = (Node *)(
+            parent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&node->parent_color & ~1U
             );
-            grandparent = (Node *)(
+            grandparent = (Node *)FE9_PTR(
                 *(volatile unsigned int *)&parent->parent_color & ~1U
             );
 
@@ -1198,7 +1204,7 @@ check:
         if (node == root)
             break;
 
-        parent = (Node *)(node->parent_color & ~1U);
+        parent = (Node *)FE9_PTR(node->parent_color & ~1U);
 
         if ((parent->parent_color & 1) != 1)
             break;

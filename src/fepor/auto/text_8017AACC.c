@@ -1,5 +1,11 @@
 // Segment of fepor unit text_80163200: the cut-down source does not compile, so this is the whole source it was cut from.
 #include "common.h"
+#if TARGET_PC /* a 32-bit game address that is compared with real pointers: a raw cast only works for
+   loads and stores (rebased at the fault, docs/port/P3_BOOT.md 1), never for == on the Mac */
+#define FE9_PTR(v) fe9_p32((u32)(v))
+#else
+#define FE9_PTR(v) (v)
+#endif
 #pragma cplusplus on
 struct UiAnimatedSprite {
     virtual void m08(); virtual void m0C(); virtual void m10();
@@ -15150,7 +15156,7 @@ extern "C" void fn_8017AC8C(void *arg0, void *arg1) {
                     } else {
                         var_r0 = 0;
                     }
-                    if ((void *)var_r0 == self) {
+                    if ((void *)FE9_PTR(var_r0) == self) {
                         flag = 1;
                     }
                 }
@@ -15288,7 +15294,7 @@ extern "C" void fn_8017AF30(void *arg0, void *arg1) {
         } else {
             var_r0 = 0;
         }
-        if ((void *)var_r0 == self) {
+        if ((void *)FE9_PTR(var_r0) == self) {
             flag = 1;
         }
     }
@@ -19135,7 +19141,7 @@ extern "C" void fn_80181454(void *arg0, void *arg1) {
         }
         if (check != 0) {
             if (*(u32 *)((u8 *)other + 0x34) != 0) {
-                ptr = (void *)*(u32 *)((u8 *)*(void **)((u8 *)other + 0x38) + 8);
+                ptr = (void *)FE9_PTR(*(u32 *)((u8 *)*(void **)((u8 *)other + 0x38) + 8));
             } else {
                 ptr = 0;
             }

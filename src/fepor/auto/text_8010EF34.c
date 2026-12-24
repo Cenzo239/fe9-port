@@ -490,15 +490,29 @@ s32 fn_8010EA20(void *arg0, s32 arg1, u8 (*arg2)(void *));
 
 #pragma use_lmw_stmw reset
 
+#if TARGET_PC /* AI staff handler: the callee's result stays in r3 and the caller tests it */
+s32 fn_8010EF34(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
+    s32 fn_8010EF74(void *, s32, u8 (*)(void *));
+    return fn_8010EF74(arg0, arg1, arg2);
+}
+#else
 void fn_8010EF34(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
     s32 fn_8010EF74(void *, s32, u8 (*)(void *));
     fn_8010EF74(arg0, arg1, arg2);
 }
+#endif
 
+#if TARGET_PC /* AI staff handler: the callee's result stays in r3 and the caller tests it */
+s32 fn_8010EF54(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
+    s32 fn_8010EF74(void *, s32, u8 (*)(void *));
+    return fn_8010EF74(arg0, arg1, arg2);
+}
+#else
 void fn_8010EF54(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
     s32 fn_8010EF74(void *, s32, u8 (*)(void *));
     fn_8010EF74(arg0, arg1, arg2);
 }
+#endif
 
 #pragma use_lmw_stmw on
 #pragma opt_strength_reduction off

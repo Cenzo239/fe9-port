@@ -369,3 +369,5 @@ lbl_8036A614  2
 # 20 bytes: f32 x, f32 y, s8 up/down/left/right, s8 next, u8 type, 6 pad); before, the help
 # box and its gauntlet sat at 0,0 (top left) on the host
 lbl_80288FE8  4,4,12*1
+# AI skill table {skill id, handler} pairs, read as words (fn_8010B30C)
+lbl_80273B30  4

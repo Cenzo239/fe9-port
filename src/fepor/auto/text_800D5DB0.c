@@ -1135,7 +1135,7 @@ extern "C" void fn_800D5DB0(void *arg0, void *arg1, u32 arg2, void *arg3) {
                         out->tail[10] = in->tail[10]; out->tail[11] = in->tail[11];
                         out->tail[12] = in->tail[12]; out->tail[13] = in->tail[13];
                         out->tail[14] = in->tail[14]; out->tail[15] = in->tail[15];
-                        out += 1; in += 1; left -= 1;
+                        out += 1; left -= 1;
                     } while (left != 0);
                 }
             }

@@ -1795,7 +1795,6 @@ void fn_8017C4BC(void *arg0) {
     }
 
     if (*(s16 *)((u8 *)arg0 + 0x3E) > 0 && (buttons & 0x01000001)) {
-        goto check_dec;
         do {
             *(s16 *)((u8 *)arg0 + 0x3E) = (s16)(*(s16 *)((u8 *)arg0 + 0x3E) - 1);
             next = *(s16 *)((u8 *)arg0 + 0x3E);
@@ -1816,7 +1815,6 @@ void fn_8017C4BC(void *arg0) {
                 }
             }
             *(s16 *)((u8 *)arg0 + 0x3C) = (s16)(limit - cost);
-        check_dec:
             if ((s32)((u8)fn_800386B0(*(s32 *)((u8 *)arg0 + 0x40)) + *(s16 *)((u8 *)arg0 + 0x3E)) == 0x64) {
                 break;
             }

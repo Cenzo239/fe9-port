@@ -1,6 +1,14 @@
 // Segment 0x801a3f14-0x801a442c of fepor unit text_801A2AC4 (tools/carve.py).
 /* Functions from 0x801A2AC4 to 0x801A7D3C, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 
 void fn_801A2AC4(void);
 
@@ -116,7 +124,7 @@ walk=members;
 for(i=0;i<3;i++,walk++) {
 void *unit=*walk; void **item; void *data; u8 type;
 if(M2C_FIELD(unit,u32 *,0x1a0)&0x010000dc) return 0;
-if((M2C_FIELD(unit,u16 *,0x1a4)>>7)&7) return 0;
+if((FE9_ST_LD((u8 *)unit+0x1a4)>>7)&7) return 0;
 if(M2C_FIELD(unit,u8 *,0x1a5)&7) return 0;
 if(!fn_80105BC0((u8 *)unit+0x1bc,2)) return 0;
 if(fn_80038128(*walk,(u8 *)self+0x2e0)!=1) return 0;
@@ -139,7 +147,7 @@ walk=members;
 for(i=0;i<3;i++,walk++) {
 void *unit=*walk; void **item; void *data; u8 type;
 if(M2C_FIELD(unit,u32 *,0x1a0)&0x010000dc) return 0;
-if((M2C_FIELD(unit,u16 *,0x1a4)>>7)&7) return 0;
+if((FE9_ST_LD((u8 *)unit+0x1a4)>>7)&7) return 0;
 if(M2C_FIELD(unit,u8 *,0x1a5)&7) return 0;
 item=fn_80037D54(unit);
 if(!item || !(data=*item)) return 0;

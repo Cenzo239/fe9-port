@@ -2,6 +2,14 @@
 // Cut from fepor-decomp unit auto__text_800C40F4.c (tools/cut_fepor.py).
 /* Functions from 0x800C40F4 to 0x801035C8, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 #include "structs.h"
 static inline s32 Heap_FindUnusedIndex(void **table) {
     s32 i;
@@ -3053,7 +3061,7 @@ void fn_800FE2A0(void *,s32,s32);
 void fn_800FDDBC(s32, s32, s32, s32, s32);
 u8 fn_800FE84C(s8,s8);
 u8 flags[8]; u8 *unit; u8 *map; void **weapon; s32 id; u8 *arg0=(u8 *)arg; s32 dist,dy; u8 a,b,range,outside,cx,cy,r,t;
-if ((M2C_FIELD(arg0,u16*,0x1A4)>>7 & 7) || (M2C_FIELD(arg0,u8*,0x1A5)&7) || (M2C_FIELD(arg0,u32*,0x1A0)&0x9D)) return 0;
+if ((FE9_ST_LD((u8 *)arg0+0x1A4)>>7 & 7) || (M2C_FIELD(arg0,u8*,0x1A5)&7) || (M2C_FIELD(arg0,u32*,0x1A0)&0x9D)) return 0;
 fn_800FE2A0(arg0,5,-1);
 weapon=(void **)fn_80037D54(arg0); if (!weapon || !*weapon) return 0;
 fn_80015320(1,flags);
@@ -3231,7 +3239,7 @@ u8 fn_800F3BA4(s16 *arg0, u8 arg1) {
     map = lbl_802CA518;
     unit = *(u8 **)ctx;
 
-    if (!(lbl_8032B3C0[1] & 2) && (*(u32 *)(unit + 0x254) & 0x03000000)) {
+    if ((lbl_8032B3C0[1] & 2) || (*(u32 *)(unit + 0x254) & 0x03000000)) {
         fn_80022DAC(map, 5, -1);
         fn_80022FD8(map, 5);
         {

@@ -469,10 +469,17 @@ s32 fn_8010CACC(void *arg0, s32 arg1, u8 (*arg2)(void *));
 s32 fn_8010CF28(s32 arg0, void *arg1, s16 *arg2, s16 *arg3);
 #pragma opt_strength_reduction reset
 
+#if TARGET_PC /* AI staff handler: the callee's result stays in r3 and the caller tests it */
+s32 fn_8010D364(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
+    s32 fn_8010D384(void *, s32, u8 (*)(void *));
+    return fn_8010D384(arg0, arg1, arg2);
+}
+#else
 void fn_8010D364(void *arg0, s32 arg1, u8 (*arg2)(void *)) {
     s32 fn_8010D384(void *, s32, u8 (*)(void *));
     fn_8010D384(arg0, arg1, arg2);
 }
+#endif
 
 #pragma use_lmw_stmw on
 s32 fn_8010D384(void *arg0, s32 arg1, u8 (*arg2)(void *));

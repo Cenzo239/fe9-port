@@ -667,7 +667,8 @@ outer:
                 }
                 t->cursor += 2;
             ev_check1:
-                if (t->cursor[0] != 0xFFFFFFFFU) {
+                event = t->cursor;
+                if (event[0] != 0xFFFFFFFFU) {
                     goto ev_body1;
                 }
             }
