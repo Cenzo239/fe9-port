@@ -34,8 +34,8 @@ stale pointer below were found).
 | fn_801EE0C8 | class change: new model preloaded only if an old one existed | always preloaded |
 | fn_8012497C | map weather: strength computed once | follows the wind every frame |
 | fn_8024946C | sound: volume update needed two flags at once | either one is enough |
-| fn_801C85E0 | screen position settings: drawing the first number never ended (hang) | ends after the last digit |
-| fn_80247358 | sequencer: tempo events of songs with a section table read through a stale pointer | through the cursor of the section |
+| fn_801C85E0 | screen position settings (Options, Screen, A): drawing the first number never ended, the game closed with a crash report | ends after the last digit |
+| fn_80247358 | sequencer: tempo events of songs with a section table read through a stale pointer (no effect with the disc's data: of the 104 songs in `gcfesnd.slib` three have a section table and two others a tempo list, none has both) | through the cursor of the section |
 | fn_800C2EF8 | forge: blank name returned 1 | 0 |
 | fn_800D5DB0 | battle records: in-place insert of n copies read past the source | n times the same record |
 | fn_8009D95C, fn_8009B900 | debug displays: arguments swapped / drawing order | |
