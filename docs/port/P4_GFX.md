@@ -594,6 +594,23 @@ Open, next steps:
   (frame pieces), HP bars and the digit sheet of the map battle window, level-up arrows and
   stat plates. Text glyphs (type 5, fn_80008C24) and other renderers are untouched.
 
+### Note (2026-12-24): lines around the eyes and mouth of portraits with 4x MSAA
+
+* Symptom (player report, original textures, 4x MSAA, internal resolution "Window"): thin lines
+  around the eyes of the portraits in talks, one between the eyes, some at the mouth. With
+  anti-aliasing off there are none.
+* Cause: a portrait is a base with see-through holes, and the eyes / mouth are separate quads drawn
+  exactly over the holes (talk: fn_8007A524 eyes, fn_8007A8D8 mouth;
+  elsewhere fn_8007B4D8, fn_8007B1C4). At a scale that is not whole, a hole ends inside
+  a pixel. MSAA covers that pixel only in part with the eyes' quad, but the base's texture is read
+  once, at the pixel's centre: the hole. The rest of the pixel shows the background.
+* Fix: these four functions mark the quad (`fe9_node_over_hole`, free byte +7 of the draw-list node).
+  With MSAA `snapQuad` in gx_aurora.cpp (called from `fe9_sprite_uv_fix`) moves its edges to pixel
+  edges, by less than one pixel, and the UVs with them, so it covers the same pixels as without MSAA.
+  fn_80009008 calls `fe9_wide_node_draw` first now, since the 16:9 move is part of the pixel
+  position. Snapping every quad was tried: where pixel centres fall exactly between two texels it
+  changed which row of a nearest-filtered texture is read, so only the parts are moved.
+
 ## Missing and stretched geometry while loading (2026-12-22)
 
 Report from a Windows tester: "when stuff is being loaded in, you can have a lot of missing geometry and vertex

@@ -401,6 +401,14 @@ in his walk: the cape swings out behind like the map model's cape.
 * Menus (status screen, unit lists, ...) draw a clone of the map actor through fn_80069F04, not
   the unit, so size, rider scale, hidden parts and the hand weapon are applied there again
   (`fe9_bm_ui_begin` / `fe9_bm_ui_end`; the clone's parent pointer leads back to the unit).
+  The game poses these clones for the next frame right after drawing them, before the frame
+  boundary and into the vertex buffers just drawn from, while Aurora reads the buffers a little
+  later on its own thread. On a busy CPU it got the plain pose: riders in the unit lists jumped
+  between their size and the unscaled one (tester's video, 2026-12-23, Choose Units with Elincia
+  and Mist). So the skinning (fn_8006D378) first waits for this frame's draws from the buffer
+  (`fe9_gfx_skin_write`, gx_aurora.cpp; about 0.2 ms a frame in the list, no waits on the map).
+  To see it again: a sleep of 300 us before each step of Aurora's FIFO worker (lib/gx/fifo.cpp)
+  makes it happen in every frame without the wait.
 * Rider size: `map.battle_models_rider_scale` (default 1.3, 0.5..3.0; picked by Enzo) makes the rider of a
   mounted unit bigger or smaller than the mount. The unit's joint matrices are posed when it
   is queued for drawing and the meshes are drawn from them later, so right after queuing the

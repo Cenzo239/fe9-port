@@ -116,4 +116,5 @@ __attribute__((weak)) void GXGetGPStatus(uint8_t* overhi, uint8_t* underlow, uin
    Aurora (weak: gx_aurora.cpp's win) */
 __attribute__((weak)) void fe9_sprite_uv_mode(int) {}
 __attribute__((weak)) const uint8_t* fe9_sprite_uv_fix(const uint8_t* node, uint8_t*) { return node; }
+__attribute__((weak)) void fe9_node_over_hole(void) {}
 }

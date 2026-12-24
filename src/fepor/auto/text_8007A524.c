@@ -886,6 +886,12 @@ void fn_8007A2A0(void *arg0);
 void fn_8007A2AC(void *arg0);
 
 
+#if TARGET_PC
+#ifdef __cplusplus
+extern "C"
+#endif
+void fe9_node_over_hole(void);
+#endif
 void fn_8007A368(void *arg0);
 #pragma dont_inline on
 void fn_8007A46C(void *p);
@@ -972,6 +978,9 @@ void fn_8007A524(void *arg0, s32 arg1, s32 arg2) {
     fn_80009EB0(*(void **)((u8 *)obj + 0x30), mode, *(u8 *)((u8 *)obj + 0x40), 0x11);
     fn_8000A248();
     fn_80007898(1);
+#if TARGET_PC /* eyes / mouth over the base's hole: no lines around them with MSAA (gx_aurora.cpp) */
+    fe9_node_over_hole();
+#endif
     if ((*(u16 *)((u8 *)*(void **)((u8 *)arg0 + 0x30) + 0x46) & 1) != 0) {
         fn_80007838((f32)x, (f32)y, (f32)w2, lbl_803693D4);
         fn_80007818((f32)(x + w2), (f32)(y + h2), lbl_803693D4, (f32)h2);
@@ -1091,6 +1100,9 @@ void fn_8007A8D8(void *arg0) {
     fn_80009EB0(*(void **)(obj + 0x30), mode, *(u8 *)(obj + 0x40), 0x11);
     fn_8000A248();
     fn_80007898(1);
+#if TARGET_PC /* eyes / mouth over the base's hole: no lines around them with MSAA (gx_aurora.cpp) */
+    fe9_node_over_hole();
+#endif
     if ((*(u16 *)((u8 *)*(void **)((u8 *)arg0 + 0x30) + 0x46) & 1) != 0) {
         fn_80007838((f32)x, (f32)y, (f32)w2, lbl_803693D4);
         fn_80007818((f32)(x + w2), (f32)(y + h2), lbl_803693D4, (f32)h2);

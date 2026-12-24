@@ -347,6 +347,7 @@ extern "C" {
    framebuffer gets the game's EFB size; the 4:3 lock scales it to the window, as Dolphin shows
    the XFB. */
 static unsigned gViFbW, gViEfbH;
+static int gMsaa = 1;   /* samples per pixel, at start */
 static void applyViMode() {
     extern GXRenderModeObj aurora_GXNtsc480IntDf;
     static GXRenderModeObj m;
@@ -457,6 +458,7 @@ int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) 
         cfg.vsync = false;
     }
     fe9_mods_gfx_config(&cfg);   /* settings.ini graphics.msaa / anisotropy / vsync (mods.cpp) */
+    gMsaa = std::max(1, (int)cfg.msaa);
     aurora_initialize(argc, argv, &cfg);
     fe9_crash_handlers();   /* SDL / Dawn may have replaced ours */
     /* the EFB size of the game's render mode (fe9_gfx_vi_mode; 640x480 until it configures VI) */
@@ -820,6 +822,39 @@ void sidePattern() {
     gW.menu = false, gW.painted = painted;
     wideScissor();
 }
+/* the window of a talk (window/talk2.tpl): a bar over the whole width of the 4:3 picture, two mirrored
+   halves with carved wood at the outer end (24 pixels wide), which would end hard at the 4:3 edge.
+   The held quad is one half: the carving goes on beside it in strips that are mirrored in turn, and
+   fades out. sx: the screen x of the four vertices */
+void talkBorder(const float* sx, float x0, float x1, bool left) {
+    constexpr int kStrips = 3;
+    constexpr float kStrip = 20.f;
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    if (m[0] == 0.f || n != 9) return;   /* x y z, r g b a, u v */
+    float u[2] = {0, 0};   /* at x0, at x1 */
+    for (unsigned i = 0; i < 4; i++) {
+        const u32 b = (u32)gW.w[i * n + n - 2].v;
+        memcpy(&u[std::fabs(sx[i] - x1) < 1.f], &b, 4);
+    }
+    const float ue = left ? u[0] : u[1], ui = ue + ((left ? u[1] : u[0]) - ue) * kStrip / (x1 - x0);
+    for (int s = 0; s < kStrips; s++) {
+        /* a: the side towards the window, b: the outer one */
+        const float dir = left ? -kStrip : kStrip, a = (left ? x0 : x1) + dir * (float)s, b = a + dir;
+        GXBegin(gW.prim, gW.fmt, 4);
+        for (unsigned i = 0; i < 4; i++) {
+            const bool outer = (std::fabs(sx[i] - x1) < 1.f) != left;
+            for (unsigned k = 0; k < n; k++) {
+                u32 v = (u32)gW.w[i * n + k].v;
+                const float x = ((outer ? b : a) - m[3]) / m[0], t = outer != (s % 2 != 0) ? ui : ue;
+                if (k == 0) memcpy(&v, &x, 4);
+                else if (k == n - 2) memcpy(&v, &t, 4);
+                else if (k == 6) v = (u32)((float)v * (1.f - (float)(s + outer) / kStrips));
+                pipeOut(gW.w[i * n + k].size, v);
+            }
+        }
+    }
+}
 void wideRelease() {
     if (!gW.pend) return;
     gW.pend = false;
@@ -845,7 +880,8 @@ void wideRelease() {
         at += gW.w[i].size;
     }
     if (static const char* t2 = getenv("FE9_TRACE_WIDE2D"); t2 && atoi(t2) > 0 && gFrameNo % atoi(t2) == 0)
-        fprintf(stderr, "fe9-2d:   box x %g..%g y %g..%g\n", x0, x1, y0, y1);
+        fprintf(stderr, "fe9-2d:   box x %g..%g y %g..%g tex %ux%u\n", x0, x1, y0, y1, gW.texGens ? GXGetTexObjWidth(&gBound[0]) : 0,
+                gW.texGens ? GXGetTexObjHeight(&gBound[0]) : 0);
     const bool plain = gW.texGens == 0;
     const bool copy = !plain && gBoundSet[0] && gW.copies.count(GXGetTexObjData(&gBound[0]));
     const bool full = ok && gW.vp[2] >= kWideW && x0 <= 1.f && x1 >= kWideW - 1.f;
@@ -867,6 +903,13 @@ void wideRelease() {
                       (gW.w[3].v != 0xFF || gFrameNo - gW.event > 2);
     const bool cloth = tex2d && full && gW.back;
     if ((tent || cloth) && !gW.menu) gW.menu = true, wideScissor();
+    /* a half of the talk window, which may shake, over a 3D scene; under a painted picture with the side
+       pattern or black sides it stays as in the original */
+    if (tex2d && gW.drawn3d && !gW.painted && GXGetTexObjWidth(&gBound[0]) == 496 && GXGetTexObjHeight(&gBound[0]) == 152 && std::fabs(x1 - x0 - 304.f) < 1.f &&
+        y1 - y0 > 150.f) {
+        if (std::fabs(x0) < 48.f) talkBorder(sx, x0, x1, true);
+        else if (std::fabs(x1 - kWideW) < 48.f) talkBorder(sx, x0, x1, false);
+    }
     /* a menu's title bar: two mirrored halves */
     const bool bar = tex2d && !gW.painted && x1 - x0 > 303.f && x1 - x0 < 305.f && y1 - y0 > 50.f && y1 - y0 < 70.f && y0 < 60.f;
     /* the picture of a talk: the 296 lines above the window, a few pixels off when it shakes */
@@ -1024,11 +1067,16 @@ void fe9_wide_hook(int kind, const void* obj, int x) {
         if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "forecast/%d", x);
     }
 }
+static u8* gNewNode;
 /* a node of the 2D draw list (fn_80007898): byte +6 is free, it keeps the edge */
 void fe9_wide_node_new(u8* node) {
     node[6] = (u8)(gW.on ? gW.anchor : kMiddle);
+    node[7] = 0;   /* free too: fe9_node_over_hole */
+    gNewNode = node;
     if (FE9_ENV_ONCE("FE9_TRACE_NODES")) gWideOwner[node] = gWideProc[0] ? gWideProc : "-";
 }
+/* the node made last is drawn exactly over a hole of the picture below: see snapAxis */
+extern "C" void fe9_node_over_hole(void) { if (gNewNode) gNewNode[7] = 1; }
 /* NULL: the end of a list */
 void fe9_wide_node_draw(const u8* node) {
     if (!gW.on) return;
@@ -1157,14 +1205,23 @@ int fe9_gfx_camera(float* proj, float* vp, float* fb) {
    in by d = 0.5 (1 - 1/s) / k texels (s = EFB scale over the game's 640x480, k = 1x pixels per
    texel), which puts the outermost sample where it lies at 1x. Only edges inside the texture
    (not at 0 or the full size) move; up to s 1.1 (the default 640x480 surface) nothing moves.
-   FE9_TRACE_SPRITE_UV=N logs the textured quads of frame N. */
+   FE9_TRACE_SPRITE_UV=N logs the textured quads of frame N.
+
+   With MSAA an edge between two pixels' centres covers a pixel in part, but the texture is still
+   read once, at the centre. A portrait is a base with see-through holes and the eyes / mouth drawn
+   exactly over them (fn_8007A524, fn_8007A8D8, fn_8007B1C4): such a pixel had the hole of the base
+   and only half of the eyes, and the background showed as a thin line. snapAxis moves the edges of these parts
+   (fe9_node_over_hole) to the pixel edges, so that they cover the pixels whose centre is inside,
+   as without MSAA; the UVs go along. All other quads stay as they are. */
 namespace {
 int gSpriteUvMode = -1;   /* fn_80009728 (flags & 3): 0 normalised UVs, 1 texel UVs; -1 none */
 float gEfbScale = 1.f;    /* fe9_gfx_frame */
+float gFbScale[2] = {1.f, 1.f};   /* pixels per EFB pixel, x / y */
 void updateEfbScale() {
     const AuroraWindowSize ws = aurora_get_window_size();
     const float bw = gViFbW ? (float)gViFbW : 640.f, bh = gViEfbH ? (float)gViEfbH : 480.f;
     const float s = std::min(ws.fb_width / bw, ws.fb_height / bh);
+    gFbScale[0] = ws.fb_width / bw, gFbScale[1] = ws.fb_height / bh;
     /* the default 640x480 surface already scales the game's 608x448 EFB by 1.05: bleed weight
        below 2.5 %, left alone so that output stays bit-identical to the plain draw */
     gEfbScale = s > 1.1f ? s : 1.f;
@@ -1188,21 +1245,52 @@ bool insetAxis(u8* buf, int a, int b, float len, float unit, float size, float s
     return any;
 }
 float nodeF(const u8* n, int o) { float f; memcpy(&f, n + o, 4); return f; }
+/* one axis of a type 1 quad: position floats at a / b, their UV floats at a + 8 / b + 8; pixel =
+   k * position + c */
+bool snapAxis(u8* buf, int a, int b, float k, float c) {
+    const float pa = nodeF(buf, a), pb = nodeF(buf, b), ua = nodeF(buf, a + 8), ub = nodeF(buf, b + 8);
+    if (k == 0.f || pa == pb) return false;
+    /* a pixel whose centre lies on the edge itself (to 0.01) counts as inside at both edges: the
+       base's hole may include it or not */
+    const float e = k * (pb - pa) > 0 ? 0.01f : -0.01f;
+    const float na = (std::ceil(k * pa + c - 0.5f - e) - c) / k, nb = (std::ceil(k * pb + c - 0.5f + e) - c) / k;
+    if ((pb > pa) != (nb > na) || std::fabs(k * (nb - na)) < 0.5f) return false;   /* thinner than a pixel */
+    const float du = (ub - ua) / (pb - pa);
+    /* 0.02 texels inwards: that pixel then reads the part's own last texel, not the opposite edge */
+    const float in = ub > ua ? 0.02f : -0.02f;
+    const float va = ua + (na - pa) * du + in, vb = ub + (nb - pb) * du - in;
+    memcpy(buf + a, &na, 4), memcpy(buf + b, &nb, 4);
+    memcpy(buf + a + 8, &va, 4), memcpy(buf + b + 8, &vb, 4);
+    return true;
+}
+bool snapQuad(u8* buf) {
+    const float* m = gW.mtx[gW.cur];
+    float p[7], vp[6];
+    GXGetProjectionv(p);
+    GXGetViewportv(vp);   /* as loaded: with the 16:9 move */
+    if (p[0] == 0.f || m[1] != 0.f || m[4] != 0.f) return false;
+    const float hx = vp[2] / 2 * gFbScale[0], hy = -vp[3] / 2 * gFbScale[1];
+    const bool x = snapAxis(buf, 0x10, 0x20, hx * p[1] * m[0], hx * (p[1] * m[3] + p[2] + 1.f) + vp[0] * gFbScale[0]);
+    const bool y = snapAxis(buf, 0x14, 0x24, hy * p[3] * m[5], hy * (p[3] * m[7] + p[4] - 1.f) + vp[1] * gFbScale[1]);
+    return x || y;
+}
 } // namespace
 
 extern "C" void fe9_sprite_uv_mode(int mode) { gSpriteUvMode = mode; }
 /* node: a draw-list node of fn_80009008; buf: 0x50 bytes. Returns the memory to read the UVs
-   (node + 0x18.. / 0x38..) from: the node itself, or buf with the moved UVs */
+   (node + 0x18.. / 0x38..) and, for type 1, the positions from: the node itself, or buf with the
+   moved ones */
 extern "C" const u8* fe9_sprite_uv_fix(const u8* node, u8* buf) {
     const int type = node[4];
     if (type < 1 || type > 3 || (gSpriteUvMode != 0 && gSpriteUvMode != 1) || !gBoundSet[0]) return node;
     static const char* trace = getenv("FE9_TRACE_SPRITE_UV");
     const bool tr = trace && gFrameNo == atoi(trace);
     const float s = gEfbScale;
-    if (!(s > 1.f) && !tr) return node;
+    const bool snap = type == 1 && node[7] == 1 && gMsaa > 1;
+    if (!(s > 1.f) && !snap && !tr) return node;
     const float w = GXGetTexObjWidth(&gBound[0]), h = GXGetTexObjHeight(&gBound[0]);
     const float uu = gSpriteUvMode == 0 ? w : 1.f, uv = gSpriteUvMode == 0 ? h : 1.f;
-    memcpy(buf + 0x18, node + 0x18, 0x18);   /* 0x18..0x2F: u0 v0 (x1 y1) u1 v1 */
+    memcpy(buf + 0x10, node + 0x10, 0x20);   /* 0x10..0x2F: x0 y0 u0 v0 x1 y1 u1 v1 */
     if (type != 1) memcpy(buf + 0x38, node + 0x38, 0x18);
     bool moved = false;
     if (s > 1.f) {
@@ -1249,6 +1337,7 @@ extern "C" const u8* fe9_sprite_uv_fix(const u8* node, u8* buf) {
             }
         }
     }
+    if (snap) moved |= snapQuad(buf);
     if (tr)
         fprintf(stderr, "fe9: sprite uv f%d type %d mode %d tex %gx%g s %.3f xy (%g %g)-(%g %g) uv (%g %g)-(%g %g) -> (%g %g)-(%g %g)%s\n",
                 gFrameNo, type, gSpriteUvMode, w, h, s, nodeF(node, 0x10), nodeF(node, 0x14), nodeF(node, 0x20),
@@ -1451,6 +1540,21 @@ extern "C" void fe9_gfx_mem_free(const void* p, u32 size) {
     std::lock_guard lk{gArrMu};
     if (!p) gBases.clear();
     else gBases.erase(gBases.lower_bound(lo), gBases.lower_bound(lo + size));
+}
+/* Before the game skins a model into its vertex buffer p (fn_8006D378). The game poses the next
+   frame's models right after it drew this one, still before the frame boundary, and into the
+   buffers it just drew from. Aurora reads those a little later on its own thread: on a busy CPU
+   it got the next pose, and with battle models the plain one, before battlemodels.cpp had made
+   the rider bigger. The riders in the unit lists changed size from frame to frame. So the skin
+   waits for the draws of this frame, if one of them used the buffer. */
+extern "C" void fe9_gfx_skin_write(const void* p) {
+    if (!gActive) return;
+    {
+        std::lock_guard lk{gArrMu};
+        auto it = gBases.find((uintptr_t)p);
+        if (it == gBases.end() || it->second != gFrameNo) return;
+    }
+    AuroraGXWaitDraws();
 }
 extern "C" {
 void fe9_GXSetArray(GXAttr attr, const void* data, u8 stride) {

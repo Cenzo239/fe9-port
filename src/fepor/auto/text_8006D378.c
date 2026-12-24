@@ -854,6 +854,10 @@ void fn_8006D378(s32 arg0) {
         mesh = (u8 *)fe9_p32(*(u32 *)(gs + 0x48));
     }
     tex = fn_80060520((void *)arg0);
+    {   /* the renderer may still have to read these vertices for the last picture (gx_aurora.cpp) */
+        void fe9_gfx_skin_write(const void *p);
+        fe9_gfx_skin_write(fe9_p32(tex));
+    }
     vtx = fn_80060470((void *)arg0);
     entry = (u8 *)fe9_p32(*(u32 *)mesh);
     base = *(u32 *)(mesh + 4);
