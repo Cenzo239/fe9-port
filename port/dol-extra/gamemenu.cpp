@@ -483,6 +483,7 @@ struct Cmd {
 };
 struct Frame {
     float picW = 448.f * 4.f / 3.f, picH = 448.f;
+    float side = fe9_wide() ? 448.f * 2.f / 9.f : 0.f;   /* 16:9: the picture goes on this far beside the 4:3 part */
     std::vector<Cmd> cmds;
 };
 std::atomic<const char*> gSelectLabel{nullptr};   /* fe9_gamemenu_select */
@@ -497,6 +498,11 @@ void cmdImage(const Tex& t, float x0, float y0, float x1, float y1, float u0, fl
 }
 void cmdRect(float x0, float y0, float x1, float y1, uint32_t col) {
     if (gRec) gRec->cmds.push_back(Cmd{Cmd::Rect, {x0, y0, x1, y1}, col, nullptr, nullptr});
+}
+/* darkens the game behind a window: the whole picture, in 16:9 also beside the middle 4:3 part.
+   One unit more all around (only black bars there): Aurora rounds the picture's edges to pixels */
+void cmdDim(float picW, float picH, float alpha) {
+    if (gRec) cmdRect(-gRec->side - 1, -1, picW + gRec->side + 1, picH + 1, IM_COL32(0, 0, 0, (int)alpha));
 }
 void cmdTri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t col) {
     if (gRec) gRec->cmds.push_back(Cmd{Cmd::Tri, {x0, y0, x1, y1, x2, y2}, col, nullptr, nullptr});
@@ -574,7 +580,7 @@ void sample(const Img& im, float u, float v, float* o) {   /* bilinear, clamped 
     if (o[3] > 0) o[0] /= o[3], o[1] /= o[3], o[2] /= o[3];
 }
 void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
-    float sx = W / f.picW, sy = H / f.picH;
+    float sx = W / (f.picW + 2 * f.side), sy = H / f.picH;
     struct Clip { int x0, y0, x1, y1; };
     std::vector<Clip> clips{{0, 0, (int)W, (int)H}};
     auto colf = [](uint32_t c, int sh) { return (float)((c >> sh) & 0xFF); };
@@ -584,8 +590,8 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
               ca = colf(c.col, IM_COL32_A_SHIFT) / 255.f;
         switch (c.kind) {
         case Cmd::ClipPush: {
-            Clip n{std::max(cl.x0, (int)std::floor(c.a[0] * sx)), std::max(cl.y0, (int)std::floor(c.a[1] * sy)),
-                   std::min(cl.x1, (int)std::ceil(c.a[2] * sx)), std::min(cl.y1, (int)std::ceil(c.a[3] * sy))};
+            Clip n{std::max(cl.x0, (int)std::floor((c.a[0] + f.side) * sx)), std::max(cl.y0, (int)std::floor(c.a[1] * sy)),
+                   std::min(cl.x1, (int)std::ceil((c.a[2] + f.side) * sx)), std::min(cl.y1, (int)std::ceil(c.a[3] * sy))};
             clips.push_back(n);
             break;
         }
@@ -594,7 +600,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
             break;
         case Cmd::Rect:
         case Cmd::Image: {
-            float X0 = c.a[0] * sx, Y0 = c.a[1] * sy, X1 = c.a[2] * sx, Y1 = c.a[3] * sy;
+            float X0 = (c.a[0] + f.side) * sx, Y0 = c.a[1] * sy, X1 = (c.a[2] + f.side) * sx, Y1 = c.a[3] * sy;
             if (X1 <= X0 || Y1 <= Y0) break;
             int ix0 = std::max(cl.x0, (int)std::floor(X0)), iy0 = std::max(cl.y0, (int)std::floor(Y0));
             int ix1 = std::min(cl.x1, (int)std::ceil(X1)), iy1 = std::min(cl.y1, (int)std::ceil(Y1));
@@ -619,7 +625,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
             break;
         }
         case Cmd::Tri: {
-            float X[3] = {c.a[0] * sx, c.a[2] * sx, c.a[4] * sx}, Y[3] = {c.a[1] * sy, c.a[3] * sy, c.a[5] * sy};
+            float X[3] = {(c.a[0] + f.side) * sx, (c.a[2] + f.side) * sx, (c.a[4] + f.side) * sx}, Y[3] = {c.a[1] * sy, c.a[3] * sy, c.a[5] * sy};
             int ix0 = std::max(cl.x0, (int)std::floor(std::min({X[0], X[1], X[2]})));
             int ix1 = std::min(cl.x1, (int)std::ceil(std::max({X[0], X[1], X[2]})));
             int iy0 = std::max(cl.y0, (int)std::floor(std::min({Y[0], Y[1], Y[2]})));
@@ -641,7 +647,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
             break;
         }
         case Cmd::Line: {
-            float X0 = c.a[0] * sx, Y0 = c.a[1] * sy, X1 = c.a[2] * sx, Y1 = c.a[3] * sy, th = std::max(1.f, c.a[4] * sy);
+            float X0 = (c.a[0] + f.side) * sx, Y0 = c.a[1] * sy, X1 = (c.a[2] + f.side) * sx, Y1 = c.a[3] * sy, th = std::max(1.f, c.a[4] * sy);
             int ix0 = std::max(cl.x0, (int)std::floor(std::min(X0, X1) - th)), ix1 = std::min(cl.x1, (int)std::ceil(std::max(X0, X1) + th));
             int iy0 = std::max(cl.y0, (int)std::floor(std::min(Y0, Y1) - th)), iy1 = std::min(cl.y1, (int)std::ceil(std::max(Y0, Y1) + th));
             float dx = X1 - X0, dy = Y1 - Y0, len2 = std::max(dx * dx + dy * dy, 1e-6f);
@@ -1117,7 +1123,7 @@ void drawAndHandle(bool ui, bool input = true) {
 
     /* ---- draw ---- */
     float fade = std::min(1.f, (gAnim + 1) / 8.f);
-    cmdRect(0, 0, picW, picH, IM_COL32(0, 0, 0, (int)(140 * fade)));
+    cmdDim(picW, picH, 140 * fade);
     float slide = (1.f - fade) * 10;
     y0 += slide, y1 += slide, rowTop += slide, rowBot += slide, helpY += slide, titleY += slide, hintY += slide;
     frame(x0, y0, x1, y1);
@@ -1490,7 +1496,7 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
     float hU = 18 + gFont.lineH * 1.15f + 12 + (bigH ? bigH + 8 : 0) + vis * rowH + (n > vis ? 8 : 0) + (note ? noteH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
     float x0 = (picW - wU) * 0.5f, x1 = x0 + wU, y0 = (picH - hU) * 0.5f, y1 = y0 + hU;
     float fade = std::min(1.f, (anim + 1) / 8.f), slide = (1.f - fade) * 10;
-    cmdRect(0, 0, picW, picH, IM_COL32(0, 0, 0, (int)(110 * fade)));
+    cmdDim(picW, picH, 110 * fade);
     y0 += slide, y1 += slide;
     frame(x0, y0, x1, y1);
     float titleY = y0 + 18, rowTop = titleY + gFont.lineH * 1.15f + 12, labelX = x0 + 46;
