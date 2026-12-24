@@ -225,6 +225,8 @@ def _moves(*ms):
 # the next player phase: B taps through the enemy phase and its talks
 _NEXT_PHASE = ['phase 0 12000 b', 'mapidle 60 9000 b', 'units']
 _END_TURN = ['mapidle 30', 'z', 'mapstate 15', 'up', 'wait 20', 'a'] + _NEXT_PHASE   # Map Menu -> End (up: wraps to the last entry; Mods is before End)
+_CH11_IKE_ATTACKS = ['cursor IKE', 'a', 'mapstate 9', 'cursor 27 22', 'a', 'mapstate 15', 'wait 30', 'a', 'wait 60',
+                     'a', 'wait 60', 'a', 'wait 100', 'mapidle 60 9000 b']   # move, Attack, weapon, target
 _ATTACK_STAY = ['cursor IKE', 'a', 'mapstate 9', 'a', 'mapstate 15', 'a', 'wait 30', 'a', 'mapstate 16', 'a']
 NEWGAME_CHAPTER1 = NEWGAME[:NEWGAME.index('mark playerphase') + 1] + [
     # tutorial boxes, "Use the tutorials?" (B: No) -> the free map cursor
@@ -370,6 +372,22 @@ SCEN = {
              'FE9_TRACE_MODS': 'checkpoints,restart'},
         need=[r'fe9-checkpoint: saved', r'mark turn7', r'left for a checkpoint', r'fe9-checkpoint: on the map again',
               r'mark loaded', r'mark done']),
+    'natural_ch11_rewind': dict(
+        desc='natural suspend (Ch.11 turn 1) -> Ike defeats a Soldier -> rewind -> Ike again, Mist falls in the enemy '
+             'phase -> rewind: both are on the map again and visible (docs/port/MODS.md "Rewind")',
+        natural='ch11_t1_suspend', nocompare=True, timeout=300, stall_after=r'mark done',
+        # HP pokes: Soldier unit 0x802B4BE4, Mist unit 0x802B87E4 (+0x1A8); +0x27 = opacity of the map model
+        ctl=BOOT_TO_FILEMENU[:-3] + ['a', 'settle 60', 'wait 200', 'a', 'settle 240 3000', 'wait 300',
+             'mapidle 60 15000 b', 'mark onmap', 'set rewind.enabled=on', 'poke 802B4D8C 01', 'wait 60'] +
+            _CH11_IKE_ATTACKS + ['mark killed', 'rewind 1', 'wait 120', 'mapidle 60', 'expect-unit IKE 25 22',
+             'peek 802b4c0b 1', 'shot soldier'] +
+            _CH11_IKE_ATTACKS + ['poke 802B898C 01', 'wait 60'] + _END_TURN +
+            ['mapidle 60 15000 b', 'peek 802b898c 1', 'mark turn2', 'rewind 1', 'wait 120', 'mapidle 60',
+             'expect-unit MIST 24 21', 'peek 802b880b 1', 'shot mist', 'wait 30', 'mark done', 'quit'],
+        env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0', 'FE9_RNG_SEED': '1',
+             'FE9_TRACE_MODS': 'rewind'},
+        need=[r'"Ike defeated Soldier"', r'back to turn 1 step 0', r'peek 802b4c0b ff', r'peek 802b898c 00', r'back to turn 1 step 2',
+              r'peek 802b880b ff', r'mark done']),
     'natural_ch09_report': dict(
         desc='natural suspend (own playthrough, Ch.9 turn 9) -> Resume -> Ike seizes the gate -> no save -> '
              'base: the real chapter report (BasesReportProc, fn_801DE474)',

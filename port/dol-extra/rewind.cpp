@@ -46,6 +46,7 @@ void fn_801E3654(void* unused, void* data);
 void fn_8004EA60(void* unit, int keep);   /* unit map model away */
 void fn_8004EB14(void* unit, int flags);  /* unit map model in */
 void fn_8002297C(void* map);
+void fn_8005F7B0(void* model, uint8_t alpha);   /* opacity: 0xFF shown, 0 not drawn */
 void* fn_8000C0C0(void* script);
 void fn_801475FC(const char* name, int volume);
 /* music (src/game/r80143784): 4 BGM players of 0x30 bytes, +0 -> name pointer, +0xC flags (1 on).
@@ -74,6 +75,7 @@ constexpr int kUnits = 0x9F, kStride = 0x280, kStable = 8, kMaxPoints = 256;
    (+0x16C..+0x17B) */
 constexpr int kPoseRanges[][2] = {{0x4, 0xC}, {0x2C, 0x5C}, {0x16C, 0x17C}};
 constexpr int kPlace = 0x8 + 0x30 + 0x10;
+constexpr int kModel = 0x1C, kAlpha = kModel + 0xB;
 void poseGet(const uint8_t* u, uint8_t* out) {
     for (auto& r : kPoseRanges) memcpy(out, u + r[0], r[1] - r[0]), out += r[1] - r[0];
 }
@@ -89,6 +91,7 @@ struct Point {
     uint64_t sig;
     std::vector<bool> loaded;     /* units with a map model at the point */
     std::vector<uint8_t> place;   /* unit map model poses (kPoseRanges) */
+    std::vector<uint8_t> alpha;   /* unit map model opacity (model object +0xB) */
     std::vector<uint8_t> units;   /* FE9_TRACE_MODS=rewind: unit records, to report what the stream misses */
     std::string bgm[4];           /* music playing at the point (labels) */
     struct U { uint32_t person, flags; int side, x, y, hp; bool acted; };
@@ -342,6 +345,8 @@ void take(uint64_t sig) {
     for (int i = 0; i < kUnits; i++) p.loaded[i] = (lbl_802B14E4[i * kStride + 3] & 2) != 0;
     p.place.resize(kUnits * kPlace);
     for (int i = 0; i < kUnits; i++) poseGet(lbl_802B14E4 + i * kStride, &p.place[i * kPlace]);
+    p.alpha.resize(kUnits);
+    for (int i = 0; i < kUnits; i++) p.alpha[i] = lbl_802B14E4[i * kStride + kAlpha];
     if (trace()) p.units.assign(lbl_802B14E4, lbl_802B14E4 + kUnits * kStride);
     if (trace() && !gPoints.empty() && !gPoints.back().units.empty())   /* what made this a new point */
         for (int i = 0; i < kUnits; i++)
@@ -388,6 +393,17 @@ void restore(int idx) {
         if (then) posePut(u, &p.place[i * kPlace]);
     }
     fn_8002297C(lbl_802CA518);
+    /* fn_8004EB14 loads a model fully transparent (its callers fade it in or show it, fn_80050C90): a unit
+       that had died since was on the map again, but invisible. The same for enemies the fog hid or
+       showed since. A point taken in the middle of a fade: what the fog says. */
+    for (int i = 0; i < kUnits; i++) {
+        uint8_t* u = lbl_802B14E4 + i * kStride;
+        if (!(u[3] & 2)) continue;
+        uint32_t fl;
+        memcpy(&fl, u + 0x1A0, 4);
+        uint8_t a = p.alpha[i];
+        fn_8005F7B0(u + kModel, a == 0 || a == 0xFF ? a : fl & 0x40 ? 0 : 0xFF);
+    }
     restoreMusic(p.bgm);
     if (strcmp(fe9_setting_str("rewind.rng", "same"), "same") == 0) memcpy(lbl_80367150, p.rng, sizeof p.rng);
     if (trace() && !p.units.empty())
