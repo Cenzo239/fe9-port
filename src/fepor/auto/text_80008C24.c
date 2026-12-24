@@ -332,7 +332,8 @@ void fn_80008C24(GXColorP arg0, GXColorP arg1, s8 *arg2, f32 farg0, f32 farg1, f
 #if TARGET_PC /* above 1x internal resolution the UVs of a sprite cut from an atlas are pulled in
    at its inner edges, so bilinear filtering does not blend in the neighbouring texels (the
    transparent gap in the middle of the talk window, window/talk2.tpl); 1x unchanged
-   (gx_aurora.cpp fe9_sprite_uv_fix, fe9_sprite_uv_mode from fn_80009728) */
+   (gx_aurora.cpp fe9_sprite_uv_fix, fe9_sprite_uv_mode from fn_80009728). With MSAA it also puts
+   the edges of a portrait's eyes / mouth (case 1) on pixel edges: no lines around them */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -385,22 +386,22 @@ void fn_80009008(void *list, s32 a, s32 b) {
         cb = (u8)((node[0xE] * scale) >> 7);
         ca = (u8)((node[0xF] * scale1) >> 8);
 #if TARGET_PC
-        uvn = fe9_sprite_uv_fix(node, uvbuf);
         fe9_wide_node_draw(node);
+        uvn = fe9_sprite_uv_fix(node, uvbuf);   /* after it: the 16:9 move is part of the pixel position */
 #endif
         switch (node[4]) {
             case 1:
                 GXBegin(0x98, 0, 4);
-                GXPosition3f32(*(f32 *)(node + 0x10), *(f32 *)(node + 0x14), *(f32 *)(node + 0x8));
+                GXPosition3f32(FE9_UV(0x10), FE9_UV(0x14), *(f32 *)(node + 0x8));
                 GXColor4u8(cr, cg, cb, ca);
                 GXTexCoord2f32(FE9_UV(0x18), FE9_UV(0x1C));
-                GXPosition3f32(*(f32 *)(node + 0x20), *(f32 *)(node + 0x14), *(f32 *)(node + 0x8));
+                GXPosition3f32(FE9_UV(0x20), FE9_UV(0x14), *(f32 *)(node + 0x8));
                 GXColor4u8(cr, cg, cb, ca);
                 GXTexCoord2f32(FE9_UV(0x28), FE9_UV(0x1C));
-                GXPosition3f32(*(f32 *)(node + 0x10), *(f32 *)(node + 0x24), *(f32 *)(node + 0x8));
+                GXPosition3f32(FE9_UV(0x10), FE9_UV(0x24), *(f32 *)(node + 0x8));
                 GXColor4u8(cr, cg, cb, ca);
                 GXTexCoord2f32(FE9_UV(0x18), FE9_UV(0x2C));
-                GXPosition3f32(*(f32 *)(node + 0x20), *(f32 *)(node + 0x24), *(f32 *)(node + 0x8));
+                GXPosition3f32(FE9_UV(0x20), FE9_UV(0x24), *(f32 *)(node + 0x8));
                 GXColor4u8(cr, cg, cb, ca);
                 GXTexCoord2f32(FE9_UV(0x28), FE9_UV(0x2C));
                 break;

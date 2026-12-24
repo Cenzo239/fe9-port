@@ -347,6 +347,7 @@ extern "C" {
    framebuffer gets the game's EFB size; the 4:3 lock scales it to the window, as Dolphin shows
    the XFB. */
 static unsigned gViFbW, gViEfbH;
+static int gMsaa = 1;   /* samples per pixel, at start */
 static void applyViMode() {
     extern GXRenderModeObj aurora_GXNtsc480IntDf;
     static GXRenderModeObj m;
@@ -457,6 +458,7 @@ int fe9_gfx_init_cfg(int argc, char** argv, int window, unsigned w, unsigned h) 
         cfg.vsync = false;
     }
     fe9_mods_gfx_config(&cfg);   /* settings.ini graphics.msaa / anisotropy / vsync (mods.cpp) */
+    gMsaa = std::max(1, (int)cfg.msaa);
     aurora_initialize(argc, argv, &cfg);
     fe9_crash_handlers();   /* SDL / Dawn may have replaced ours */
     /* the EFB size of the game's render mode (fe9_gfx_vi_mode; 640x480 until it configures VI) */
@@ -1024,11 +1026,16 @@ void fe9_wide_hook(int kind, const void* obj, int x) {
         if (wideTrace()) snprintf(gWideProc, sizeof gWideProc, "forecast/%d", x);
     }
 }
+static u8* gNewNode;
 /* a node of the 2D draw list (fn_80007898): byte +6 is free, it keeps the edge */
 void fe9_wide_node_new(u8* node) {
     node[6] = (u8)(gW.on ? gW.anchor : kMiddle);
+    node[7] = 0;   /* free too: fe9_node_over_hole */
+    gNewNode = node;
     if (FE9_ENV_ONCE("FE9_TRACE_NODES")) gWideOwner[node] = gWideProc[0] ? gWideProc : "-";
 }
+/* the node made last is drawn exactly over a hole of the picture below: see snapAxis */
+extern "C" void fe9_node_over_hole(void) { if (gNewNode) gNewNode[7] = 1; }
 /* NULL: the end of a list */
 void fe9_wide_node_draw(const u8* node) {
     if (!gW.on) return;
@@ -1157,14 +1164,23 @@ int fe9_gfx_camera(float* proj, float* vp, float* fb) {
    in by d = 0.5 (1 - 1/s) / k texels (s = EFB scale over the game's 640x480, k = 1x pixels per
    texel), which puts the outermost sample where it lies at 1x. Only edges inside the texture
    (not at 0 or the full size) move; up to s 1.1 (the default 640x480 surface) nothing moves.
-   FE9_TRACE_SPRITE_UV=N logs the textured quads of frame N. */
+   FE9_TRACE_SPRITE_UV=N logs the textured quads of frame N.
+
+   With MSAA an edge between two pixels' centres covers a pixel in part, but the texture is still
+   read once, at the centre. A portrait is a base with see-through holes and the eyes / mouth drawn
+   exactly over them (fn_8007A524, fn_8007A8D8, fn_8007B1C4): such a pixel had the hole of the base
+   and only half of the eyes, and the background showed as a thin line. snapAxis moves the edges of these parts
+   (fe9_node_over_hole) to the pixel edges, so that they cover the pixels whose centre is inside,
+   as without MSAA; the UVs go along. All other quads stay as they are. */
 namespace {
 int gSpriteUvMode = -1;   /* fn_80009728 (flags & 3): 0 normalised UVs, 1 texel UVs; -1 none */
 float gEfbScale = 1.f;    /* fe9_gfx_frame */
+float gFbScale[2] = {1.f, 1.f};   /* pixels per EFB pixel, x / y */
 void updateEfbScale() {
     const AuroraWindowSize ws = aurora_get_window_size();
     const float bw = gViFbW ? (float)gViFbW : 640.f, bh = gViEfbH ? (float)gViEfbH : 480.f;
     const float s = std::min(ws.fb_width / bw, ws.fb_height / bh);
+    gFbScale[0] = ws.fb_width / bw, gFbScale[1] = ws.fb_height / bh;
     /* the default 640x480 surface already scales the game's 608x448 EFB by 1.05: bleed weight
        below 2.5 %, left alone so that output stays bit-identical to the plain draw */
     gEfbScale = s > 1.1f ? s : 1.f;
@@ -1188,21 +1204,52 @@ bool insetAxis(u8* buf, int a, int b, float len, float unit, float size, float s
     return any;
 }
 float nodeF(const u8* n, int o) { float f; memcpy(&f, n + o, 4); return f; }
+/* one axis of a type 1 quad: position floats at a / b, their UV floats at a + 8 / b + 8; pixel =
+   k * position + c */
+bool snapAxis(u8* buf, int a, int b, float k, float c) {
+    const float pa = nodeF(buf, a), pb = nodeF(buf, b), ua = nodeF(buf, a + 8), ub = nodeF(buf, b + 8);
+    if (k == 0.f || pa == pb) return false;
+    /* a pixel whose centre lies on the edge itself (to 0.01) counts as inside at both edges: the
+       base's hole may include it or not */
+    const float e = k * (pb - pa) > 0 ? 0.01f : -0.01f;
+    const float na = (std::ceil(k * pa + c - 0.5f - e) - c) / k, nb = (std::ceil(k * pb + c - 0.5f + e) - c) / k;
+    if ((pb > pa) != (nb > na) || std::fabs(k * (nb - na)) < 0.5f) return false;   /* thinner than a pixel */
+    const float du = (ub - ua) / (pb - pa);
+    /* 0.02 texels inwards: that pixel then reads the part's own last texel, not the opposite edge */
+    const float in = ub > ua ? 0.02f : -0.02f;
+    const float va = ua + (na - pa) * du + in, vb = ub + (nb - pb) * du - in;
+    memcpy(buf + a, &na, 4), memcpy(buf + b, &nb, 4);
+    memcpy(buf + a + 8, &va, 4), memcpy(buf + b + 8, &vb, 4);
+    return true;
+}
+bool snapQuad(u8* buf) {
+    const float* m = gW.mtx[gW.cur];
+    float p[7], vp[6];
+    GXGetProjectionv(p);
+    GXGetViewportv(vp);   /* as loaded: with the 16:9 move */
+    if (p[0] == 0.f || m[1] != 0.f || m[4] != 0.f) return false;
+    const float hx = vp[2] / 2 * gFbScale[0], hy = -vp[3] / 2 * gFbScale[1];
+    const bool x = snapAxis(buf, 0x10, 0x20, hx * p[1] * m[0], hx * (p[1] * m[3] + p[2] + 1.f) + vp[0] * gFbScale[0]);
+    const bool y = snapAxis(buf, 0x14, 0x24, hy * p[3] * m[5], hy * (p[3] * m[7] + p[4] - 1.f) + vp[1] * gFbScale[1]);
+    return x || y;
+}
 } // namespace
 
 extern "C" void fe9_sprite_uv_mode(int mode) { gSpriteUvMode = mode; }
 /* node: a draw-list node of fn_80009008; buf: 0x50 bytes. Returns the memory to read the UVs
-   (node + 0x18.. / 0x38..) from: the node itself, or buf with the moved UVs */
+   (node + 0x18.. / 0x38..) and, for type 1, the positions from: the node itself, or buf with the
+   moved ones */
 extern "C" const u8* fe9_sprite_uv_fix(const u8* node, u8* buf) {
     const int type = node[4];
     if (type < 1 || type > 3 || (gSpriteUvMode != 0 && gSpriteUvMode != 1) || !gBoundSet[0]) return node;
     static const char* trace = getenv("FE9_TRACE_SPRITE_UV");
     const bool tr = trace && gFrameNo == atoi(trace);
     const float s = gEfbScale;
-    if (!(s > 1.f) && !tr) return node;
+    const bool snap = type == 1 && node[7] == 1 && gMsaa > 1;
+    if (!(s > 1.f) && !snap && !tr) return node;
     const float w = GXGetTexObjWidth(&gBound[0]), h = GXGetTexObjHeight(&gBound[0]);
     const float uu = gSpriteUvMode == 0 ? w : 1.f, uv = gSpriteUvMode == 0 ? h : 1.f;
-    memcpy(buf + 0x18, node + 0x18, 0x18);   /* 0x18..0x2F: u0 v0 (x1 y1) u1 v1 */
+    memcpy(buf + 0x10, node + 0x10, 0x20);   /* 0x10..0x2F: x0 y0 u0 v0 x1 y1 u1 v1 */
     if (type != 1) memcpy(buf + 0x38, node + 0x38, 0x18);
     bool moved = false;
     if (s > 1.f) {
@@ -1249,6 +1296,7 @@ extern "C" const u8* fe9_sprite_uv_fix(const u8* node, u8* buf) {
             }
         }
     }
+    if (snap) moved |= snapQuad(buf);
     if (tr)
         fprintf(stderr, "fe9: sprite uv f%d type %d mode %d tex %gx%g s %.3f xy (%g %g)-(%g %g) uv (%g %g)-(%g %g) -> (%g %g)-(%g %g)%s\n",
                 gFrameNo, type, gSpriteUvMode, w, h, s, nodeF(node, 0x10), nodeF(node, 0x14), nodeF(node, 0x20),
