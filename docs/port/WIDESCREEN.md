@@ -17,7 +17,7 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   - left on the map: terrain, clear condition, turn; right: button help, command plate; narrow menus
     and the forecast by the side they are on;
   - battle: HP / weapon / name panels by their half;
-  - talk windows with their portraits, full-screen menus, dialogs: the middle, as a block.
+  - talks (for the border of their window see below) with their portraits, full-screen menus, dialogs: the middle, as a block.
   `fe9_wide_shift()` gives mouse.cpp the same offset for targets, hand and windows.
 * Full-screen 2D uses the whole picture as viewport and puts the 4:3 space in place through the
   projection (a 4:3 viewport would clip portraits and icons at the old edge). Over a painted
@@ -39,6 +39,13 @@ A window opened with this setting has a 16:9 shape. Code: `port/dol-extra/gx_aur
   has the same colour and blending and fades with it. It stays still when the picture shakes. Mod menu,
   Graphics, "Side pattern" (`graphics.side_pattern`, default on, live) turns it off. Fades over
   such a frame cover the whole width. Portraits are still cut at the 4:3 edge.
+* The window of a talk (`window/talk2.tpl`) keeps its place and size, but its painted wooden border ended
+  hard at the 4:3 edge. Over a 3D scene the carving goes on beside it and fades out (`talkBorder`,
+  gx_aurora.cpp): the outer 20 pixels of the texture three times at each side, mirrored in turn. Under a
+  painted picture (side pattern or black sides) the window is the original one. Tried and dropped: a
+  window as wide as the picture (the text fills little more than half of it), the carving up to the
+  picture's edges, a window without the wood. The see-through form (chapter 7, after the battle) and the
+  small windows with a head beside the text are closed frames and stay as they are.
 * Menu backgrounds are drawn larger, so they fill the width and lose about a quarter of the height:
   the cloth of status, options, lists and file menu together with the handwriting on it (`E_BackDraw`,
   `E_BackLetter`; 4/3, around the middle) and the tent of the base and its shops (1.37, from the bottom
