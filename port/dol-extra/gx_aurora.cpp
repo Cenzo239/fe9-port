@@ -1771,6 +1771,11 @@ void fe9_GXInitTexObjFilter(void* o, GXTexFilter minf, GXTexFilter magf) {
     texInit(o, keyOf(4, texKey(objPtr(o)), (int)minf, (int)magf),
             [&](GXTexObj* t) { GXInitTexObjFilter(t, minf, magf); });
 }
+/* the game has rewritten the picture of a texture object in place: Aurora uploads it again */
+void fe9_tex_rewritten(void* o) {
+    GXTexObj* t = tex(o);
+    GXInitTexObjData(t, GXGetTexObjData(t));
+}
 void fe9_GXLoadTexObj(void* o, GXTexMapID id) {
     GXTexObj* t = tex(o);
     if ((unsigned)id < 8) { gBound[id] = *t; gBoundSet[id] = true; }
@@ -1880,10 +1885,21 @@ void GXReadXfRasMetric(u32* xfWaitIn, u32* xfWaitOut, u32* rasBusy, u32* clocks)
     for (u32* p : {xfWaitIn, xfWaitOut, rasBusy, clocks})
         if (p) *p = 0;
 }
-/* EFB z readback (map cursor picking, 3 sites): the far plane until a synchronous readback is
-   wired (Aurora's readback is asynchronous) */
-void GXPeekZ(u16, u16, u32* z) {
-    if (z) *z = 0xFFFFFF;
+/* EFB z readback: the depth under the sun, for its lens flare (fn_8016632C, the only linked
+   caller; the flare fades out while something stands in front of the sun). The value comes from a
+   capture of an earlier frame. Where depth cannot be read back (4x MSAA) it is the far plane: only
+   the sun's position decides, as if nothing stood in front of it */
+void GXPeekZ(u16 x, u16 y, u32* z) {
+    static AuroraReadbackStream stream;
+    static u32 last = 0xFFFFFF;
+    if (gActive && gMsaa <= 1) {
+        if (!stream) stream = AuroraReadbackCreateStream();
+        AuroraReadbackDest d{0, &last, sizeof last, GX_FALSE};
+        AuroraReadbackGet(stream, &d, 1);
+        const AuroraReadbackPeekRequest rq{0, AURORA_READBACK_PEEK_Z, x, y};
+        if (!AuroraReadbackCapturePeeks(stream, &rq, 1)) last = 0xFFFFFF;
+    }
+    if (z) *z = last;
 }
 
 /* 4x4 matrices: Aurora's mtx has only the 3x4 set and C_MTXPerspective/Ortho/Frustum */

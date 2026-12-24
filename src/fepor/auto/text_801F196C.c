@@ -2417,7 +2417,11 @@ void fn_801F676C(void *proc) {
 #pragma optimization_level 3
 #pragma opt_common_subs off
 void fn_801F690C(void *arg0, f32 farg0, f32 farg1) {
+#if TARGET_PC /* one 64-bit value (r3:r4 on the console) */
+    void fn_800066B4(s64, s32 *, s32 *, s32 *);
+#else
     void fn_800066B4(s32, s32, u32 *, s32 *, s32 *);
+#endif
     void fn_800075D8(void);
     void fn_800076AC(u8, u8, u8, s32);
     void fn_80007818(f32, f32, f32, f32);
@@ -2488,7 +2492,11 @@ void fn_801F690C(void *arg0, f32 farg0, f32 farg1) {
     void *label;
     void *self = arg0;
 
+#if TARGET_PC
+    fn_800066B4((s64)(((u64)*(u32 *)((u8 *)self + 8) << 32) | *(u32 *)((u8 *)self + 0xC)), (s32 *)&sp1C, &sp18, &sp14);
+#else
     fn_800066B4(*(s32 *)((u8 *)self + 8), *(s32 *)((u8 *)self + 0xC), &sp1C, &sp18, &sp14);
+#endif
     if (sp1C > 0x63U) {
         sp1C = 0x63U;
         sp18 = 0x3B;

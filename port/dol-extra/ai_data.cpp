@@ -33,5 +33,19 @@ void seqTable(Fe9IsCtx& c, uint32_t off) {
     }
     if (getenv("FE9_TRACE_AI")) fprintf(stderr, "fe9-ai: SEQ table at %x: no end record\n", off);
 }
+/* patrol routes (TBL_MAP11_ROUTE1..4, TBL_MAP00_ROUTE*): s16 pairs {x, y}, last pair x < 0;
+   fn_800F8C3C (opcode 0xD8) reads them natively */
+void routeTable(Fe9IsCtx& c, uint32_t off) {
+    for (uint32_t o = off, n = 0; o + 4 <= c.size && n < 256; o += 4, n++) {
+        uint32_t h = o >> 1;
+        bool done = c.done[h >> 3] >> (h & 7) & 1;
+        int16_t x;
+        if (done) memcpy(&x, c.data + o, 2);
+        else x = (int16_t)((uint16_t)c.data[o] << 8 | c.data[o + 1]);
+        fe9_isbin_conv(c, o, "h2");
+        if (x < 0) return;
+    }
+}
 const bool gSeqReg = fe9_isbin_register("SEQ_", seqTable);
+const bool gRouteReg = fe9_isbin_register("TBL_MAP", routeTable);
 }  // namespace

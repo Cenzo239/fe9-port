@@ -634,3 +634,13 @@ free of the game's heap (fn_800C53B0) and every new heap (fn_800C4F30, fn_800C50
 Patch 0013 is a precaution: merged draws no longer grow past 65535 vertices (16-bit indices); not observed.
 
 `FE9_CACHE_DIR=DIR` puts the pipeline and shader caches there: an empty folder is a first start.
+
+### Note (2026-12-24): brightness, depth readback, rewritten textures
+
+* `GXSetCopyFilter`: the game changes the seven filter weights for Options, Screen, Bright. Their sum / 64 is
+  a gain on the presented picture (`port/aurora/patches/0014-display-brightness.patch`; every system has to
+  build Aurora with it). EFB pictures (`shot`) do not show it.
+* `GXPeekZ` returns the depth of a frame or two earlier from Aurora's readback stream, and the far plane while
+  nothing was read back or with MSAA.
+* A texture the CPU writes again at the same address needs `fe9_tex_rewritten(ptr)`, or Aurora keeps the old
+  upload (fog of war).

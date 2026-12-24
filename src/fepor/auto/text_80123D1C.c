@@ -694,10 +694,18 @@ void fn_801246FC(void *arg0) {
     rangeX=((s8)self[0x50]+16)<<8;
     rangeY=((s8)self[0x51]+16)<<8;
     for(i=0;i<*(u16 *)(self+0x56)*2;i+=2) {
+#if TARGET_PC
+        s16 v; /* GXSetArray data: big-endian */
+        v=(fn_8000CD60()%rangeX)-0x800; p[0]=p[3]=(s16)__builtin_bswap16((u16)v);
+        v=(fn_8000CD60()%rangeY)-0x800; p[2]=p[5]=(s16)__builtin_bswap16((u16)v);
+        v=fn_8000CD60()%768; p[1]=(s16)__builtin_bswap16((u16)v);
+        v=v+256; p[4]=(s16)__builtin_bswap16((u16)v);
+#else
         p[0]=p[3]=(fn_8000CD60()%rangeX)-0x800;
         p[2]=p[5]=(fn_8000CD60()%rangeY)-0x800;
         p[1]=fn_8000CD60()%768;
         p[4]=p[1]+256;
+#endif
         p+=6;
     }
     DCFlushRange(*(void **)(self+0x60),*(u16 *)(self+0x56)*12);

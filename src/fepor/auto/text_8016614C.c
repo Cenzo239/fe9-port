@@ -538,6 +538,12 @@ extern "C" void fn_8016632C(void *arg0) {
         hit = 0;
     }
 
+#if TARGET_PC
+    if (fe9_wide()) { /* 16:9: the camera is widened, the flare's pictures lie in 4:3 space */
+        pos[0] *= 4.0f / 3.0f;
+        sx = lbl_8036A8F4 * pos[0] + lbl_8036A8F4;
+    }
+#endif
     if ((u32)hit <= 0xFFC000u) {
         fn_800C9ABC(str3, lbl_80277990 + 9, &scratch3);
         fn_800E7C94(inner, str3, lbl_8036A904, 1);

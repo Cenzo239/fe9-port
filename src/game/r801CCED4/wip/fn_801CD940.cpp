@@ -13,7 +13,7 @@ M2C_UNK fn_8000A248(void);
 M2C_UNK fn_8000A258(void);
 s32 fn_800102BC(s32, f32);
 s32 fn_8001059C(void *, s32, f32);
-M2C_UNK fn_8005AC24(void *, s32, s32);
+M2C_UNK fn_8005AC24(void *, s32, s32, s32);
 M2C_UNK fn_801583D0(s32, s32, s16, s16, s32, s32);
 extern u8 lbl_802F0308[0x48];
 extern f32 lbl_8036B4EC;
@@ -57,7 +57,7 @@ extern "C" void fn_801CD940(Obj *arg0, s32 arg1) {
     var_r29 = 0;
     temp_r30 = (s16)((s32)(0x20 - fn_800102BC(-1, lbl_8036B4F0)) >> 1);
     if (arg0->unk78 != 0) {
-        fn_8005AC24(lbl_802F0308, 0, 4);
+        fn_8005AC24(lbl_802F0308, 0, 4, arg0->unk78);
         var_r29 = 0x18;
     }
     fn_8000A258();

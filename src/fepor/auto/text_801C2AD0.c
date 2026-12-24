@@ -928,8 +928,13 @@ extern "C" void fn_801C2AD0(void *arg0) {
                 fn_80109C80(q, 0x40);
                 row = (s16 *)(*(u8 **)((u8 *)st + 0xC) + n);
                 {
+#if TARGET_PC /* soundroom.bin: disc byte order */
+                    f32 y1 = (f32)(s16)fe9_ld16(&row[3]);
+                    f32 x1 = (f32)(s16)fe9_ld16(&row[2]);
+#else
                     f32 y1 = (f32)row[3];
                     f32 x1 = (f32)row[2];
+#endif
                     q = fn_801090C0(*(void **)((u8 *)st + 0x2C));
                     *(f32 *)((u8 *)q + 0x40) = x1;
                     *(f32 *)((u8 *)q + 0x44) = y1;
@@ -1008,8 +1013,13 @@ extern "C" void fn_801C2AD0(void *arg0) {
             q = fn_80109180(*(void **)((u8 *)st + 0x2C), 0);
             fn_80109C80(q, 0x40);
             row = (s16 *)(*(u8 **)((u8 *)st + 0xC) + off2);
+#if TARGET_PC /* soundroom.bin: disc byte order */
+            y = (f32)(s16)fe9_ld16(&row[3]);
+            x = (f32)(s16)fe9_ld16(&row[2]);
+#else
             y = (f32)row[3];
             x = (f32)row[2];
+#endif
             q = fn_801090C0(*(void **)((u8 *)st + 0x2C));
             *(f32 *)((u8 *)q + 0x40) = x;
             *(f32 *)((u8 *)q + 0x44) = y;
@@ -1032,8 +1042,13 @@ extern "C" void fn_801C2AD0(void *arg0) {
             q = fn_80109180(*(void **)((u8 *)st + 0x2C), 0);
             fn_80109C80(q, 0x40);
             row = (s16 *)(*(u8 **)((u8 *)st + 0xC) + off3);
+#if TARGET_PC /* soundroom.bin: disc byte order */
+            y = (f32)(s16)fe9_ld16(&row[3]);
+            x = (f32)(s16)fe9_ld16(&row[2]);
+#else
             y = (f32)row[3];
             x = (f32)row[2];
+#endif
             q = fn_801090C0(*(void **)((u8 *)st + 0x2C));
             *(f32 *)((u8 *)q + 0x40) = x;
             *(f32 *)((u8 *)q + 0x44) = y;
