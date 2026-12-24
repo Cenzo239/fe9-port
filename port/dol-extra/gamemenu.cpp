@@ -414,11 +414,11 @@ std::string toGame(const std::string& s) {
         if (cp == 0x2026) o += "...";
         else if (cp == 0x2013 || cp == 0x2014) o += '-';
         else if (cp == 0x2019) o += '\'';
-        else if (cp == 0xD7) o += 'x';
-        else if (cp >= 0xE0 && cp <= 0xE5) o += 'a';
-        else if (cp >= 0xE8 && cp <= 0xEB) o += 'e';
-        else if (cp >= 0xF2 && cp <= 0xF6) o += 'o';
-        else if (cp >= 0xF9 && cp <= 0xFC) o += 'u';
+        else if (cp >= 0x300 && cp <= 0x36F) continue;   /* macOS paths: the letter, then its accent */
+        else if (cp >= 0xC0 && cp <= 0xFF) o += &"A\0\0A\0\0A\0\0A\0\0A\0\0A\0\0AE\0C\0\0E\0\0E\0\0E\0\0E\0\0I\0\0I\0\0I\0\0I\0\0"
+                                                 "D\0\0N\0\0O\0\0O\0\0O\0\0O\0\0O\0\0x\0\0O\0\0U\0\0U\0\0U\0\0U\0\0Y\0\0Th\0ss\0"
+                                                 "a\0\0a\0\0a\0\0a\0\0a\0\0a\0\0ae\0c\0\0e\0\0e\0\0e\0\0e\0\0i\0\0i\0\0i\0\0i\0\0"
+                                                 "d\0\0n\0\0o\0\0o\0\0o\0\0o\0\0o\0\0/\0\0o\0\0u\0\0u\0\0u\0\0u\0\0y\0\0th\0y\0"[(cp - 0xC0) * 3];
         else o += '?';
     }
     return o;

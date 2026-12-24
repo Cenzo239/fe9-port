@@ -122,7 +122,7 @@ void doImport(const std::string& paths) {
     }
     std::string s;
     if (added || !failed) s = plural(added) + " imported.";
-    if (known) s += " " + std::to_string(known) + (known == 1 ? " was" : " were") + " already here.";
+    if (known) s += (s.empty() ? "" : " ") + std::to_string(known) + (known == 1 ? " was" : " were") + " already here.";
     if (failed) s += (s.empty() ? "" : " ") + (failed > 1 ? std::to_string(failed) + " files could not be used. " : std::string()) + why;
     setStatus(s, failed > 0);
 }
