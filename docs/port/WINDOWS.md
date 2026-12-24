@@ -26,8 +26,10 @@ build folder crashed in the GX calls).
 `-SkipTu` skips the TU check when only host code changed. `sources.cmake` must be regenerated
 after any game source change (the Win64 ABI copies are made from the TUs).
 
-Run: `build\port-gfx\fe9_host.exe orig/GFEE01/files` (or the ISO). Without a console (Explorer)
-it starts in app mode, with the setup pages (`RELEASE.md`, "First start"); `FE9_APP=0|1` forces either mode.
+Run: `build\port-gfx\fe9_host.exe orig/GFEE01/files` (or the ISO). Without a console of
+another program (Explorer), or outside the checkout (no `orig/GFEE01` in the current folder; a Steam
+client with a visible console such as Millennium shares it with the game), it starts in app mode, with
+the setup pages (`RELEASE.md`, "First start"); `FE9_APP=0|1` forces either mode.
 User folder: `Path of Radiance Data` next to the executable if it exists and can be written to
 (portable; the release zip ships it), else `%APPDATA%\Path of Radiance`. The saves (`card_a\`)
 are always in `%APPDATA%\Path of Radiance`, so that deleting the game never deletes them. In app mode Aurora's
