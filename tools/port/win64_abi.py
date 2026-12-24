@@ -352,8 +352,18 @@ _DEF_RE = re.compile(
     r'\((?P<args>[^;{}]*?)\)[ \t\n]*\{')
 _DECL_RE = re.compile(
     r'(?m)(?:^|(?<=[;{}]))(?P<indent>[ \t]*)(?P<pre>(?:extern(?:[ \t]+"C")?[ \t]+)?)'
-    r'(?P<ret>[A-Za-z_][\w \t\*&<>:]*?)\b(?P<sym>' + ANY_RE + r')[ \t]*'
-    r'\((?P<args>[^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*)\)[ \t]*;')
+    r'(?P<ret>[A-Za-z_][\w \t\*&<>:]*?)\b(?P<sym>' + ANY_RE + r'(?:__h\d+)?)[ \t]*'
+    r'\((?P<args>[^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*?)\)[ \t]*'
+    r'(?:__asm__[ \t]*\([^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*\)[ \t]*)?;')
+# host_tu.py renames a second, different declaration in one file: fn_X__h1(...) __asm__("fn_X").
+# It calls the same definition, so it is compared like fn_X; its macro has the renamed name.
+_ALIAS_RE = re.compile(r'__h\d+$')
+
+
+def base_sym(sym):
+    return _ALIAS_RE.sub('', sym)
+
+
 # definitions of host shims: fe9_<SDK name> (gen_data.py forwards an unresolved game call of
 # <name> to fe9_<name>)
 _SHIM_DEF_RE = re.compile(
@@ -879,9 +889,9 @@ def apply_win64_abi(root, entries, out_dir, write=True):
         found, bad = {}, {}
         for m in declarations(t):
             sym = m.group('sym')
-            if sym in own_defs or sym not in canon:
+            if sym in own_defs or base_sym(sym) not in canon:
                 continue
-            case, d = plan_for(m.group('ret'), m.group('args'), canon[sym])
+            case, d = plan_for(m.group('ret'), m.group('args'), canon[base_sym(sym)])
             line = t.clean.count('\n', 0, m.start()) + 1
             if case.startswith('skip:'):
                 bad.setdefault(sym, (line, case[5:], ' '.join(m.group(0).split())))
@@ -994,7 +1004,7 @@ def apply_win64_abi(root, entries, out_dir, write=True):
             if pl:
                 new, n = rewrite(text, t, path, pl, own, report, rel or path)
                 for s, (c, _m) in pl.items():
-                    stats['fns'][c].add(s)
+                    stats['fns'][c].add(base_sym(s))
         # options: each include root with header copies gets its mirror right in front of it
         nopts = []
         for o in opts:

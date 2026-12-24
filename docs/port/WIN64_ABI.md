@@ -118,6 +118,14 @@ python3 tools/port/win64_abi.py --sources build/port-host/sources.cmake --out-di
 `<dir>/win64_abi/report.tsv` lists every declaration it rewrote or skipped (file, line, function,
 case, declaration, macro).
 
+**Renamed declarations.** When one file declares a function in two different ways, host_tu.py
+renames the later ones: `fn_X__h1(...) __asm__(HTU_SYM("fn_X"))`. Until 2026-12-24 the tool did not
+see these, so their calls had no shim: 7 declarations with another order, 219 with a narrow
+argument, 57 with a narrow result. Seen in the game on Windows only: the message box of
+`fn_80176968` (text, x and y mixed up: an empty pink box in the wrong place, e.g. at the forge, Award
+Exp and Skills) and the stat bonus of `fn_801377BC` / `fn_80137D74` (rows of orange digits in the Award
+Exp window). They are now compared with the definition of `fn_X` and get a macro of their own.
+
 ## Results (tree a8526898 + this change, 3,570 selected files)
 
 All functions: (a) 485 declarations [41 functions], (b) 4,581 [211], (c) 1,296 [93], skipped 3,
