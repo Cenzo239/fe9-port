@@ -22,6 +22,8 @@
      0x020  u64 time saved (seconds since 1970, UTC)
      0x028  u16 x 3 random numbers
      0x030  "GFEE01"           0x040  chapter title (64 bytes, NUL-terminated)
+     0x080  newest action of the turn (64 bytes, NUL-terminated): "Ike defeated Soldier", "start", or
+            empty = not known (also in files of the first builds)
      0x100  the slot in the memory card's byte order (save_fmt.cpp)
      end    u32 CRC-32 of everything before
    Numbers are big-endian. The slot is the format of the game's saves, which refers to units, items
@@ -70,6 +72,7 @@ bool gCapturing;
 unsigned gFrame, gCursorFrame;
 bool gRngPending;
 uint16_t gRng[3];
+std::string gAction;          /* of the loaded checkpoint */
 
 bool trace() {
     const char* t = getenv("FE9_TRACE_MODS");
@@ -134,6 +137,8 @@ std::string parse(const std::vector<uint8_t>& d, Checkpoint* c) {
         c->time = (int64_t)((uint64_t)rd32(&d[0x20]) << 32 | rd32(&d[0x24]));
         c->title.clear();
         for (int i = 0; i < 63 && d[0x40 + i] >= 0x20 && d[0x40 + i] < 0x7F; i++) c->title += (char)d[0x40 + i];
+        c->action.clear();
+        for (int i = 0; i < 63 && d[0x80 + i] >= 0x20 && d[0x80 + i] < 0x7F; i++) c->action += (char)d[0x80 + i];
     }
     return "";
 }
@@ -228,8 +233,10 @@ const std::vector<Checkpoint>& fe9_checkpoints(bool rescan) {
     return gList;
 }
 std::string fe9_checkpoint_label(const Checkpoint& c) {
-    return shortTitle(c) + ", Turn " + std::to_string(c.turn) + "   " + local(c.time, "%m/%d/%y %H:%M");
+    std::string r = shortTitle(c) + ", Turn " + std::to_string(c.turn);
+    return r + (c.action.empty() ? "   " + fe9_checkpoint_when(c) : c.action == "start" ? ", start" : ": " + c.action);
 }
+std::string fe9_checkpoint_when(const Checkpoint& c) { return local(c.time, "%m/%d/%y %H:%M"); }
 
 int fe9_checkpoint_save(int replace) {
     if (!fe9_checkpoint_ready() || !cardBuffer()) return -1;
@@ -251,6 +258,7 @@ int fe9_checkpoint_save(int replace) {
     c.turn = turn;
     c.time = nowSec();
     c.title = chapterTitle(c.chapter);
+    c.action = std::string(fe9_last_action()).substr(0, 63);
     std::vector<uint8_t> d(kFileSize);
     memcpy(&d[0], kMagic, sizeof kMagic);
     wr32(&d[8], 1);
@@ -263,6 +271,7 @@ int fe9_checkpoint_save(int replace) {
     for (int i = 0; i < 3; i++) d[0x28 + 2 * i] = (uint8_t)(lbl_80367150[i] >> 8), d[0x29 + 2 * i] = (uint8_t)lbl_80367150[i];
     memcpy(&d[0x30], "GFEE01", 6);
     memcpy(&d[0x40], c.title.data(), std::min<size_t>(c.title.size(), 63));
+    memcpy(&d[0x80], c.action.data(), c.action.size());
     memcpy(&d[kHead], s, kSlot);
     fe9_save_to_card(&d[kHead], kSlotAt, kSlot);
     wr32(&d[kFileSize - 4], crc32(d.data(), kFileSize - 4));
@@ -272,25 +281,26 @@ int fe9_checkpoint_save(int replace) {
     if (i < 0) return -1;
     const std::string path = gList[i].path;
     if (!old.empty()) fe9_checkpoint_delete(indexOf(old));
-    fprintf(stderr, "fe9-checkpoint: saved %s\n", path.c_str());
+    fprintf(stderr, "fe9-checkpoint: saved %s (%s)\n", path.c_str(), c.action.c_str());
     return indexOf(path);
 }
 
 bool fe9_checkpoint_load(int i) {
-    if (!fe9_checkpoint_ready() || i < 0 || i >= (int)fe9_checkpoints().size()) return false;
+    if (!fe9_checkpoint_can_load() || i < 0 || i >= (int)fe9_checkpoints().size()) return false;
     std::vector<uint8_t> d;
     Checkpoint c;
     std::string err = fe9_file_read(gList[i].path, d, kFileSize) ? parse(d, &c) : "not readable";
     if (err.empty() && !fn_80019F04(c.chapter)) err = "unknown chapter";
     if (err.empty()) {
         fe9_save_to_host(&d[kHead], kSlotAt, kSlot);
-        if (h32(&d[kHead + 0x40]) != 0x4645384Au || !fe9_restart_from_slot(&d[kHead], kSlot)) err = "not possible now";
+        if (h32(&d[kHead + 0x40]) != 0x4645384Au || !(fe9_checkpoint_ready() ? fe9_restart_from_slot(&d[kHead], kSlot) : fe9_restart_title_slot(&d[kHead], kSlot))) err = "not possible now";
     }
     if (!err.empty()) {
         fprintf(stderr, "fe9-checkpoint: %s not loaded: %s\n", gList[i].path.c_str(), err.c_str());
         return false;
     }
     for (int k = 0; k < 3; k++) gRng[k] = (uint16_t)(d[0x28 + 2 * k] << 8 | d[0x29 + 2 * k]);
+    gAction = c.action;
     fprintf(stderr, "fe9-checkpoint: loading %s\n", gList[i].path.c_str());
     return true;
 }
@@ -324,11 +334,13 @@ int fe9_checkpoints_enabled(void) { return fe9_setting_bool("checkpoints.enabled
 int fe9_checkpoint_capturing(void) { return gCapturing; }
 /* the free cursor of the player phase ran in the last frames and the map is not being left */
 int fe9_checkpoint_ready(void) { return gFrame - gCursorFrame <= 2 && gCursorFrame && !fe9_restart_pending(); }
+int fe9_checkpoint_can_load(void) { return fe9_checkpoint_ready() || fe9_restart_title_ready(); }
 void fe9_checkpoint_frame(void) { gFrame++; }
 void fe9_checkpoint_cursor(void) {
     gCursorFrame = gFrame;
     if (!gRngPending) return;
     gRngPending = false;
+    fe9_last_action_set(gAction.c_str());
     if (strcmp(fe9_setting_str("rewind.rng", "same"), "same") == 0) memcpy(lbl_80367150, gRng, sizeof gRng);
     if (trace()) fprintf(stderr, "fe9-checkpoint: on the map again, random numbers %04x %04x %04x\n", lbl_80367150[0], lbl_80367150[1], lbl_80367150[2]);
 }

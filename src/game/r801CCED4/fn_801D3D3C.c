@@ -264,6 +264,7 @@ static inline void ElseFill(s32 *sp8, s8 *arg0, s32 n) {
 int fe9_mouse_at(float *x, float *y);
 unsigned fe9_mouse_steer(int cur, int hit, unsigned less, unsigned more);
 void fe9_title_menu_tick(int listShown);
+int fe9_restart_filemenu(int listShown);
 /* choice i of the question window (x330, fn_801DC588) is drawn at +0xE / +0x10 (4 bytes each), the
    window's left edge is +6, its width +0xA: a choice reaches to the next one's text, the last to
    the window's edge. The description box below starts about 40 under the choices. */
@@ -448,6 +449,12 @@ void fn_801D3D3C(s8 *arg0) {
     temp_r29 = fn_801DE370(lbl_80367240);
 #if TARGET_PC
     fe9_title_menu_tick(temp_r31->state == 0x3C);   /* gamemenu.cpp: the mod menu line, before the list takes a click */
+    if (fe9_restart_filemenu(temp_r31->state == 0x3C)) {   /* restart.cpp: a checkpoint was chosen; on as Resume Chapter does (case 0x145) */
+        fn_8008A290(3, 0xFA);
+        fn_80006220(0x1D);
+        fn_8000C188(arg0);
+        return;
+    }
     temp_r29 |= fe9MouseFileMenu(temp_r31);
 #endif
     if ((s8) lbl_803682EC == 0) {

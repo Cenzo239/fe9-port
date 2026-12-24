@@ -487,12 +487,12 @@ void rewindMenu() {
           "Step back to the start of a player phase or to the moment after one of your actions.");
     static const char* kPcV[] = {"1", "3", "5", "10", "0"};
     static const char* kPcN[] = {"1", "3", "5", "10", "Unlimited"};
-    radioRow("Uses per chapter", "rewind.per_chapter", kPcV, kPcN, 5);
+    if (fe9_rewind_enabled()) radioRow("Uses per chapter", "rewind.per_chapter", kPcV, kPcN, 5);
     static const char* kRnV[] = {"same", "new"};
     static const char* kRnN[] = {"Keep", "Reroll"};
     static const char* kRnT[] = {"The random numbers go back too: the same action gives the same result.",
                                  "A repeated attack can turn out differently."};
-    radioRow("Random numbers afterwards", "rewind.rng", kRnV, kRnN, 2, kRnT);
+    if (fe9_rewind_enabled() || fe9_checkpoints_enabled()) radioRow("Random numbers afterwards", "rewind.rng", kRnV, kRnN, 2, kRnT);
     onOff("Enable checkpoints", "checkpoints.enabled",
           "Save at any moment of your own phase and load it again later (map menu, Checkpoints).");
     fe9_checkpoint_menu();
@@ -923,6 +923,7 @@ void fe9_mods_restart_list(int gameOver) {
     gRestartWant = gameOver ? 2 : 1;
 }
 int fe9_mods_restart_list_open(void) { return gRestartOpen.load() || gRestartWant.load() != 0; }
+void fe9_mods_menu_close(void) { gMenu = false; }
 void fe9_mods_menu_toggle(void) {
     gMenu = !gMenu.load();
     fprintf(stderr, "fe9-mods: menu %s\n", gMenu.load() ? "open" : "closed");
@@ -1198,12 +1199,21 @@ void fe9_rows_rewind(GRows& r) {
     r.push_back(grow_toggle("Rewind", "rewind.enabled",
                             "Step back to the start of a player phase or to the moment after one of your actions. In game: " +
                                 fe9_input_binding_text("rewind") + " or the map menu."));
-    r.push_back(grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "3", "5", "10", "0"}, {"1", "3", "5", "10", "Unlimited"},
+    /* the settings only for what is on (Enzo, 2026-12-24) */
+    if (fe9_rewind_enabled()) r.push_back(grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "3", "5", "10", "0"}, {"1", "3", "5", "10", "Unlimited"},
                             "How often you can rewind in one chapter.", "3"));
-    r.push_back(grow_choice("Random numbers", "rewind.rng", {"same", "new"}, {"Keep", "Reroll"},
-                            "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently. Also for checkpoints.", "same"));
-    if (fe9_rewind_enabled()) rewindNowRows(r);
+    auto random = [&](const char* help) {
+        r.push_back(grow_choice("Random numbers", "rewind.rng", {"same", "new"}, {"Keep", "Reroll"},
+                                help, "same"));
+    };
+    if (fe9_rewind_enabled()) {
+        random(fe9_checkpoints_enabled() ? "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently. Also for checkpoints."
+                                         : "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently.");
+        rewindNowRows(r);
+    }
     fe9_rows_checkpoints(r);
+    if (fe9_checkpoints_enabled() && !fe9_rewind_enabled())
+        random("After loading a checkpoint. Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently.");
 }
 
 void fe9_rows_restart(GRows& r) {

@@ -23,7 +23,9 @@
    loading a slot (fn_80005F04) looks its CRC up.
 
    Checkpoints (checkpoints.cpp) leave the map the same way: fe9_restart_from_slot, with a suspend
-   slot instead of an image.
+   slot instead of an image. On the title screen and in the file menu's main list
+   (fe9_restart_title_slot) the slot takes the place of the one "Resume Chapter" would load: the
+   title gets a Start press and the file menu is skipped, or the file menu ends as after Resume.
 
    FE9_PAD_CTL "restart start|base|prep" for tests; FE9_TRACE_MODS=restart logs. */
 #include <algorithm>
@@ -47,6 +49,7 @@ extern uint8_t lbl_80330708[];           /* game state: +0x10 chapter, +0x54 slo
 extern uint32_t lbl_803682F0[];          /* card file buffer, current slot (game addresses) */
 extern uint8_t lbl_80331FB8[];           /* system record: +0x47 file slot of the running game */
 extern uint8_t lbl_802832FC[];           /* script "GameController" */
+extern uint8_t lbl_8028C8E0[];           /* script of the title screen */
 void* fn_8000C0C0(void* script);
 void fn_8000C070(void* proc, int label);
 void fn_801E1CB4(void* file, void* proc);
@@ -69,6 +72,8 @@ using Image = std::vector<uint8_t>;
 
 Image gImg[KINDS];            /* of the running chapter; empty = none */
 Image gCheckpoint;             /* the suspend slot to load */
+unsigned gTitleSince;         /* != 0: gCheckpoint waits for the title / file menu since this frame */
+unsigned gListFrame;          /* the file menu's main list was shown */
 uint8_t* gFile;               /* scratch card file for fn_801E1CB4; the restart's slot */
 bool gCapturing;
 uint32_t gOldCrc;
@@ -350,6 +355,46 @@ int fe9_restart_from_slot(const void* slot, unsigned size) {
     return 1;
 }
 int fe9_restart_pending(void) { return gPending >= 0; }
+
+/* ---- a checkpoint from the title screen or the file menu's main list */
+int fe9_restart_title_ready(void) {
+    return gPending < 0 && !gTitleSince && ((gListFrame && gFrame - gListFrame <= 2) || fn_8000C0C0(lbl_8028C8E0) != nullptr);
+}
+int fe9_restart_title_slot(const void* slot, unsigned size) {
+    if (size != kSuspend || !fe9_restart_title_ready() || !haveFile()) return 0;
+    gCheckpoint.assign((const uint8_t*)slot, (const uint8_t*)slot + size);
+    gTitleSince = gFrame ? gFrame : 1;
+    return 1;
+}
+static int titleTake(const char* from) {
+    if (!gTitleSince) return 0;
+    gTitleSince = 0;
+    memset(gFile, 0, kFile);
+    memcpy(gFile, gCheckpoint.data(), kSuspend);
+    lbl_803682F0[1] = (uint32_t)(uintptr_t)gFile;   /* [0], the card file the menu read, is freed as after Resume */
+    fe9_rewind_reset();
+    fprintf(stderr, "fe9-restart: %s left for a checkpoint of chapter %d\n", from, gFile[0x64]);
+    return 1;
+}
+/* fn_801D3D3C, every frame of the file menu; 1 = it ends now */
+int fe9_restart_filemenu(int listShown) {
+    if (!listShown) return 0;
+    gListFrame = gFrame;
+    return titleTake("the file menu");
+}
+/* fn_801D3B7C, the title is over; 1 = no file menu */
+int fe9_restart_title_done(void) { return titleTake("the title screen"); }
+/* PADRead: 1 = press Start for the title now */
+int fe9_restart_title_start(void) {
+    if (!gTitleSince) return 0;
+    if (gFrame - gTitleSince > 1800) {   /* 30 s: the title did not take it */
+        gTitleSince = 0;
+        gCheckpoint.clear();
+        fprintf(stderr, "fe9-restart: the checkpoint was not taken by the title screen\n");
+        return 0;
+    }
+    return (gFrame - gTitleSince) % 20 < 3 && fn_8000C0C0(lbl_8028C8E0) != nullptr;
+}
 /* FE9_PAD_CTL "restart start|base|prep" */
 int fe9_restart_cmd(const char* s) {
     for (int k = 0; k < KINDS; k++)

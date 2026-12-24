@@ -887,6 +887,7 @@ uint32_t PADRead(void* statusv) {
     /* the mod menu (and the Advanced View / rewind windows) take the controller while open, the
        game gets nothing then (gamemenu.cpp) */
     if (fe9_gamemenu_pad) fe9_gamemenu_pad(&st[0]);
+    if (fe9_restart_title_start()) st[0].button |= 0x1000;   /* a checkpoint chosen on the title screen */
     /* FE9_PAD_LOG=FILE: "N MASK" whenever controller 1's buttons change (N in the pad clock): the
        input of a state-tied run, replayed on Dolphin by tools/port/dolphin_ref.py */
     static FILE* padLog = getenv("FE9_PAD_LOG") ? fopen(getenv("FE9_PAD_LOG"), "w") : nullptr;

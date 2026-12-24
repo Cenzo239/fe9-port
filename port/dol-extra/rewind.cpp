@@ -285,6 +285,39 @@ std::string describe(const std::vector<Point::U>& pv, const std::vector<Point::U
     return who + " waited";
 }
 
+/* ---- the newest action of this turn, for the checkpoints' list; also while rewind is off.
+   what: "start" (nobody has acted yet), "Ike defeated Soldier", "" = not known (the game was
+   resumed in the middle of a turn) */
+struct Last {
+    std::vector<Point::U> who;   /* empty = nothing seen yet */
+    int chapter = -1, turn = -1, frames = 0;
+    uint64_t sig = 0, pending = 0;
+    std::string what, given;     /* given: what a loaded checkpoint says */
+};
+Last gLast;
+void lastUpdate(uint64_t s) {
+    std::vector<Point::U> now;
+    captureWho(now);
+    int ch = lbl_80330708[0x10], turn = turnNative();
+    if (gLast.who.empty() || gLast.chapter != ch) {
+        bool acted = false;
+        for (const Point::U& u : now) acted = acted || (u.person && u.side == 0 && u.acted);
+        gLast.what = !gLast.given.empty() ? gLast.given : acted ? "" : "start";
+        gLast.given.clear();
+    } else if (gLast.turn != turn) gLast.what = "start";
+    else if (std::string w = describe(gLast.who, now); !w.empty()) gLast.what = w;
+    gLast.who.swap(now);
+    gLast.chapter = ch;
+    gLast.turn = turn;
+    gLast.sig = gLast.pending = s;
+}
+void lastTrack(uint64_t s) {
+    if (s != gLast.pending) {
+        gLast.pending = s;
+        gLast.frames = 0;
+    } else if (++gLast.frames == kStable && (gLast.who.empty() || gLast.sig != s)) lastUpdate(s);
+}
+
 void take(uint64_t sig) {
     if (!gBuf) gBuf = (uint8_t*)fe9_alloc(kBuf, 32);   /* the game stores pointers in 32 bits */
     memset(gBuf, 0, kBuf);
@@ -364,6 +397,11 @@ void restore(int idx) {
             for (int o = 0; o < kStride; o++)
                 if (a[o] != b[o]) fprintf(stderr, "fe9-rewind:   unit %d +%#x: %02x now %02x\n", i + 1, o, a[o], b[o]);
         }
+    gLast.who = p.who;
+    gLast.chapter = lbl_80330708[0x10];
+    gLast.turn = p.turn;
+    gLast.sig = gLast.pending = p.sig;
+    gLast.what = p.step ? p.what : "start";
     gPoints.resize(idx + 1);
     gPendingSig = gPoints.back().sig;
     gStableFrames = 0;
@@ -510,6 +548,10 @@ void fe9_rewind_frame(void) {
 /* gameplay.cpp fe9_free_cursor (fn_800291D8, every frame of the free player-phase cursor) */
 void fe9_rewind_cursor(void) {
     gCursorFrame = gFrame;
+    const bool checkpoints = fe9_checkpoints_enabled();
+    const uint64_t s = enabled() || checkpoints ? signature() : 0;
+    if (checkpoints) lastTrack(s);
+    else gLast = Last();
     if (!enabled()) {
         gRequest = -1;
         return;
@@ -529,7 +571,6 @@ void fe9_rewind_cursor(void) {
         if (r < (int)gPoints.size()) restore(r);
         return;
     }
-    uint64_t s = signature();
     if (s != gPendingSig) {
         gPendingSig = s;
         gStableFrames = 0;
@@ -540,6 +581,18 @@ void fe9_rewind_cursor(void) {
 
 int fe9_rewind_enabled(void) { return enabled(); }
 
+/* checkpoints.cpp, on the free cursor: the newest action of this turn (see Last) */
+const char* fe9_last_action(void) {
+    uint64_t s = signature();
+    if (gLast.who.empty() || gLast.sig != s) lastUpdate(s);
+    return gLast.what.c_str();
+}
+/* a checkpoint was loaded: this was its newest action ("" = not known) */
+void fe9_last_action_set(const char* what) {
+    gLast = Last();
+    gLast.given = what;
+}
+
 /* restart.cpp: the chapter starts again */
 void fe9_rewind_reset(void) {
     gPoints.clear();
@@ -548,6 +601,7 @@ void fe9_rewind_reset(void) {
     gStableFrames = 0;
     gRequest = -1;
     gGameOver = false;
+    gLast = Last();
 }
 
 /* the map's flag check (fn_800BE2F4, after every action and phase step) found gf_gameover: with

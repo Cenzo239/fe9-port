@@ -1435,7 +1435,9 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
     float picW = v.picW, picH = 448.f, sc = 1.f, rowH = gFont.lineH * sc + 5, helpSc = 0.85f;
     const int kVis = 8;
     int vis = std::min(n, kVis), first = std::clamp(sel - kVis / 2, 0, std::max(0, n - kVis));
-    float wU = std::min(picW - 60.f, 400.f);
+    float wU = 400.f;   /* wider when an entry needs it ("Ch.26, Turn 10: Ike defeated Soldier") */
+    for (int i = 0; i < n; i++) wU = std::max(wU, textW(toGame(items[i]), sc) + 46 + 30);
+    wU = std::min(wU, std::min(picW - 60.f, 540.f));
     std::vector<std::string> hl = wrapText(toGame(help ? help : ""), helpSc, wU - 64);
     if (hl.size() > 3) hl.resize(3);
     float hU = 18 + gFont.lineH * 1.15f + 12 + vis * rowH + (n > vis ? 8 : 0) + (note ? rowH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;

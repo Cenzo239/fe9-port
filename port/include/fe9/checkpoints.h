@@ -10,12 +10,14 @@
 struct Checkpoint {
     std::string path;
     std::string title;   /* "Ch.12: A Strange Land" */
+    std::string action;  /* the newest action: "Ike defeated Soldier", "start" (of the turn), "" = not known */
     int chapter = 0, turn = 0;
     int64_t time = 0;    /* seconds since 1970 */
 };
 std::string fe9_checkpoint_dir();
 const std::vector<Checkpoint>& fe9_checkpoints(bool rescan = false);   /* newest first */
-std::string fe9_checkpoint_label(const Checkpoint& c);                 /* "Ch.12, Turn 5   12/24/26 15:32" */
+std::string fe9_checkpoint_label(const Checkpoint& c);                 /* "Ch.12, Turn 5: Ike defeated Soldier"; time instead when not known */
+std::string fe9_checkpoint_when(const Checkpoint& c);                  /* "12/24/26 15:32" */
 int fe9_checkpoint_save(int replace);      /* index of the new one, -1 = failed; replace: this one goes */
 bool fe9_checkpoint_load(int i);           /* the map is left and comes back as it was then */
 bool fe9_checkpoint_delete(int i);

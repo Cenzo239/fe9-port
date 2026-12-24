@@ -57,6 +57,8 @@ int fe9_rewind_uses_left(void);
 void fe9_rewind_label(int i, char* buf, int n);
 void fe9_rewind_request(int i);
 int fe9_rewind_back(int n);
+const char* fe9_last_action(void);         /* "start", "Ike defeated Soldier", "" = not known */
+void fe9_last_action_set(const char* what);
 void fe9_rewind_reset(void);   /* the chapter starts again: no points, all uses */
 
 /* restart.cpp (the list is in mods.cpp) */
@@ -69,9 +71,14 @@ int fe9_restart_request(int k);
 int fe9_restart_cmd(const char* s);
 int fe9_restart_from_slot(const void* slot, unsigned size);   /* a suspend slot (checkpoints.cpp) */
 int fe9_restart_pending(void);             /* the map is being left */
+int fe9_restart_title_ready(void);         /* title screen or the file menu's main list */
+int fe9_restart_title_slot(const void* slot, unsigned size);   /* load it from there */
+int fe9_restart_title_start(void);
+void fe9_mods_menu_close(void);            /* mods.cpp */
 
 /* checkpoints.cpp (C++ side: fe9/checkpoints.h; the windows are in checkpointmenu.cpp) */
 int fe9_checkpoints_enabled(void);
+int fe9_checkpoint_can_load(void);         /* that, or the title screen / file menu */
 int fe9_checkpoint_ready(void);            /* free cursor of the player phase: save and load are possible */
 int fe9_checkpoint_capturing(void);        /* fn_801E047C: no card write */
 void fe9_checkpoint_frame(void);

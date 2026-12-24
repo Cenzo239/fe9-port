@@ -216,9 +216,12 @@ Save any moment of the own phase and load it again later, also after the game wa
 goes back a few actions and is counted; checkpoints are files, as many as wanted.
 
 - **Map menu entry Checkpoints** (after Rewind; hidden while the switch is off, on the free map cursor
-  of the player phase): a list with "Save New Checkpoint" and the checkpoints, newest first; one of
-  them opens Load / Overwrite / Delete, the last two ask No / Yes.
-- **Mod menu page Rewind and Checkpoints**: the switch, "Export Checkpoints..." (all of them, into a
+  of the player phase): a list with "Save New Checkpoint" and the checkpoints, newest first, each with
+  the newest action of its turn as Rewind names it ("Ch.12, Turn 6: Ike defeated Soldier", "Turn 7, start";
+  `fe9_last_action`, rewind.cpp, also with rewind off), the time and the chapter's name below. One of them opens Load / Overwrite / Delete, the last two ask No / Yes.
+- **Mod menu page Rewind and Checkpoints**: the switch; while it is on "Save New Checkpoint" (on the map),
+  "Load Checkpoint..." (opens the list; also on the title screen and in the file menu's main list, where the
+  list has no saving), "Export Checkpoints..." (all of them, into a
   new folder "Path of Radiance Checkpoints <date>") and "Import Checkpoints..." (several files; own
   checkpoints are never replaced, one that is already there is not added twice, damaged files are
   named). Also in the Advanced View.
@@ -228,9 +231,11 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   byte order and refer to units, items and chapters as a save does, so a checkpoint works on Mac,
   Windows and Linux and after an update. File layout: head of `checkpoints.cpp`.
 - **Loading** leaves the map as Restart does and runs the loader of the title's "Resume Chapter": any
-  chapter and playthrough, with the options and the difficulty of the checkpoint. Rewind starts again
-  with one point. Restart works if this computer has the images of that chapter's start, otherwise it
+  chapter and playthrough, with the options and the difficulty of the checkpoint. From the title screen the game gets a Start press and skips
+  the file menu, from the file menu it goes on as after "Resume Chapter" (`fe9_restart_title_slot`,
+  restart.cpp). Rewind starts again with one point. Restart works if this computer has the images of that chapter's start, otherwise it
   is grey until the next base or preparations.
+- The page shows the settings of Rewind only while Rewind is on; "Random numbers" stays while either is on.
 - **Files**: `<card folder>_checkpoints/<date>-<time> Ch.N Turn T.checkpoint`, 25 KB each.
 - **Tests**: regress `natural_ch12_checkpoint`; FE9_PAD_CTL `checkpoint save`, `checkpoint load N`
   (0 = newest); `FE9_TRACE_MODS=checkpoints`;
