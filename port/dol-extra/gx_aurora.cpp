@@ -1500,6 +1500,21 @@ extern "C" void fe9_gfx_mem_free(const void* p, u32 size) {
     if (!p) gBases.clear();
     else gBases.erase(gBases.lower_bound(lo), gBases.lower_bound(lo + size));
 }
+/* Before the game skins a model into its vertex buffer p (fn_8006D378). The game poses the next
+   frame's models right after it drew this one, still before the frame boundary, and into the
+   buffers it just drew from. Aurora reads those a little later on its own thread: on a busy CPU
+   it got the next pose, and with battle models the plain one, before battlemodels.cpp had made
+   the rider bigger. The riders in the unit lists changed size from frame to frame. So the skin
+   waits for the draws of this frame, if one of them used the buffer. */
+extern "C" void fe9_gfx_skin_write(const void* p) {
+    if (!gActive) return;
+    {
+        std::lock_guard lk{gArrMu};
+        auto it = gBases.find((uintptr_t)p);
+        if (it == gBases.end() || it->second != gFrameNo) return;
+    }
+    AuroraGXWaitDraws();
+}
 extern "C" {
 void fe9_GXSetArray(GXAttr attr, const void* data, u8 stride) {
     gArrSets++;
