@@ -55,6 +55,7 @@ void fn_8000C070(void* proc, int label);
 void fn_801E1CB4(void* file, void* proc);
 void fn_8002D780(int label);             /* E_BMapMain to a label */
 void fn_8000BD98(void* name);            /* end the processes of this name */
+extern uint16_t* lbl_803674E0;           /* the screen fader */
 void fn_8008A290(int kind, int ms);      /* screen fade: 3 = to black */
 void fn_801480D8(int ms);                /* music fade out */
 void fn_8004A1F0(void);                  /* the three calls before the map menu opens: map windows away */
@@ -245,8 +246,21 @@ void fe9_restart_slot_writing(const void* slot) { gOldCrc = w32((const uint8_t*)
 void fe9_restart_slot_written(const void* slot) {
     if (!gCapturing) remember(w32((const uint8_t*)slot + 0x50), gOldCrc);
 }
+/* The screen fader (fn_8008A32C; +0x32 bit 0: a fade runs, bit 2: to black) counts drawn frames, the game its
+   own ticks: when frames are left out (a slow or busy computer, turbo) a fade to black can still run when the
+   loaded map asks for its fade-in. The fader ignores a request while a fade runs: the map stayed black. */
+static bool fadingOut() {
+    const uint8_t* f = (const uint8_t*)lbl_803674E0;
+    return f && (*(const uint16_t*)(f + 0x32) & 5) == 5;
+}
+static void endFadeOut() {
+    if (!fadingOut()) return;
+    *(uint16_t*)((uint8_t*)lbl_803674E0 + 0x32) &= (uint16_t)~1;
+    fn_8008A290(1, 0);   /* black at once */
+}
 /* fn_80005F04 loads the slot; 1 = it is the restart's image */
 int fe9_restart_slot_loading(const void* slot) {
+    endFadeOut();   /* also for the game's own Resume Chapter */
     if (gFile && slot == gFile && !gCheckpoint.empty()) {   /* as the title's Resume Chapter (fn_801E080C) */
         gCheckpoint.clear();
         lbl_80331FB8[0x47] = ((const uint8_t*)slot)[0x63];
@@ -277,7 +291,7 @@ int fe9_restart_cursor(void) {
         fn_801480D8(kFadeMs);
         fn_8008A290(3, kFadeMs);
     }
-    if (++gFade < kFadeTicks) return 1;
+    if (++gFade < kFadeTicks || (fadingOut() && gFade < 10 * kFadeTicks)) return 1;
     static char* plph;
     if (!plph) plph = (char*)memcpy(fe9_alloc(16, 32), "E_BMapPlph", 11);
     fn_8002D780(6);

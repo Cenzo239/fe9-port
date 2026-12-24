@@ -289,6 +289,7 @@ const TlutRec* tlutc(const void* w) { return &gTlut[entryOf(gTlut, objPtr(w), kT
 
 /* ---- screenshots: FE9_SHOT=N[,M..] (EFB of frame N, read back a few frames later) ---- */
 AuroraReadbackStream gShotStream;
+AuroraReadbackStream gPictureStream;   /* its own: a stream only keeps its newest frame */
 struct PendingShot { int frame; std::string path; u32 w, h; std::shared_ptr<void> overlay; fe9_picture_fn picture = nullptr; };
 std::vector<PendingShot> gShots;
 std::string gShotRequest;
@@ -312,9 +313,9 @@ void captureNow(int key, const std::string& path) {
 }
 /* the frame without any menu window, for the program itself (checkpointmenu.cpp) */
 void capturePicture(int key, const PictureRequest& r) {
-    if (!gShotStream) gShotStream = AuroraReadbackCreateStream();
+    if (!gPictureStream) gPictureStream = AuroraReadbackCreateStream();
     PendingShot s{key, r.key, 0, 0, nullptr, r.fn};
-    if (AuroraReadbackCaptureColor(gShotStream, (u64)key, &s.w, &s.h)) gShots.push_back(s);
+    if (AuroraReadbackCaptureColor(gPictureStream, (u64)key, &s.w, &s.h)) gShots.push_back(s);
 }
 std::atomic<int> gShotWriting{0};
 void pollShots(bool wait) {
@@ -324,7 +325,7 @@ void pollShots(bool wait) {
         AuroraReadbackDest d{(u64)s.frame, px.data(), (u32)(px.size() * 4), GX_FALSE};
         bool got = false;
         for (int tries = 0; tries < (wait ? 200 : 1); tries++) {
-            if (AuroraReadbackGet(gShotStream, &d, 1) && d.found) { got = true; break; }
+            if (AuroraReadbackGet(s.picture ? gPictureStream : gShotStream, &d, 1) && d.found) { got = true; break; }
             if (wait) { aurora_end_frame(); aurora_begin_frame(); }
         }
         if (!got) { i++; continue; }

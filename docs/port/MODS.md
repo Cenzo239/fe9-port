@@ -241,6 +241,8 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   game gets a Start press and skips the file menu, from the file menu it goes on as after "Resume Chapter" (`fe9_restart_title_slot`,
   restart.cpp). Rewind starts again with one point. Restart works if this computer has the images of
   that chapter's start, otherwise it is grey until the next base or preparations.
+- The map stayed black after a load when frames were left out (busy computer): the fader ignored the fade-in while the
+  fade to black still ran. The map now waits for it, and loading a slot ends it (`endFadeOut`, restart.cpp).
 - The page shows the settings of Rewind only while Rewind is on; "Random numbers" stays while either is on.
 - **Files**: `<card folder>_checkpoints/<date>-<time> Ch.N Turn T.checkpoint`, 25 KB and about 100 KB for the picture.
 - **Picture**: the frame after saving, read back without the menu windows (`fe9_gfx_request_picture`,
