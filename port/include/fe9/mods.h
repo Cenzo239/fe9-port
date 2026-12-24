@@ -55,6 +55,7 @@ int fe9_rewind_ready(void);
 int fe9_rewind_count(void);
 int fe9_rewind_uses_left(void);
 void fe9_rewind_label(int i, char* buf, int n);
+int fe9_rewind_is_start(int i);   /* point i is the start of a turn, not an action */
 void fe9_rewind_request(int i);
 int fe9_rewind_back(int n);
 const char* fe9_last_action(void);         /* "start", "Ike defeated Soldier", "" = not known */

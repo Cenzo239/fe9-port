@@ -570,8 +570,9 @@ void rewindOverlay(bool ui) {   /* the logic every frame, the window only with D
     fe9_rewind_label(n - 1, b, sizeof b);
     std::string note = std::string("Now: ") + b;
     int left = fe9_rewind_uses_left();
-    std::string help = "Go back to the selected point. The turn plays again from there" +
-                       std::string(left >= 99 ? " (unlimited uses)." : left == 1 ? " (1 use left this chapter)." : " (" + std::to_string(left) + " uses left this chapter).");
+    /* an entry names an action and leads to the state after it: say so */
+    std::string help = std::string(fe9_rewind_is_start(sel) ? "Return to the start of this turn." : "Return to just after this action.") + "\n" +
+                       (left >= 99 ? "Unlimited uses." : left == 1 ? "1 use left this chapter." : std::to_string(left) + " uses left this chapter.");
     fe9_gamemenu_picker(ui, "Rewind", items.data(), n - 1, sel, note.c_str(), help.c_str(), "Rewind");
     if (ok) {
         fe9_rewind_request(sel);

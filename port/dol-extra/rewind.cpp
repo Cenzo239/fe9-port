@@ -665,6 +665,7 @@ void fe9_rewind_label(int i, char* buf, int n) {
     else if (!p.what.empty()) snprintf(buf, n, "Turn %d: %s", p.turn, p.what.c_str());
     else snprintf(buf, n, "Turn %d, after action %d", p.turn, p.step);
 }
+int fe9_rewind_is_start(int i) { return i >= 0 && i < (int)gPoints.size() && gPoints[i].step == 0; }
 /* restore point i on the next free cursor (any thread); the newest point is "now" */
 void fe9_rewind_request(int i) {
     if (i >= 0 && i < (int)gPoints.size() - 1 && fe9_rewind_uses_left() > 0) gRequest = i;

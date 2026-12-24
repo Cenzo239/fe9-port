@@ -1495,7 +1495,12 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
     float wU = 400.f;   /* wider when an entry needs it ("Ch.26, Turn 10: Ike defeated Soldier") */
     for (int i = 0; i < n; i++) wU = std::max(wU, std::max(textW(toGame(cards[i].text.c_str()), sc), textW(toGame(cards[i].sub.c_str()), 0.85f)) + textX + 46 + 30);
     wU = std::min(wU, std::min(picW - 60.f, tall ? 600.f : 540.f));
-    std::vector<std::string> hl = wrapText(toGame(help ? help : ""), helpSc, wU - 64);
+    std::vector<std::string> hl;   /* help: \n starts a new line */
+    for (std::string rest = help ? help : ""; !rest.empty();) {
+        size_t nl = rest.find('\n');
+        for (std::string& l : wrapText(toGame(rest.substr(0, nl).c_str()), helpSc, wU - 64)) hl.push_back(l);
+        rest = nl == std::string::npos ? "" : rest.substr(nl + 1);
+    }
     if (hl.size() > 3) hl.resize(3);
     float hU = 18 + gFont.lineH * 1.15f + 12 + (bigH ? bigH + 8 : 0) + vis * rowH + (n > vis ? 8 : 0) + (note ? noteH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
     float x0 = (picW - wU) * 0.5f, x1 = x0 + wU, y0 = (picH - hU) * 0.5f, y1 = y0 + hU;
