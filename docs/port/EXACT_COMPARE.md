@@ -110,6 +110,7 @@ data, the pointer-to-code tables, and again the drafts that call through functio
 | fn_800381EC and its callers | staff on several units: healing above 127 became negative and set the HP to 0 | Linux, Windows |
 | fn_801752EC, fn_80190590, fn_801B1A7C | raw 32-bit address compared with a pointer: own items in the list of the others' items, forge model rebuilt, window order | Mac, partly all |
 | `lbl_80278DE0`, `lbl_8036B520`..`B53C`, `lbl_8026B744`, `lbl_8029F400`, `lbl_803670C8` | unit sizes in `data_layouts.txt`: stepping aside on the map, colours of the lines on the world map, default light | all |
+| `lbl_80298768` .. `lbl_80299788` (16 route tables) | world map: the coordinates of the travel routes were read in disc byte order, no route was drawn in any chapter | all |
 | fn_8024866C, fn_80251B70 | sequencer: pitch envelope written into too small variables, wrong half of the flag word (not used by the game's sounds) | all |
 | fn_80123D1C | rain on the map: vertices in host order, no streaks | all |
 | fn_800C19E8, fn_800C1360 | fog of war: texture words in host order, and the changed texture was not uploaded again | all |

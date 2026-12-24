@@ -388,3 +388,23 @@ lbl_8036B53C  1
 lbl_8026B744  4
 lbl_8029F400  8
 lbl_803670C8  2
+#
+# World map routes (fn_801D0480): 0x16-byte strokes {u16 flags, s16 x0, y0 .. x3, y3, u8 count, dur,
+# type, width}, ended by flags 0x8000. Big-endian every coordinate was far off the screen: no
+# route was drawn on any chapter's world map
+lbl_80298768  9*2,4*1
+lbl_8029889C  9*2,4*1
+lbl_8029899C  9*2,4*1
+lbl_80298D90  9*2,4*1
+lbl_80298E64  9*2,4*1
+lbl_80299194  9*2,4*1
+lbl_80299344  9*2,4*1
+lbl_802993B4  9*2,4*1
+lbl_802993F8  9*2,4*1
+lbl_80299468  9*2,4*1
+lbl_80299518  9*2,4*1
+lbl_80299588  9*2,4*1
+lbl_80299624  9*2,4*1
+lbl_80299694  9*2,4*1
+lbl_80299704  9*2,4*1
+lbl_80299788  9*2,4*1
