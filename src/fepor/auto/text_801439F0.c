@@ -773,7 +773,11 @@ extern "C" void fn_801439F0(void *arg0, s32 arg1, s32 arg2) {
     s32 index;
     void *base;
 
+#if TARGET_PC /* r4 (the item) passes through to this virtual, see WIN64_ABI.md */
+    index = fe9_vcall<s32>(arg0, 0x0, 0x38, fe9_i2p((u32)arg1));
+#else
     index = ((Obj *)arg0)->v12();
+#endif
     if (index != 12) {
         base = (u8 *)arg0 + index * 12 + 0x90;
         pair[0] = lbl_8036C4E8;

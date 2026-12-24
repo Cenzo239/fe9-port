@@ -42,7 +42,11 @@ struct ListObj {
 extern "C" s16 fn_801435E0(ListObj *obj, u32 key) {
     EqualTo eq;
     ListNode *first;
+#if TARGET_PC /* r4 (the item) passes through to this virtual, see WIN64_ABI.md */
+    s32 k = fe9_vcall<s32>((void *)obj, 0x0, 0x38, fe9_i2p(key));
+#else
     s32 k = obj->GetListIndex();
+#endif
     if (k == 12) {
         return -1;
     }

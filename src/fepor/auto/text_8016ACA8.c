@@ -633,7 +633,11 @@ f32 y,x;
 s16 base;
 void *proc;
 if(*(u8*)((u8*)entry+0x39)==2) {
+#if TARGET_PC /* r4 (the menu) passes through to this virtual, see WIN64_ABI.md */
+base=fe9_vcall<s16>((void*)*(Obj**)((u8*)panel+0x3C),0x4,0x5C,panel);
+#else
 base=(*(Obj**)((u8*)panel+0x3C))->v21();
+#endif
 x=(f32)(base+*(s16*)((u8*)entry+0x30));
 base=(*(Obj**)((u8*)panel+0x3C))->v22();
 y=(f32)(base+*(s16*)((u8*)entry+0x32));

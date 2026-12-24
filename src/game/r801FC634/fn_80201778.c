@@ -42,8 +42,16 @@ static void StringPool_802820B8(const char **p) {
     *p = S_B6;
 }
 
+#if TARGET_PC
+extern "C" void fn_80201778(MsgWin *self, void *fe9_r4) {
+#else
 extern "C" void fn_80201778(MsgWin *self) {
+#endif
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl; the callee reads it), WIN64_ABI.md */
+    fe9_vcall<void>((void *)self, 0x4, 0xA4, fe9_r4);
+#else
     self->v39();
+#endif
     if (fn_8013CD90(self) != NULL) {
         fn_8000A258();
         fn_80009C0C(-0.5f);

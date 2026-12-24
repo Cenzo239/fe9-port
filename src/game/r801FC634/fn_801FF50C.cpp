@@ -38,8 +38,16 @@ struct Obj_801FF50C : Base_801FF50C {
     virtual void vA4();
 };
 
+#if TARGET_PC
+extern "C" void fn_801FF50C(Obj_801FF50C *arg0, void *fe9_r4) {
+#else
 extern "C" void fn_801FF50C(Obj_801FF50C *arg0) {
+#endif
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl; the callee reads it), WIN64_ABI.md */
+    fe9_vcall<void>((void *)arg0, 0x4, 0xA4, fe9_r4);
+#else
     arg0->vA4();
+#endif
     if (fn_8013CD90(arg0) != 0) {
         fn_8000A258();
         fn_80009C0C(-0.5f);

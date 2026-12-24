@@ -64,6 +64,23 @@ progress (`fe9-boot ... VIFlush N` not increasing), a stall (the last four progr
 same frame count, before the scenario's known end), a missing screenshot, or a screenshot that
 differs from its reference (64x48 thumbnails via `sips`, mean channel difference > 14 of 255).
 
+**What the picture check misses.** The limit of 14 lets missing text and wrong lists through: with
+every convoy item in one tab on Linux, the pictures differed by 5.3 to 8.7 only, and the references
+taken on that machine held the fault themselves. So look at new references before keeping them,
+best next to the Mac ones, and run the suite once per release on a bad-pointer build on the Mac:
+
+    mkdir -p build/port-gfx-poison                              # after host_build.sh --aurora
+    cp build/port-gfx/sources.cmake build/port-gfx-poison/
+    cmake -S port -B build/port-gfx-poison -G Ninja -DFE9_HOST=ON \
+        -DFE9_HOST_SOURCES_FILE="$PWD/build/port-gfx-poison/sources.cmake" \
+        -DFE9_AURORA_DIR="$PWD/build/aurora" -DCMAKE_CXX_FLAGS=-DFE9_VCALL_POISON
+    ninja -C build/port-gfx-poison fe9_host
+    FE9_REGRESS_BIN=$PWD/build/port-gfx-poison/fe9_host tools/port/regress.sh
+    python3 -I tools/port/vcallargs.py                           # static, also for unvisited scenes
+
+There a virtual call that forgets a pointer crashes at 0x5a5a000000005a5a (WIN64_ABI.md, "Virtual
+calls that drop an argument"). On the fault above it stopped base_convoy, base_sell and base_trade.
+
 Failed scenarios are rerun once (`--retry N`, default 1); a scenario that passes on the rerun is
 reported `FLAKY` with the first run's failure (exit status 0, but look at it).
 
