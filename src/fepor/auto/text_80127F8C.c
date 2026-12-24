@@ -98,7 +98,12 @@ void fn_80127F8C(void **arg0, void *arg1, void *arg2) {
     f32 x;
     s32 height,width; s16 y;
 #define item ((Item *)arg0)
-    {Model *m = M2C_FIELD(arg1,Model **,0x3c); height=(s16)m->height(); y=(s16)(M2C_FIELD(arg2,s16 *,0x32)+((height-fn_800102BC(-1,lbl_8036A404))>>1)); m = M2C_FIELD(arg1,Model **,0x3c); width=(s16)m->width();}
+#if TARGET_PC /* r4 (the menu) passes through to this virtual, see WIN64_ABI.md */
+    {Model *m = M2C_FIELD(arg1,Model **,0x3c); height=fe9_vcall<s16>((void *)m, 0x4, 0x58, arg1);
+#else
+    {Model *m = M2C_FIELD(arg1,Model **,0x3c); height=(s16)m->height();
+#endif
+ y=(s16)(M2C_FIELD(arg2,s16 *,0x32)+((height-fn_800102BC(-1,lbl_8036A404))>>1)); m = M2C_FIELD(arg1,Model **,0x3c); width=(s16)m->width();}
     x=(f32)((width-fn_80010B78(item->text(),-1,lbl_8036A404))/2);
     item->setup(arg1);
     fn_80007898(6);
