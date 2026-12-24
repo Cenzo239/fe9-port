@@ -282,8 +282,8 @@ void applyGraphics() {
 
 /* ---- overlay menu (Dear ImGui, inside Aurora's frame) ---- */
 bool radioRow(const char* label, const char* key, const char* const* vals, const char* const* names, int n,
-              const char* const* tips = nullptr, float col = 190.f) {
-    std::string cur = fe9_setting_str(key, vals[0]);
+              const char* const* tips = nullptr, float col = 190.f, const char* def = nullptr) {
+    std::string cur = fe9_setting_str(key, def ? def : vals[0]);   /* def: the default, if it is not the first value */
     bool changed = false;
     ImGui::PushID(key);
     ImGui::TextUnformatted(label);
@@ -487,7 +487,7 @@ void rewindMenu() {
           "Step back to the start of a player phase or to the moment after one of your actions.");
     static const char* kPcV[] = {"1", "3", "5", "10", "0"};
     static const char* kPcN[] = {"1", "3", "5", "10", "Unlimited"};
-    if (fe9_rewind_enabled()) radioRow("Uses per chapter", "rewind.per_chapter", kPcV, kPcN, 5);
+    if (fe9_rewind_enabled()) radioRow("Uses per chapter", "rewind.per_chapter", kPcV, kPcN, 5, nullptr, 190.f, "3");
     static const char* kRnV[] = {"same", "new"};
     static const char* kRnN[] = {"Keep", "Reroll"};
     static const char* kRnT[] = {"The random numbers go back too: the same action gives the same result.",
