@@ -822,6 +822,39 @@ void sidePattern() {
     gW.menu = false, gW.painted = painted;
     wideScissor();
 }
+/* the window of a talk (window/talk2.tpl): a bar over the whole width of the 4:3 picture, two mirrored
+   halves with carved wood at the outer end (24 pixels wide), which would end hard at the 4:3 edge.
+   The held quad is one half: the carving goes on beside it in strips that are mirrored in turn, and
+   fades out. sx: the screen x of the four vertices */
+void talkBorder(const float* sx, float x0, float x1, bool left) {
+    constexpr int kStrips = 3;
+    constexpr float kStrip = 20.f;
+    const unsigned n = gW.nw / 4;
+    const float* m = gW.mtx[gW.cur];
+    if (m[0] == 0.f || n != 9) return;   /* x y z, r g b a, u v */
+    float u[2] = {0, 0};   /* at x0, at x1 */
+    for (unsigned i = 0; i < 4; i++) {
+        const u32 b = (u32)gW.w[i * n + n - 2].v;
+        memcpy(&u[std::fabs(sx[i] - x1) < 1.f], &b, 4);
+    }
+    const float ue = left ? u[0] : u[1], ui = ue + ((left ? u[1] : u[0]) - ue) * kStrip / (x1 - x0);
+    for (int s = 0; s < kStrips; s++) {
+        /* a: the side towards the window, b: the outer one */
+        const float dir = left ? -kStrip : kStrip, a = (left ? x0 : x1) + dir * (float)s, b = a + dir;
+        GXBegin(gW.prim, gW.fmt, 4);
+        for (unsigned i = 0; i < 4; i++) {
+            const bool outer = (std::fabs(sx[i] - x1) < 1.f) != left;
+            for (unsigned k = 0; k < n; k++) {
+                u32 v = (u32)gW.w[i * n + k].v;
+                const float x = ((outer ? b : a) - m[3]) / m[0], t = outer != (s % 2 != 0) ? ui : ue;
+                if (k == 0) memcpy(&v, &x, 4);
+                else if (k == n - 2) memcpy(&v, &t, 4);
+                else if (k == 6) v = (u32)((float)v * (1.f - (float)(s + outer) / kStrips));
+                pipeOut(gW.w[i * n + k].size, v);
+            }
+        }
+    }
+}
 void wideRelease() {
     if (!gW.pend) return;
     gW.pend = false;
@@ -847,7 +880,8 @@ void wideRelease() {
         at += gW.w[i].size;
     }
     if (static const char* t2 = getenv("FE9_TRACE_WIDE2D"); t2 && atoi(t2) > 0 && gFrameNo % atoi(t2) == 0)
-        fprintf(stderr, "fe9-2d:   box x %g..%g y %g..%g\n", x0, x1, y0, y1);
+        fprintf(stderr, "fe9-2d:   box x %g..%g y %g..%g tex %ux%u\n", x0, x1, y0, y1, gW.texGens ? GXGetTexObjWidth(&gBound[0]) : 0,
+                gW.texGens ? GXGetTexObjHeight(&gBound[0]) : 0);
     const bool plain = gW.texGens == 0;
     const bool copy = !plain && gBoundSet[0] && gW.copies.count(GXGetTexObjData(&gBound[0]));
     const bool full = ok && gW.vp[2] >= kWideW && x0 <= 1.f && x1 >= kWideW - 1.f;
@@ -869,6 +903,13 @@ void wideRelease() {
                       (gW.w[3].v != 0xFF || gFrameNo - gW.event > 2);
     const bool cloth = tex2d && full && gW.back;
     if ((tent || cloth) && !gW.menu) gW.menu = true, wideScissor();
+    /* a half of the talk window, which may shake, over a 3D scene; under a painted picture with the side
+       pattern or black sides it stays as in the original */
+    if (tex2d && gW.drawn3d && !gW.painted && GXGetTexObjWidth(&gBound[0]) == 496 && GXGetTexObjHeight(&gBound[0]) == 152 && std::fabs(x1 - x0 - 304.f) < 1.f &&
+        y1 - y0 > 150.f) {
+        if (std::fabs(x0) < 48.f) talkBorder(sx, x0, x1, true);
+        else if (std::fabs(x1 - kWideW) < 48.f) talkBorder(sx, x0, x1, false);
+    }
     /* a menu's title bar: two mirrored halves */
     const bool bar = tex2d && !gW.painted && x1 - x0 > 303.f && x1 - x0 < 305.f && y1 - y0 > 50.f && y1 - y0 < 70.f && y0 < 60.f;
     /* the picture of a talk: the 296 lines above the window, a few pixels off when it shakes */
