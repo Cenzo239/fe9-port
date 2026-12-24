@@ -405,6 +405,19 @@ _SHOP = _OUTFIT_IKE + ['down*4', 'wait 20', 'a', 'wait 300']          # -> Shop:
 def _base(desc, steps, marks=()):
     return dict(desc=desc, save=True, ctl=LATE_TO_BASE + steps + ['wait 60', 'mark done', 'quit'], env=_BENV,
                 timeout=420, need=[r'mark atbase', r'mark done'] + [r'mark ' + m for m in marks])
+# Options -> Screen (vertical / horizontal position, brightness): open, change, cancel. Its number
+# drawing never ended before the comparison with the original (docs/port/EXACT_COMPARE.md).
+_OS = SCEN['natural_ch04']['ctl']
+SCEN['options_screen'] = dict(
+    desc='natural save -> Chapter 4 map -> Options -> Screen: change the position, cancel, back on the map',
+    natural='ch04_prep', nocompare=True, timeout=300, stall_after=r'mark ens',
+    ctl=_OS[:_OS.index('shot playerphase') + 1] + ['wait 60', 'z', 'mapstate 15', 'down*2', 'wait 20', 'a',
+         'settle 60', 'wait 120'] + rep(['down', 'wait 20'], 12) + ['wait 30', 'shot row', 'a', 'wait 200',
+         'mark screen', 'shot screen0', 'right*3', 'wait 30', 'down*4', 'wait 60', 'shot screen1', 'wait 20',
+         'left*6', 'wait 30', 'shot screen2', 'wait 30', 'b', 'wait 150', 'shot back', 'wait 30', 'b',
+         'settle 60', 'wait 80', 'b', 'mapidle 30', 'mark ens', 'quit'],
+    env=dict(SCEN['natural_ch04']['env']), need=[r'mark screen', r'mark ens'])
+
 SCEN.update({
     'base_buy': _base('late save -> base -> Outfit -> Ike -> Shop -> Armory: buy a Steel Sword for Ike',
                       _SHOP + ['shot shopmenu', 'a', 'wait 300', 'shot armory', 'a', 'wait 300', 'a', 'wait 300', 'a', 'wait 300',
