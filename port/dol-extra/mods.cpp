@@ -1185,15 +1185,12 @@ void fe9_rows_rules(GRows& r) {
 
 static void rewindNowRows(GRows& r) {
     int left = fe9_rewind_uses_left();
-    GRow a = grow_action("Rewind now", [] {
+    GRow a = grow_action("Rewind Now", [] {
         gMenu = false;
         gRewindWant = true;
-    }, "Closes this menu and opens the list of rewind points (map, your phase).");
+    }, "In game: " + fe9_input_binding_text("rewind") + ".");   /* only the keys (Enzo, 2026-12-24); the window shows the uses left */
     a.enabled = fe9_rewind_ready() && fe9_rewind_count() >= 2 && left > 0;
     r.push_back(a);
-    r.push_back(grow_info(std::to_string(fe9_rewind_count()) + " points this chapter, " +
-                          (left >= 99 ? std::string("unlimited uses") : left == 1 ? std::string("1 use left") : std::to_string(left) + " uses left") +
-                          ". Also in the map menu, or the " + fe9_input_binding_text("rewind") + "."));
 }
 void fe9_rows_rewind(GRows& r) {
     r.push_back(grow_toggle("Rewind", "rewind.enabled",

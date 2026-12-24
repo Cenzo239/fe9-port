@@ -209,7 +209,7 @@ void fe9_checkpoint_overlay(int ui) {
         }
         const bool onOne = sel >= top && sel - top < (int)list.size();
         if (!map && !onOne) help = "Checkpoints are saved on the map, in your own phase.";
-        else if (!onOne) help = "Saves this moment. Your normal save files stay as they are.", confirm = "Save";
+        else if (!onOne) help = "Your normal saves stay untouched.", confirm = "Save";
         else help = map ? "Load, overwrite or delete this checkpoint." : "Load or delete this checkpoint.";
         note = list.empty() ? (map ? "No checkpoint yet" : "") : plural(list.size());
     } else if (view == DELETE_ALL) {
