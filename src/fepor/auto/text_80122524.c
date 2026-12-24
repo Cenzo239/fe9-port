@@ -1,6 +1,9 @@
 // Segment 0x80122524-0x801225d4 of fepor unit text_80120CCC (tools/carve.py).
 /* Functions from 0x80120CCC to 0x80127D80, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/calm.h"   /* the arrow at normal tempo in turbo */
+#endif
 
 typedef struct SkyVector { f32 x, y, z; } SkyVector;
 typedef struct SkyProc {
@@ -189,6 +192,15 @@ void fn_80122524(void *arg0) {
         fn_8000C188(arg0);
         lbl_80367A58 &= ~0x200;
     } else {
+#if TARGET_PC
+        /* turbo: the arrow (+0x38, a looping sprite of fn_80109244) keeps its normal tempo. The
+           sprite moves on by its step (+0x38) every frame; in a frame that does not count for
+           decoration the step is taken back. */
+        if (!fe9_calm_one() && *(u32 *)((u8 *)arg0 + 0x30) != 0) {
+            u8 *arrow = (u8 *)fe9_p32(*(u32 *)((u8 *)arg0 + 0x38));
+            *(f32 *)(arrow + 0x3C) -= *(f32 *)(arrow + 0x38);
+        }
+#endif
         temp = lbl_80367240[1];
         if (temp & (lbl_80367240[2] ^ temp) & 0x10) {
             fn_80121630(arg0);

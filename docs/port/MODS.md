@@ -158,6 +158,7 @@ Decoration does too (`port/include/fe9/calm.h`): map cursor, hand pointer, pulsi
 arrows, window borders, looping map props and endless effects, the rings under the units, standing
 models in lists. Unchanged at full speed: walking, attacks, the 3D battle, windows opening and
 closing, EXP, everything the game waits for. `fe9_calm_step` only slows motions that loop.
+The arrow that waits for a key under a text (E_TalkKeyWait2, `fn_80122524`) as well.
 The weather too: sandstorm, snow, rain, clouds and the water wave on the map, and the falling snow of
 the bases (`CALM_SPEED`). The tempo is measured once per step of the game (`fe9_game_frame` in
 `fn_80006754`), not per picture: when a picture is late the game runs a step without drawing.
