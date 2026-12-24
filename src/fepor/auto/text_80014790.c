@@ -527,6 +527,12 @@ void main(void) {
         fn_80025970();
         fn_80008B94();
         fn_8009E844();
+#if TARGET_PC /* checkpoints (port/dol-extra/restart.cpp) */
+        {
+            void fe9_restart_tick(void);
+            fe9_restart_tick();
+        }
+#endif
         fn_8000C194(2);
         fn_8000C194(3);
         fn_8000C194(4);

@@ -1,7 +1,7 @@
 /* checkpointmenu.cpp: the windows of the checkpoints (checkpoints.cpp, docs/port/MODS.md
    "Checkpoints"): the list the map menu's entry opens (save, load, overwrite, delete) and the
    part of the mod menu page "Rewind and Checkpoints" (switch, save, load, export, import). On the
-   title screen the list only loads and deletes.
+   title screen, in the base or in another army's phase the list only loads and deletes.
 
    Tests (no dialogs): FE9_CHECKPOINTS_AT=F:cmd[;F:cmd], at frame F "export:DIR" or "import:FILE". */
 #include "fe9/checkpoints.h"
@@ -187,7 +187,7 @@ void fe9_checkpoint_overlay(int ui) {
         sound("SFX_SYS_WINDOW_OPEN1");
     }
     if (!gOpen.load()) return;
-    const bool map = fe9_checkpoint_ready();   /* else the title screen: nothing to save */
+    const bool map = fe9_checkpoint_ready();   /* else nothing to save: title screen, base, other phases */
     const int top = map ? 1 : 0;               /* rows above the checkpoints */
     if (view != DELETE_ALL && !fe9_checkpoint_can_load()) {
         gOpen = false;
@@ -225,7 +225,7 @@ void fe9_checkpoint_overlay(int ui) {
         if (view == ENTRY) {
             labels = {"Load", "Delete"};
             if (map) labels.insert(labels.begin() + 1, "Overwrite");
-            help = sel == 0 ? (map ? "Goes back to this moment. What you did since your last save or checkpoint is lost." : "Goes on from this moment.")
+            help = sel == 0 ? (fe9_restart_anywhere() ? "Goes back to this moment. What you did since your last save or checkpoint is lost." : "Goes on from this moment.")
                    : sel == 1 && map ? "Replaces this checkpoint with this moment."
                               : "Removes this checkpoint for good.";
         } else {
@@ -315,7 +315,7 @@ static void shortcut(int load) {
         ok = any && fe9_checkpoint_can_load() && fe9_checkpoint_load(0);
         say = ok ? "Loading " + fe9_checkpoint_label(fe9_checkpoints()[0]) : !any ? "No checkpoint yet"
               : fe9_checkpoint_can_load() ? "The checkpoint could not be loaded"
-                                          : "Can't load now: only in your own turn, with no menu open";
+                                          : "Can't load now: only in a chapter or in the main menu";
     } else {
         const bool can = fe9_checkpoint_ready();
         int i = can ? fe9_checkpoint_save(-1) : -1;
@@ -339,7 +339,7 @@ void fe9_rows_checkpoints(GRows& r) {
     sv.enabled = fe9_checkpoint_ready();
     r.push_back(sv);
     GRow ld = grow_action("Load Checkpoint...", [] { openToLoad(); },
-                          "Closes this menu and opens the list. Possible on the map in your own phase, on the title screen and in the main menu.");
+                          "Closes this menu and opens the list. Possible at any time in a chapter, on the title screen and in the main menu.");
     ld.enabled = n > 0 && fe9_checkpoint_can_load();
     r.push_back(ld);
     GRow ex = grow_action("Export Checkpoints...", [] { ask(true); }, "Copies all your checkpoints into a new folder, one file each.");

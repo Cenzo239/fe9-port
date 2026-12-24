@@ -101,7 +101,7 @@ static int bootThread(void) {
 /* FE9_DUMP_PROCS=1: with each progress line, every live process of the game's pool
    (lbl_802A66D8, 0x100 x 0x70 bytes, GameCube layout): code, script PC + its word, func,
    post, parent, timer, flags, lock count, pause and name */
-static void dumpProcs(void) {
+extern "C" void fe9_dump_procs(void) {
     const uint8_t* pool = (const uint8_t*)FE9_WII(0x802A66D8u);
     auto be = [](const uint8_t* q) { uint32_t v; memcpy(&v, q, 4); return v; }; /* native words */
     for (int i = 0; i < 0x100; i++) {
@@ -116,6 +116,11 @@ static void dumpProcs(void) {
         fprintf(stderr, "  proc %3d %08x pc %08x [%08x %08x] func %08x post %08x parent %08x child %08x next %08x t %d fl %02x lk %d pz %d %.24s\n",
                 i, code, pc, w, w2, be(p + 0x10), be(p + 0xC), be(p + 0x18), be(p + 0x1C), be(p + 0x24), timer,
                 p[0x2C], p[0x2D], p[0x2E], name);
+    }
+    for (uint32_t h = be((const uint8_t*)FE9_WII(0x80367868u)), n = 0; h && n < 16; h = be((const uint8_t*)FE9_WII(h + 0x10)), n++) {
+        uint32_t left = 0, k = 0;
+        for (uint32_t b = be((const uint8_t*)FE9_WII(h + 0x18)); b && k < 100000; b = be((const uint8_t*)FE9_WII(b + 0xC)), k++) left += be((const uint8_t*)FE9_WII(b + 0x10));
+        fprintf(stderr, "  heap %08x size %07x free %07x in %u %.11s\n", h, be((const uint8_t*)FE9_WII(h + 0x1C)), left, k, (const char*)FE9_WII(h + 4));
     }
 }
 
@@ -168,7 +173,7 @@ static void* watchThread(void*) {
         if (t % 10 == 0 || (limit && t >= limit))
             fprintf(stderr, "fe9-boot: t=%ds retraces %u, VIFlush %u, disc reads %u, rebased pointers %lu\n", t,
                     fe9_retrace_count(), fe9_vi_flushes(), fe9_dvd_reads(), fe9_rebase_count());
-        if ((t % 10 == 0 || (limit && t >= limit)) && getenv("FE9_DUMP_PROCS")) dumpProcs();
+        if ((t % 10 == 0 || (limit && t >= limit)) && getenv("FE9_DUMP_PROCS")) fe9_dump_procs();
         if (t % 10 == 0 && getenv("FE9_TRACE_REBASE") && !strcmp(getenv("FE9_TRACE_REBASE"), "count")) fe9_rebase_top(12);
         if (getenv("FE9_DUMP_FE8")) fe9_dump_fe8();
         if (limit && t >= limit) {

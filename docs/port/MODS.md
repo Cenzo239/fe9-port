@@ -223,8 +223,8 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   name and a small picture of the map. One of them opens Load / Overwrite / Delete with a larger picture; the
   last two ask No / Yes. There is no limit: every checkpoint is a file of its own.
 - **Mod menu page Rewind and Checkpoints**: the switch; while it is on "Save New Checkpoint" (on the map),
-  "Load Checkpoint..." (opens the list; also on the title screen and in the file menu's main list, where the
-  list has no saving), "Export Checkpoints..." (all of them, into a
+  "Load Checkpoint..." (opens the list; possible at any time in a chapter, on the title screen and in the file menu's main
+  list; saving only in the own phase), "Export Checkpoints..." (all of them, into a
   new folder "Path of Radiance Checkpoints <date>") and "Import Checkpoints..." (several files; own
   checkpoints are never replaced, one that is already there is not added twice, damaged files are
   named) and "Delete All Checkpoints..." (asks No / Yes). Also in the Advanced View.
@@ -242,6 +242,13 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   game gets a Start press and skips the file menu, from the file menu it goes on as after "Resume Chapter" (`fe9_restart_title_slot`,
   restart.cpp). Rewind starts again with one point. Restart works if this computer has the images of
   that chapter's start, otherwise it is grey until the next base or preparations.
+- **Loading at any time** (`fe9_restart_tick`, called from the game's main loop between two rounds of the processes): in
+  another army's phase, attacks, talks and events, with any window open, in the base and in the preparations. The screen
+  goes black, a 3D battle or a movie is skipped with Start and A until its process is gone, disc reads and memory card
+  writes are waited for. Then every process except the game script, the faders and the face loader is ended, the event
+  script engine is left as its `ret` does (`unwindScript`; without it the next script went on with the old one and the
+  game crashed), and the map goes as at the end of E_BMapMain. Not possible while a chapter's map is not in memory
+  (between chapters, the chapter save menu, the ending): a line at the top says so.
 - The map stayed black after a load when frames were left out (busy computer): the fader ignored the fade-in while the
   fade to black still ran. The map now waits for it, and loading a slot ends it (`endFadeOut`, restart.cpp).
 - The page shows the settings of Rewind only while Rewind is on; "Random numbers" stays while either is on.
@@ -250,7 +257,7 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   gx_aurora.cpp), made small (up to 256 x 144) and turned into a PNG on a thread of its own, then added to the
   end of the file. Files without one stay valid; the list shows an empty frame.
 - **Tests**: regress `natural_ch12_checkpoint`; FE9_PAD_CTL `checkpoint save`, `checkpoint load N`
-  (0 = newest); `FE9_TRACE_MODS=checkpoints`;
+  (0 = newest), `procs` (live processes and heaps); `FE9_TRACE_MODS=checkpoints,restart`;
   `FE9_CHECKPOINTS_AT=FRAME:export:FOLDER|FRAME:import:FILE` (`;` between several) without the dialogs.
 
 ### Restart chapter

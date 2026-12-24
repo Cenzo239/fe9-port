@@ -26,6 +26,12 @@
    slot instead of an image. On the title screen and in the file menu's main list
    (fe9_restart_title_slot) the slot takes the place of the one "Resume Chapter" would load: the
    title gets a Start press and the file menu is skipped, or the file menu ends as after Resume.
+   Anywhere else on a map, in the base and in the preparations (another army's phase, attacks,
+   talks, events, any window) fe9_restart_tick does it from the main loop, between two rounds of
+   the processes: screen to black, a 3D battle or a movie is skipped with Start until its process
+   is gone, no disc or card work may be open, then every process but the game script, the faders
+   and the face loader is ended (their destructors run) and the map goes as at the end of
+   E_BMapMain.
 
    FE9_PAD_CTL "restart start|base|prep" for tests; FE9_TRACE_MODS=restart logs. */
 #include <algorithm>
@@ -61,13 +67,30 @@ void fn_801480D8(int ms);                /* music fade out */
 void fn_8004A1F0(void);                  /* the three calls before the map menu opens: map windows away */
 void fn_800A8450(void);
 void fn_8018DB90(void);
+extern uint8_t lbl_802A66D8[];           /* processes, 0x100 x 0x70 bytes */
+extern uint8_t lbl_80284668[];           /* E_KiriEnt: 3D battle */
+extern uint8_t lbl_8028C678[];           /* movie player */
+void fn_8000C60C(void* proc);            /* end a process and its children */
+void fn_8014C718(void* state, void* proc);
+void fn_80050E80(void);                  /* the last steps of E_BMapMain: map models, files, heaps */
+void fn_8002D4B8(void);
+extern uint8_t lbl_8028E358[], lbl_8028E420[];   /* the two processes that write the memory card */
+void fn_801478D0(int ms);                /* sound effects fade out, 0 = stop; fn_801480D8 likewise */
+extern uint8_t lbl_80320040[], lbl_80320080[];   /* event script contexts: the game's, the tutorial demo's */
+extern uint32_t lbl_80367110;            /* event / talk flags */
+int fn_800142D4(int context);            /* the context to use */
+void fn_800142B0(int state);
+void fn_80089650(int kind, int ms);      /* the events' own fader, as fn_8008A290 */
+void fn_801E2594(void* file);            /* free the card file buffer */
+int fe9_dvd_busy(void);                  /* dvd_dol.cpp */
+int32_t CARDGetResultCode(int32_t chan);
 }
 
 namespace fs = std::filesystem;
 
 namespace {
 constexpr size_t kSlot = 0x4000, kSuspend = 0x6000, kFile = 0x26000;
-constexpr int kFadeMs = 400, kFadeTicks = 40, kMaxIndex = 300;
+constexpr int kFadeMs = 400, kFadeTicks = 40, kMaxIndex = 300, kGiveUp = 1800;
 enum { START, BASE, PREP, KINDS, CHECKPOINT };
 using Image = std::vector<uint8_t>;
 
@@ -84,6 +107,9 @@ bool gGameOver;               /* the Game Over screen waits for the player */
 uint8_t gOptions[0x0B];       /* game options +0x9C.. at the restart: stay as set now */
 bool gLoading;
 unsigned gFrame, gCursorFrame, gBaseFrame, gGameOverFrame;
+bool gLeaving;                /* E_BMapMain was sent to its end */
+int gGone;                    /* rounds since the processes were ended, 0 = not yet */
+int gSkip;                    /* a 3D battle or a movie is in the way, for so many rounds */
 
 bool trace() {
     const char* t = getenv("FE9_TRACE_MODS");
@@ -296,6 +322,7 @@ int fe9_restart_cursor(void) {
     if (!plph) plph = (char*)memcpy(fe9_alloc(16, 32), "E_BMapPlph", 11);
     fn_8002D780(6);
     fn_8000BD98(plph);
+    gLeaving = true;
     return 1;
 }
 /* Game Over screen, waiting for A / B, every frame; 1 = the game does not look at the buttons
@@ -313,7 +340,8 @@ int fe9_restart_gameover(void) {
 }
 /* the map is gone (end of E_BMapMain): send the game script to the slot loader */
 void fe9_restart_map_ended(void) {
-    gGameOver = false;
+    gGameOver = gLeaving = false;
+    gGone = gSkip = 0;
     if (gPending < 0) return;
     int k = gPending;
     gPending = -1;
@@ -330,6 +358,85 @@ void fe9_restart_map_ended(void) {
     fe9_rewind_reset();
     fn_8000C070(ctl, 0x1D);
 }
+
+/* the heaps a chapter has between its loading and its end: map or battle files, map, base */
+static bool chapterHeaps() {
+    auto at = [](uint32_t a) { return w32((const uint8_t*)FE9_WII(a)); };
+    uint32_t top = at(0x80367868u), map = top ? at(top + 0x10) : 0, base = map ? at(map + 0x10) : 0;
+    return base && !at(base + 0x10) && !strcmp((const char*)FE9_WII(map + 4), "BMAP_MEM");
+}
+static bool skippable() { return fn_8000C0C0(lbl_80284668) || fn_8000C0C0(lbl_8028C678); }
+/* An event script waits in the middle of its functions: leave them as "ret" does (fn_80011EDC, 0x39),
+   else the next script that is called goes on with the old one, whose file is gone. */
+static void unwindScript(uint8_t* c) {
+    auto word = [](uint32_t a) { return w32((const uint8_t*)FE9_WII(a)); };
+    for (int i = 0; i < 64 && w32(c + 0xC); i++) {
+        int16_t n;
+        memcpy(&n, (const uint8_t*)FE9_WII(w32(c + 8)) + 0x12, 2);
+        uint32_t frame = w32(c + 0x14), saved = frame + 4 * n;   /* arguments and locals, then pc, function, table, frame */
+        uint32_t pc = word(saved), fn = word(saved + 4), table = word(saved + 8), up = word(saved + 12);
+        memcpy(c + 0xC, &pc, 4), memcpy(c + 8, &fn, 4), memcpy(c + 0x10, &table, 4), memcpy(c + 0x14, &up, 4), memcpy(c + 0x18, &frame, 4);
+    }
+    c[0x1C] = 0;
+}
+static void endProcesses(const uint8_t* ctl) {
+    for (int i = 0; i < 0x100; i++) {
+        uint8_t* p = lbl_802A66D8 + i * 0x70;
+        uint32_t parent = w32(p + 0x18), name = w32(p + 0x14);
+        if (!w32(p) || (p[0x2C] & 1) || p == ctl || parent == 7) continue;   /* 7: the faders */
+        if (parent >= 8 && parent != (uint32_t)(uintptr_t)ctl) continue;     /* goes with its parent */
+        if (name && !strcmp((const char*)FE9_WII(name), "FaceResMan")) continue;
+        fn_8000C60C(p);
+    }
+    fn_801480D8(0);
+    fn_801478D0(0);
+    unwindScript(lbl_80320040);
+    unwindScript(lbl_80320080);
+    fn_800142D4((int)(uintptr_t)lbl_80320040);
+    fn_800142B0(0);
+    lbl_80367110 = 0;
+    fn_80089650(0, 0);
+    if (lbl_803682F0[0]) fn_801E2594(lbl_803682F0);   /* a save window was open */
+}
+/* main loop, before the round of the game's processes */
+void fe9_restart_tick(void) {
+    if (gPending != CHECKPOINT || gLeaving) return;
+    if (!gGone && (gFrame - gCursorFrame <= 2 || (gGameOver && gFrame - gGameOverFrame <= 2))) return;   /* the ways above */
+    uint8_t* ctl = (uint8_t*)fn_8000C0C0(lbl_802832FC);
+    if (!ctl) return;
+    if (gGone) {
+        if (++gGone <= 3) return;   /* two pictures without them, as at the map's own end */
+        ctl[0x2D]--;
+        fn_8014C718(lbl_80330708, nullptr);
+        fn_80050E80();
+        fn_8002D4B8();              /* -> fe9_restart_map_ended */
+        return;
+    }
+    if (!gFade) {
+        fn_801480D8(kFadeMs);
+        fn_8008A290(3, kFadeMs);
+    }
+    gSkip = skippable() ? gSkip + 1 : 0;
+    if (++gFade < kFadeTicks || (fadingOut() && gFade < 10 * kFadeTicks)) return;
+    if (gSkip || !chapterHeaps() || fe9_dvd_busy() || CARDGetResultCode(0) == -1 || fn_8000C0C0(lbl_8028E358) || fn_8000C0C0(lbl_8028E420)) {
+        if (gFade < kGiveUp) return;
+        fprintf(stderr, "fe9-restart: the checkpoint could not be loaded here\n");
+        gPending = -1;
+        gFade = gSkip = 0;
+        gCheckpoint.clear();
+        endFadeOut();
+        fn_8008A290(0, 0);
+        return;
+    }
+    endProcesses(ctl);
+    if (trace()) fprintf(stderr, "fe9-restart: processes ended after %d rounds, locks %d\n", gFade, ctl[0x2D]);
+    ctl[0x2D]++;                    /* the script waits */
+    endFadeOut();
+    fn_8008A290(1, 0);              /* black, whatever the game was fading */
+    gGone = 1;
+}
+/* a chapter is running: fe9_restart_from_slot is possible */
+int fe9_restart_anywhere(void) { return gPending < 0 && fn_8000C0C0(lbl_802832FC) && chapterHeaps(); }
 
 /* ---- menu side (game thread) */
 void fe9_restart_frame(void) {
@@ -360,7 +467,7 @@ int fe9_restart_request(int k) {
     gFade = 0;
     return 1;
 }
-/* checkpoints.cpp, on the free cursor: leave the map and load this suspend slot (host byte order) */
+/* checkpoints.cpp: leave the map and load this suspend slot (host byte order) */
 int fe9_restart_from_slot(const void* slot, unsigned size) {
     if (gPending >= 0 || size != kSuspend || !haveFile()) return 0;
     gCheckpoint.assign((const uint8_t*)slot, (const uint8_t*)slot + size);
@@ -398,8 +505,9 @@ int fe9_restart_filemenu(int listShown) {
 }
 /* fn_801D3B7C, the title is over; 1 = no file menu */
 int fe9_restart_title_done(void) { return titleTake("the title screen"); }
-/* PADRead: 1 = press Start for the title now */
-int fe9_restart_title_start(void) {
+/* PADRead: buttons to press for the player now: Start for the title, Start and A to skip a battle or a movie */
+int fe9_restart_buttons(void) {
+    if (gSkip) return gSkip % 20 < 3 ? 0x1000 : gSkip % 20 >= 10 && gSkip % 20 < 13 ? 0x100 : 0;
     if (!gTitleSince) return 0;
     if (gFrame - gTitleSince > 1800) {   /* 30 s: the title did not take it */
         gTitleSince = 0;
@@ -407,7 +515,7 @@ int fe9_restart_title_start(void) {
         fprintf(stderr, "fe9-restart: the checkpoint was not taken by the title screen\n");
         return 0;
     }
-    return (gFrame - gTitleSince) % 20 < 3 && fn_8000C0C0(lbl_8028C8E0) != nullptr;
+    return (gFrame - gTitleSince) % 20 < 3 && fn_8000C0C0(lbl_8028C8E0) ? 0x1000 : 0;
 }
 /* FE9_PAD_CTL "restart start|base|prep" */
 int fe9_restart_cmd(const char* s) {

@@ -55,6 +55,7 @@ static void ctlMouse(int kind, int b, float u, float v, int d) {
     else if (kind == 3) fe9_mouse_wheel(d);
     else fe9_mouse_button(b, kind == 1, u, v);
 }
+extern "C" void fe9_dump_procs(void);   /* host_main.cpp */
 extern "C" __attribute__((weak)) void fe9_mods_menu_toggle(void);
 extern "C" __attribute__((weak)) void fe9_mods_danger_key(void);   /* mods.cpp (Aurora build) */  /* mods.cpp (Aurora build) */
 extern "C" __attribute__((weak)) void fe9_input_turbo_key(void);   /* input.cpp (Aurora build) */
@@ -367,6 +368,7 @@ void ctlParse(const std::string& line) {
         return;
     }
     if (cmd == "units") { CtlStep st{0, 0, 0, "", 'U'}; st.x = !strncmp(rest, "all", 3) ? 1 : !strncmp(rest, "items", 5) ? 2 : 0; gCtl.push_back(st); return; }   /* units all: off-map units too (base) */
+    if (cmd == "procs") { gCtl.push_back({0, 0, 0, "", '%'}); return; }   /* the live processes and heaps (as FE9_DUMP_PROCS) */
     if (cmd == "memdump") { gCtl.push_back({0, 0, 0, rest, 'D'}); return; }   /* memdump PATH: MEM1 as FE9_MEMDUMP */
     if (cmd == "cursor") {
         /* cursor X Y [T] | cursor NAME [T]: d-pad taps until the map cursor is on cell (X, Y) /
@@ -794,6 +796,7 @@ uint16_t padCtlRun(uint32_t n) {
         else if (s.kind == 'v') fprintf(stderr, "fe9-ctl: read %u restart %s%s\n", n, s.text.c_str(), fe9_restart_cmd(s.text.c_str()) ? "" : " (not possible)");
         else if (s.kind == 'V') fprintf(stderr, "fe9-ctl: read %u checkpoint %s%s\n", n, s.text.c_str(), fe9_checkpoint_cmd(s.text.c_str()) ? "" : " (not possible)");
         else if (s.kind == 'R') fprintf(stderr, "fe9-ctl: read %u rewind %u -> point %d\n", n, s.hold, fe9_rewind_back((int)s.hold));
+        else if (s.kind == '%') { fprintf(stderr, "fe9-ctl: read %u procs\n", n); fe9_dump_procs(); }
         else if (s.kind == 'k') fprintf(stderr, "fe9-ctl: read %u debug-weaken %d enemies at 1 HP\n", n, debugWeaken());
         else if (s.kind == 'K') fprintf(stderr, "fe9-ctl: read %u debug-shield %d player units at 99 HP\n", n, debugWeaken(1));
         else if (s.kind == 'q') { fprintf(stderr, "fe9-ctl: read %u quit\n", n); ctlWritePos(n); fflush(NULL); _exit(0); }
@@ -887,7 +890,7 @@ uint32_t PADRead(void* statusv) {
     /* the mod menu (and the Advanced View / rewind windows) take the controller while open, the
        game gets nothing then (gamemenu.cpp) */
     if (fe9_gamemenu_pad) fe9_gamemenu_pad(&st[0]);
-    if (fe9_restart_title_start()) st[0].button |= 0x1000;   /* a checkpoint chosen on the title screen */
+    st[0].button |= (uint16_t)fe9_restart_buttons();   /* a checkpoint is being loaded */
     /* FE9_PAD_LOG=FILE: "N MASK" whenever controller 1's buttons change (N in the pad clock): the
        input of a state-tied run, replayed on Dolphin by tools/port/dolphin_ref.py */
     static FILE* padLog = getenv("FE9_PAD_LOG") ? fopen(getenv("FE9_PAD_LOG"), "w") : nullptr;

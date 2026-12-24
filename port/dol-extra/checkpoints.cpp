@@ -310,7 +310,7 @@ bool fe9_checkpoint_load(int i) {
     if (err.empty() && !fn_80019F04(c.chapter)) err = "unknown chapter";
     if (err.empty()) {
         fe9_save_to_host(&d[kHead], kSlotAt, kSlot);
-        if (h32(&d[kHead + 0x40]) != 0x4645384Au || !(fe9_checkpoint_ready() ? fe9_restart_from_slot(&d[kHead], kSlot) : fe9_restart_title_slot(&d[kHead], kSlot))) err = "not possible now";
+        if (h32(&d[kHead + 0x40]) != 0x4645384Au || !(fe9_restart_anywhere() ? fe9_restart_from_slot(&d[kHead], kSlot) : fe9_restart_title_slot(&d[kHead], kSlot))) err = "not possible now";
     }
     if (!err.empty()) {
         fprintf(stderr, "fe9-checkpoint: %s not loaded: %s\n", gList[i].path.c_str(), err.c_str());
@@ -369,7 +369,7 @@ int fe9_checkpoints_enabled(void) { return fe9_setting_bool("checkpoints.enabled
 int fe9_checkpoint_capturing(void) { return gCapturing; }
 /* the free cursor of the player phase ran in the last frames and the map is not being left */
 int fe9_checkpoint_ready(void) { return gFrame - gCursorFrame <= 2 && gCursorFrame && !fe9_restart_pending(); }
-int fe9_checkpoint_can_load(void) { return fe9_checkpoint_ready() || fe9_restart_title_ready(); }
+int fe9_checkpoint_can_load(void) { return fe9_restart_anywhere() || fe9_restart_title_ready(); }
 void fe9_checkpoint_frame(void) { gFrame++; }
 void fe9_checkpoint_cursor(void) {
     gCursorFrame = gFrame;
