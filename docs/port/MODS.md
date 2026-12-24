@@ -251,6 +251,11 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   script engine is left as its `ret` does (`unwindScript`; without it the next script went on with the old one and the
   game crashed), and the map goes as at the end of E_BMapMain. Not possible while a chapter's map is not in memory
   (between chapters, the chapter save menu, the ending): a line at the top says so.
+- **Tutorial demonstrations** (after "Use the tutorials?" and from the map menu's Guide) run on a map, units and an
+  event script of their own, the chapter's script sleeps behind it. Leaving one also drops that script and wakes the
+  chapter's (`endDemo`, restart.cpp); without it the script list ran in circles and the game hung at the next event.
+  The demonstration's own free cursor counts for nothing: no checkpoint, rewind point or restart from it
+  (`fe9_tutorial_demo`).
 - The map stayed black after a load when frames were left out (busy computer): the fader ignored the fade-in while the
   fade to black still ran. The map now waits for it, and loading a slot ends it (`endFadeOut`, restart.cpp).
 - The page shows the settings of Rewind only while Rewind is on; "Random numbers" stays while either is on.
