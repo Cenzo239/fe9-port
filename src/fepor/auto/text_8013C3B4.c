@@ -1161,7 +1161,11 @@ extern "C" void fn_8013C600(void *arg0, void *arg1) {
 }
 #pragma pop
 #pragma cplusplus on
+#if TARGET_PC
+extern "C" void fn_8013C814(void *arg0, void *fe9_r4) {
+#else
 extern "C" void fn_8013C814(void *arg0) {
+#endif
     struct Outer {
         u8 pad[4];
         virtual s32 v0() = 0;
@@ -1231,7 +1235,13 @@ extern "C" void fn_8013C814(void *arg0) {
 
     self = (Outer *)arg0;
     v36v = 0;
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl); fn_8013CA68 takes the
+                 fade and the size from it. Without it the Yes / No windows are invisible on Windows, where the
+                 second argument's register (rdx) is overwritten by the vtable lookup */
+    fe9_vcall<void>(arg0, 0x4, 0xA4, fe9_r4);
+#else
     self->v39();
+#endif
     if (*(u32 *)((u8 *)self + 0x20) != 0) {
         ptr = fn_8000E0E4(*(void **)((u8 *)self + 0x20));
     } else {

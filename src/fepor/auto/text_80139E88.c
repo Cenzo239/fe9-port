@@ -1088,7 +1088,11 @@ extern "C" void fn_8013A39C(void *self, void *other) {
 
 #pragma cplusplus on
 #pragma use_lmw_stmw on
+#if TARGET_PC /* the menu, a pointer: whole register, not s32 */
+extern "C" void fn_8013A5A0(void *arg0, void *arg1) {
+#else
 extern "C" void fn_8013A5A0(void *arg0, s32 arg1) {
+#endif
     struct Obj {
         virtual void v0()=0; virtual void v1()=0; virtual void v2()=0;
         virtual void v3(s32)=0; virtual void v4()=0; virtual void v5()=0;
@@ -1138,10 +1142,18 @@ extern "C" void fn_8013A5A0(void *arg0, s32 arg1) {
     s32 visible;
     s16 sign;
     self=(u8 *)arg0;
+#if TARGET_PC
+    arg=(s32)(uintptr_t)arg1;
+#else
     arg=arg1;
+#endif
     Pair p[2];
     s16 *rect;
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl; the callee reads it), WIN64_ABI.md */
+    fe9_vcall<void>((void *)self, 0x0, 0x4C, arg1);
+#else
     ((Obj *)self)->v17();
+#endif
     ((Obj *)self)->v3(arg);
     rect=(s16 *)(self+0x66);
     s16 h=((Obj *)self)->a18-((Obj *)self)->a14;

@@ -367,6 +367,19 @@ vtables (`lbl_8028DED0` ...). It belongs to another hierarchy: those vtables are
   `tools/port/host_build.sh --aurora .../deps/aurora --no-tu -j 4` (TUs from
   `host_tu.py check -j 4`) builds with 0 errors.
 
+## Virtual calls that drop an argument (Yes / No windows)
+
+The console often leaves an incoming argument in r4 for a virtual call, and the matching C calls
+the virtual without it. On arm64 the value survives in x1 by luck. On x86-64 (Linux and Windows)
+the vtable lookup overwrites the register. `fn_8013C814` lost the menu this way: `fn_8013CA68`
+read the fade from a wrong address, got 0, and "Begin now? Yes / No" was never visible.
+
+The host C must pass the value: `fe9_vcall<void>(obj, vptrOff, slot, fe9_r4)` under `TARGET_PC`.
+All virtual calls were compared with the asm (registers untouched before the `bctrl`, and read by
+the callee at that slot, also when the callee only hands them on). Fixed: `fn_8013C814`,
+`fn_801FF50C`, `fn_80201778`, `fn_8013D2E0`, `fn_8017AF30`, `fn_8013A5A0`. Direct calls are
+covered by `tools/port/passthru.py`. A Mac test does not show this kind of mistake.
+
 ## For the Windows build
 
 - `include/fepor/common.h`, `include/fepor_new/common.h` and `include/libc/stdint.h` declare
