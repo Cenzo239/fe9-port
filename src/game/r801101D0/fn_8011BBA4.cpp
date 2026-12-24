@@ -16,7 +16,11 @@ void fn_80176888(const char *, A *, f32, f32);
 u8 fn_801E3620(void *);
 s32 fn_8011BBA4(void *self, A *a, B *b) {
     if (b->x39 == 2) {
+#if TARGET_PC /* r4 (the menu) passes through to this virtual, see WIN64_ABI.md */
+        s32 gx = fe9_vcall<s16>((void *)a->x3c, 0x4, 0x5C, (void *)a); f32 x = gx + b->x30;
+#else
         s32 gx = (s16)a->x3c->GetX(); f32 x = gx + b->x30;
+#endif
         s32 gy = (s16)a->x3c->GetY(); f32 y = gy + b->x32;
         if (lbl_80330708.x10 > 0x1f) {
             fn_80176888(lbl_80274508 + 0x398, a, x, y);

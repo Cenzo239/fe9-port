@@ -19,6 +19,20 @@
 static inline void* fe9_vslot(uint32_t vt, unsigned slot) {
     return fe9_p32(*(const uint32_t*)((const char*)fe9_p32(vt) + slot));
 }
+/* -DFE9_VCALL_POISON (test build on arm64): fills x1..x7 before every virtual call, so an
+   argument the C forgot to pass arrives as a bad pointer instead of the caller's leftover value.
+   The first two instructions name the slot and the number of integer arguments after `this`,
+   for tools/port/vcallargs.py (docs/port/WIN64_ABI.md, "Virtual calls that drop an argument") */
+#if defined(FE9_VCALL_POISON) && defined(__aarch64__)
+#define FE9_VINLINE static inline __attribute__((always_inline))
+#define FE9_VPOISON(slot, n) __asm__ volatile( \
+    "movz x1, #%0\n movz x1, #%1\n movz x1, #0x5a5a, lsl #48\n movk x1, #0x5a5a\n" \
+    "mov x2, x1\n mov x3, x1\n mov x4, x1\n mov x5, x1\n mov x6, x1\n mov x7, x1" \
+    :: "i"(slot), "i"(n) : "x1", "x2", "x3", "x4", "x5", "x6", "x7")
+#else
+#define FE9_VINLINE static inline
+#define FE9_VPOISON(slot, n) ((void)0)
+#endif
 #ifdef __cplusplus
 /* classes that stand for a scalar result (returned in r3 / f1 on the console) */
 template <class R> struct fe9_vret_inreg { static const bool v = false; };
@@ -49,19 +63,24 @@ static inline auto fe9_vabi(A& x) {
     if constexpr (__is_class(A) && !fe9_varg_inreg<A>::v) return (const void*)&x;
     else return x;
 }
+/* integer registers the arguments take */
+template <class... A> struct fe9_vints { static const int n = 0; };
+template <class A, class... B> struct fe9_vints<A, B...> {
+    static const int n = !(__is_floating_point(A) || __is_same(A, bef32)) + fe9_vints<B...>::n;
+};
 template <class R, class T, class... A>
-static inline R fe9_vcall(T* obj, unsigned vptrOff, unsigned slot, A... a) {
+FE9_VINLINE R fe9_vcall(T* obj, unsigned vptrOff, unsigned slot, A... a) {
     uint32_t vt = *(const uint32_t*)((const char*)obj + vptrOff);
-    return ((R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot))(obj, fe9_vabi(a)...);
+    { auto fe9_f = (R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot); FE9_VPOISON(slot, fe9_vints<A...>::n); return fe9_f(obj, fe9_vabi(a)...); }
 }
 /* same, with the vptr word passed directly (classes converted by tools/port/vconv.py
    declare it as the member `fe9_vt` at the MWCC position) */
 template <class R, class T, class... A>
-static inline R fe9_vcall_vt(T* obj, uint32_t vt, unsigned slot, A... a) {
+FE9_VINLINE R fe9_vcall_vt(T* obj, uint32_t vt, unsigned slot, A... a) {
     if constexpr (__is_pointer(R)) {
         /* the implementation may be declared with a 32-bit result (u32 / int holding a Wii-layout
            pointer, e.g. fn_80024E80): a value without the upper half is a window offset */
-        uintptr_t r = ((uintptr_t(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot))(obj, fe9_vabi(a)...);
+        auto fe9_f = (uintptr_t(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot); FE9_VPOISON(slot, fe9_vints<A...>::n); uintptr_t r = fe9_f(obj, fe9_vabi(a)...);
         /* (an s32 result may also come back sign-extended: 0xFFFFFFFF8xxxxxxx) */
         if ((r >> 32 == 0 || r >> 32 == 0xFFFFFFFFu) && (uint32_t)r >= 0x10000) return (R)fe9_p32((uint32_t)r);
         return (R)r;
@@ -71,13 +90,13 @@ static inline R fe9_vcall_vt(T* obj, uint32_t vt, unsigned slot, A... a) {
            the scalar wrappers (ptr32, pp32, i32ret, be32 ...) stand for values returned in r3 */
         if constexpr (!fe9_vret_inreg<R>::v) {
             alignas(R) unsigned char fe9_r[sizeof(R)];
-            ((void (*)(void*, T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot))(fe9_r, obj, fe9_vabi(a)...);
+            { auto fe9_f = (void (*)(void*, T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot); FE9_VPOISON(slot, fe9_vints<A...>::n + 1); fe9_f(fe9_r, obj, fe9_vabi(a)...); }
             return *(R*)fe9_r;
         } else {
-            return ((R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot))(obj, fe9_vabi(a)...);
+            { auto fe9_f = (R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot); FE9_VPOISON(slot, fe9_vints<A...>::n); return fe9_f(obj, fe9_vabi(a)...); }
         }
     } else {
-        return ((R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot))(obj, fe9_vabi(a)...);
+        { auto fe9_f = (R(*)(T*, decltype(fe9_vabi(a))...))fe9_vslot(vt, slot); FE9_VPOISON(slot, fe9_vints<A...>::n); return fe9_f(obj, fe9_vabi(a)...); }
     }
 }
 #endif

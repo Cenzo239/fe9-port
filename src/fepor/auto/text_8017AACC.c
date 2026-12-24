@@ -15254,7 +15254,11 @@ extern "C" void fn_8017AF30(void *arg0, void *arg1) {
 
     self = (Obj *)arg0;
     other = arg1;
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl; the callee reads it), WIN64_ABI.md */
+    fe9_vcall<void>((void *)self, 0x0, 0x40, other);
+#else
     self->v40();
+#endif
     y_off = (s16)(((s16)(self->unkE - self->unkA) - 0x108) >> 1);
     switch (self->unk54) {
     case 1:

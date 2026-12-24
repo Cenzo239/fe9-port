@@ -367,6 +367,33 @@ vtables (`lbl_8028DED0` ...). It belongs to another hierarchy: those vtables are
   `tools/port/host_build.sh --aurora .../deps/aurora --no-tu -j 4` (TUs from
   `host_tu.py check -j 4`) builds with 0 errors.
 
+## Virtual calls that drop an argument (Yes / No windows)
+
+The console often leaves an incoming argument in r4 for a virtual call, and the matching C calls
+the virtual without it. On arm64 the value survives in x1 by luck. On x86-64 (Linux and Windows)
+the vtable lookup overwrites the register. `fn_8013C814` lost the menu this way: `fn_8013CA68`
+read the fade from a wrong address, got 0, and "Begin now? Yes / No" was never visible.
+
+The item lists had the same fault: `fn_801439F0` / `fn_801435E0` ask slot 0x38 for the tab of an
+item without passing the item, so on x86-64 every item of the convoy and of Antiques sat in one tab.
+
+The host C must pass the value: `fe9_vcall<void>(obj, vptrOff, slot, fe9_r4)` under `TARGET_PC`
+(`fe9_i2p(v)` for a pointer the C holds in 32 bits). Fixed: `fn_8013C814`, `fn_801FF50C`,
+`fn_80201778`, `fn_8013D2E0`, `fn_8017AF30`, `fn_8013A5A0`, `fn_801439F0`, `fn_801435E0`,
+`fn_8011BBA4`, `fn_8016ACA8`, `fn_80127F8C` (the last three: window sizes that depend on the menu).
+
+A normal Mac test does not show this kind of mistake. Two checks do:
+
+- **At run time:** `-DCMAKE_CXX_FLAGS=-DFE9_VCALL_POISON` (own build folder, `vcall.h`) fills the
+  argument registers with a bad pointer before every virtual call. Run `regress.sh` with
+  `FE9_REGRESS_BIN` on that build: a dropped pointer argument crashes at 0x5a5a000000005a5a.
+- **Static:** `tools/port/vcallargs.py` compares the argument counts in that binary with the asm.
+  Read every hit by hand, also those with a low share of callees that read the register. The first
+  version of this fix skipped them as noise and missed the item tabs. Harmless kinds: r4 is the
+  object itself, a leftover base address of a float load, or stale after an earlier call or loop turn.
+
+Direct calls: `tools/port/passthru.py`.
+
 ## For the Windows build
 
 - `include/fepor/common.h`, `include/fepor_new/common.h` and `include/libc/stdint.h` declare

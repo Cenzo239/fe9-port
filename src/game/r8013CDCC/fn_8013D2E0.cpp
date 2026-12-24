@@ -80,7 +80,11 @@ static inline bool isBlocked_8013D2E0() {
 
 extern "C" void fn_8013D2E0(Win_8013D2E0 *arg0, Menu_8013D2E0 *arg1) {
     s32 count = arg1->count;
+#if TARGET_PC /* r4 (the menu) passes through to this virtual (asm: r4 untouched before the bctrl; the callee reads it), WIN64_ABI.md */
+    s16 rows = fe9_vcall<s16>((void *)arg0, 0x4, 0x8C, (void *)arg1);
+#else
     s16 rows = arg0->v8C();
+#endif
     s16 cols = arg0->v90();
     s16 col;
     s16 row = arg1->cur / cols;
