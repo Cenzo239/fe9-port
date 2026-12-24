@@ -89,14 +89,14 @@ enum Ctl {
     C_SUP, C_SDOWN, C_SLEFT, C_SRIGHT,
     C_CUP, C_CDOWN, C_CLEFT, C_CRIGHT,
     C_FULLSCREEN, C_TURBO, C_MENU, C_REWIND, C_DANGER,
-    C_CAMUP, C_CAMDOWN, C_CAMLEFT, C_CAMRIGHT, C_COUNT
+    C_CAMUP, C_CAMDOWN, C_CAMLEFT, C_CAMRIGHT, C_CPSAVE, C_CPLOAD, C_COUNT
 };
 const char* const kCtlName[C_COUNT] = {
     "a", "b", "x", "y", "z", "l", "r", "start",
     "dpad_up", "dpad_down", "dpad_left", "dpad_right",
     "stick_up", "stick_down", "stick_left", "stick_right",
     "c_up", "c_down", "c_left", "c_right", "fullscreen", "turbo", "menu", "rewind", "danger",
-    "cam_up", "cam_down", "cam_left", "cam_right"};
+    "cam_up", "cam_down", "cam_left", "cam_right", "checkpoint_save", "checkpoint_load"};
 const uint16_t kCtlBit[C_COUNT] = {0x0100, 0x0200, 0x0400, 0x0800, 0x0010, 0x0040, 0x0020, 0x1000,
                                    0x0008, 0x0004, 0x0001, 0x0002};
 /* defaults: WASD for the left hand, Return / Escape as in PC menus, controller by letter */
@@ -108,7 +108,7 @@ const char* const kDefault[C_COUNT] = {
     "W, lefty-", "S, lefty+", "A, leftx-", "D, leftx+",
     "I, righty-", "K, righty+", "J, rightx-", "L, rightx+",
     "F11", "Tab, rightstick", "F1, back", "R, leftstick", "V, leftshoulder",
-    "Up", "Down", "Left", "Right"};
+    "Up", "Down", "Left", "Right", "F5", "F9"};   /* no free button on a usual controller */
 /* the keys before 2026-12-22 (Dolphin's GameCube defaults): a file with exactly these moves on */
 const char* const kOldKeys[C_CAMUP] = {
     "X, Space", "Z, Backspace", "C", "S", "D", "Q", "W", "Return", "T", "G", "F", "H",
@@ -581,6 +581,8 @@ void applySims(Raw& r, uint32_t n) {
     for (const Sim& s : gSims) {
         if (n < s.from || n >= s.from + s.count) continue;
         if (n == s.from) fprintf(stderr, "fe9-input: sim %s for %u reads (read %u)\n", s.name.c_str(), s.count, n);
+        /* port keys are read from the devices (evaluateActions): these two also work in tests */
+        if (int c = n == s.from ? userOf(s.in) : -1; c == C_CPSAVE || c == C_CPLOAD) fe9_checkpoint_key(c == C_CPLOAD);
         if (s.in.kind == In::Key) r.key[s.in.code] = true;
         else if (s.in.kind == In::Btn) r.btn[s.in.code] = true;
         else if (s.in.kind == In::Mouse) r.mouse[s.in.code] = true;
@@ -663,6 +665,12 @@ void evaluateActions(const Raw& r) {
     bool rw = ctl(r, C_REWIND) > 0.5f;
     if (rw && !rewindHeld) fe9_mods_rewind_key();
     rewindHeld = rw;
+    static bool cpHeld[2];
+    for (int i = 0; i < 2; i++) {
+        bool h = ctl(r, i ? C_CPLOAD : C_CPSAVE) > 0.5f;
+        if (h && !cpHeld[i]) fe9_checkpoint_key(i);
+        cpHeld[i] = h;
+    }
     static bool dangerHeld;
     bool dz = ctl(r, C_DANGER) > 0.5f;
     if (dz && !dangerHeld) fe9_mods_danger_key();
@@ -1031,11 +1039,13 @@ const struct { const char *label, *help; } kShow[C_COUNT] = {
     {"Camera up", "Moves the camera on the map; in menus it moves the cursor."},
     {"Camera down", "Moves the camera on the map; in menus it moves the cursor."},
     {"Camera left", "Moves the camera on the map; in menus it moves the cursor."},
-    {"Camera right", "Moves the camera on the map; in menus it moves the cursor."}};
+    {"Camera right", "Moves the camera on the map; in menus it moves the cursor."},
+    {"Save checkpoint", "Saves a new checkpoint. Needs Checkpoints and its shortcuts on (page Rewind and Checkpoints)."},
+    {"Load newest checkpoint", "Loads at once, without asking. Needs Checkpoints and its shortcuts on (page Rewind and Checkpoints)."}};
 /* the page's order: what is used most comes first */
 const int kOrder[C_COUNT] = {
     C_A, C_B, C_X, C_Y, C_Z, C_START, C_L, C_R, C_SUP, C_SDOWN, C_SLEFT, C_SRIGHT, C_CAMUP, C_CAMDOWN, C_CAMLEFT, C_CAMRIGHT,
-    C_TURBO, C_REWIND, C_DANGER, C_MENU, C_FULLSCREEN, C_DUP, C_DDOWN, C_DLEFT, C_DRIGHT, C_CUP, C_CDOWN, C_CLEFT, C_CRIGHT};
+    C_TURBO, C_REWIND, C_CPSAVE, C_CPLOAD, C_DANGER, C_MENU, C_FULLSCREEN, C_DUP, C_DDOWN, C_DLEFT, C_DRIGHT, C_CUP, C_CDOWN, C_CLEFT, C_CRIGHT};
 
 /* an input as words for the player (gMtx held) */
 std::string inLabel(const In& in) {
@@ -1125,6 +1135,31 @@ int capture(const Raw& r) {
 }
 }  // namespace
 
+/* a control with its inputs; Confirm opens "Change Control" (gMtx held) */
+static GRow controlRow(int c) {
+    GRow g = grow_section(kShow[c].label, "Change Control", "");
+    g.names = {gBind[c].empty() ? "-" : labels(gBind[c])};
+    g.help = std::string(kShow[c].help) + " Now: " + g.names[0] + ".";
+    auto open = g.act;
+    g.act = [c, open] {
+        {
+            std::lock_guard lk2{gMtx};
+            gEdit = c;
+            gCapNote.clear();
+        }
+        open();
+        fe9_gamemenu_select(kAddRow);
+    };
+    return g;
+}
+GRow fe9_input_control_row(const char* action) {   /* the same row on another page */
+    std::lock_guard lk{gMtx};
+    loadBindings();
+    int c = 0;
+    while (c < C_COUNT - 1 && strcmp(kCtlName[c], action) != 0) c++;
+    return controlRow(c);
+}
+
 /* game-styled menu, page Controls: every control with its inputs; Confirm opens "Change Control" */
 void fe9_rows_controls(GRows& r) {
     r.push_back(grow_choice("Arrow keys (map)", "input.arrows", {"camera", "cursor"}, {"Camera", "Cursor"},
@@ -1132,22 +1167,7 @@ void fe9_rows_controls(GRows& r) {
                             "cursor. In menus they always move the cursor.", "camera"));
     std::lock_guard lk{gMtx};
     loadBindings();
-    for (int c : kOrder) {
-        GRow g = grow_section(kShow[c].label, "Change Control", "");
-        g.names = {gBind[c].empty() ? "-" : labels(gBind[c])};
-        g.help = std::string(kShow[c].help) + " Now: " + g.names[0] + ".";
-        auto open = g.act;
-        g.act = [c, open] {
-            {
-                std::lock_guard lk2{gMtx};
-                gEdit = c;
-                gCapNote.clear();
-            }
-            open();
-            fe9_gamemenu_select(kAddRow);
-        };
-        r.push_back(g);
-    }
+    for (int c : kOrder) r.push_back(controlRow(c));
     GRow t;
     t.kind = GRow::Toggle;
     t.label = "Nintendo layout by label";

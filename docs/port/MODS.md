@@ -227,6 +227,10 @@ goes back a few actions and is counted; checkpoints are files, as many as wanted
   new folder "Path of Radiance Checkpoints <date>") and "Import Checkpoints..." (several files; own
   checkpoints are never replaced, one that is already there is not added twice, damaged files are
   named) and "Delete All Checkpoints..." (asks No / Yes). Also in the Advanced View.
+- **Shortcuts** (`checkpoints.keys`, default on while Checkpoints is on): F5 saves a new checkpoint, F9 loads the
+  newest at once, without asking (input.ini `checkpoint_save`, `checkpoint_load`; no controller button by default, as
+  none is free). Changed on the page Controls or from the checkpoint page. A line at the top says for 3 s what
+  happened, or that it is not possible now (`fe9_gamemenu_notice`). Tests: FE9_PAD_CTL `key F5`, `key F9`.
 - **What is saved**: the game's own suspend slot (`fn_801E047C`), written into a card file in memory
   that never reaches the card; the memory card and the one Suspend on it stay as they are. Beside it
   the random numbers (put back unless `rewind.rng` = new). Slot and header are in the memory card's

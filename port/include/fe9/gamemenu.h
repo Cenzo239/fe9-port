@@ -70,6 +70,9 @@ void fe9_rows_restart(GRows& r);
 void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);
 void fe9_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
+GRow fe9_input_control_row(const char* action);   /* a row of the page Controls, for another page */
+void fe9_checkpoint_key(int load);    /* checkpointmenu.cpp: a shortcut was pressed, 0 save, 1 load newest (any thread) */
+void fe9_gamemenu_notice(const std::string& text);   /* game thread: a line at the top of the picture for 3 s */
 void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */
 void fe9_rows_updates(GRows& r);    /* update.cpp */
 void fe9_saves_menu(void);           /* savetransfer.cpp: the Advanced View part */

@@ -44,6 +44,7 @@
 #include <imgui_internal.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_timer.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1421,6 +1422,29 @@ static void titleHint(int drawUi) {
     gRec = nullptr;
 }
 
+/* a short message without a window ("Checkpoint saved"), 3 s of real time */
+static std::string sNotice;
+static uint64_t sNoticeUntil;
+extern "C++" void fe9_gamemenu_notice(const std::string& t) {
+    sNotice = toGame(t.c_str());
+    sNoticeUntil = SDL_GetTicks() + 3000;
+}
+static void drawNotice(int drawUi) {
+    if (SDL_GetTicks() >= sNoticeUntil) return;
+    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
+    gRec = std::make_shared<Frame>();
+    View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
+    gRec->picW = v.picW;
+    const float sc = 0.95f, w = std::min(textW(sNotice, sc) + 36, v.picW - 16), h = gFont.lineH * sc + 12, x = (v.picW - w) * 0.5f, y = 22;
+    cmdRect(x, y, x + w, y + h, IM_COL32(40, 6, 22, 225));
+    cmdRect(x, y, x + w, y + 1, kLine);
+    cmdRect(x, y + h - 1, x + w, y + h, kLine);
+    text(x + 18, y + 6, sc, ellipsize(sNotice, sc, w - 36), kWhite);
+    if (drawUi) emitImGui(*gRec);
+    gLast = gRec;   /* screenshots */
+    gRec = nullptr;
+}
+
 /* pictures of list entries (PNG data from the owner of the list), kept once loaded; without one
    the entry stays empty until fe9_gamemenu_picture_changed */
 static std::map<std::string, Tex> sCardPictures;
@@ -1604,7 +1628,7 @@ void fe9_gamemenu_frame(int drawUi) {
     gWasOpen = open;
     if (!open || gClassic) {
         gLast = nullptr;
-        if (!open) titleHint(drawUi);
+        if (!open) titleHint(drawUi), drawNotice(drawUi);
         return;
     }
     if (!gArt.loaded || gArt.sig != texSignature()) loadArt();

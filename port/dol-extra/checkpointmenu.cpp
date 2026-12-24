@@ -35,6 +35,7 @@ enum View { LIST, ENTRY, OVERWRITE, DELETE_, DELETE_ALL };
 std::atomic<bool> gWant{false}, gOpen{false};
 std::atomic<bool> gLoadFirst{false};   /* from the mod menu's "Load Checkpoint...": the newest one selected */
 std::atomic<bool> gWantAll{false};     /* the mod menu's "Delete All Checkpoints...": ask, wherever the game is */
+std::atomic<int> gKey{-1};             /* a shortcut: 0 save, 1 load the newest */
 std::atomic<bool> gSaveNow{false};     /* the mod menu's "Save New Checkpoint" */
 
 /* ---- export / import */
@@ -301,6 +302,32 @@ void fe9_checkpoint_take_picture(const std::string& path) {
     fe9_gfx_request_picture(path, pictureTaken);
 }
 
+static bool keysOn() { return fe9_checkpoints_enabled() && fe9_setting_bool("checkpoints.keys", 1); }
+void fe9_checkpoint_key(int load) {
+    if (keysOn() && !gOpen.load() && !fe9_mods_settings_open()) gKey = load;
+}
+/* the shortcuts say what happened: no window is open that could */
+static void shortcut(int load) {
+    bool ok = false;
+    std::string say;
+    if (load) {
+        const bool any = !fe9_checkpoints(true).empty();
+        ok = any && fe9_checkpoint_can_load() && fe9_checkpoint_load(0);
+        say = ok ? "Loading " + fe9_checkpoint_label(fe9_checkpoints()[0]) : !any ? "No checkpoint yet"
+              : fe9_checkpoint_can_load() ? "The checkpoint could not be loaded"
+                                          : "Can't load now: only in your own turn, with no menu open";
+    } else {
+        const bool can = fe9_checkpoint_ready();
+        int i = can ? fe9_checkpoint_save(-1) : -1;
+        ok = i >= 0;
+        say = ok ? "Checkpoint saved: " + fe9_checkpoint_label(fe9_checkpoints()[i])
+              : can ? "The checkpoint could not be saved" : "Can't save now: only in your own turn, with no menu open";
+    }
+    fe9_gamemenu_notice(say);
+    fprintf(stderr, "fe9-checkpoint: shortcut: %s\n", say.c_str());
+    sound(ok ? "SFX_SYS_SELECT1" : "SFX_SYS_MISS1");
+}
+
 /* mod menu page "Rewind and Checkpoints", below the rewind rows (mods.cpp) */
 void fe9_rows_checkpoints(GRows& r) {
     r.push_back(grow_toggle("Checkpoints", "checkpoints.enabled",
@@ -328,6 +355,12 @@ void fe9_rows_checkpoints(GRows& r) {
     }, "Closes this menu and asks before anything is deleted. A single one is deleted in the list (Load Checkpoint).");
     da.enabled = !gBusy && n > 0;
     r.push_back(da);
+    r.push_back(grow_toggle("Shortcuts", "checkpoints.keys",
+                            "One key saves a checkpoint, another one loads the newest at once, without asking.", true));
+    if (keysOn()) {
+        r.push_back(fe9_input_control_row("checkpoint_save"));
+        r.push_back(fe9_input_control_row("checkpoint_load"));
+    }
     /* the dialog's result goes last: a line above the entries would move the selection */
     if (gBusy) r.push_back(grow_info("A dialog is open (it may be behind the game window).", true));
     else if (!gStatus.empty()) r.push_back(grow_info(gStatus, gStatusWarn));
@@ -336,6 +369,8 @@ void fe9_rows_checkpoints(GRows& r) {
 /* Advanced View (mods.cpp), below its switch */
 void fe9_checkpoint_menu(void) {
     if (!fe9_checkpoints_enabled()) return;
+    bool keys = keysOn();
+    if (ImGui::Checkbox("Shortcuts: save a checkpoint, load the newest (keys: page Controls)", &keys)) fe9_setting_set("checkpoints.keys", keys ? "on" : "off");
     ImGui::BeginDisabled(!fe9_checkpoint_ready());
     if (ImGui::Button("Save new checkpoint")) gSaveNow = true;
     ImGui::EndDisabled();
@@ -356,6 +391,7 @@ void fe9_checkpoint_menu(void) {
     if (!gStatus.empty()) ImGui::TextWrapped("%s", gStatus.c_str());
 }
 void fe9_checkpoint_files_frame(int frame) {
+    if (int k = gKey.exchange(-1); k >= 0) shortcut(k);
     if (gSaveNow.exchange(false)) {
         int i = fe9_checkpoint_save(-1);
         if (i >= 0) setStatus("Saved: " + fe9_checkpoint_label(fe9_checkpoints()[i]), false);
