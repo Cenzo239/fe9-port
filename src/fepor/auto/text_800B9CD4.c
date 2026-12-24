@@ -1,6 +1,11 @@
 // Cut from fepor-decomp unit auto__text_800AE5A8.c (tools/cut_fepor.py).
 /* Functions from 0x800AD24C to 0x800C3F18, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC /* as src/game/mem1_end.h (not on this unit's include path) */
+#define MEM1_END 0x83800000U
+#else
+#define MEM1_END 0x81800000U
+#endif
 static inline void Sound_InitReverbParams(u8 *p) {
 extern f32 lbl_80369CB0,lbl_80369CD8,lbl_80369CDC,lbl_80369CE0,lbl_80369CE4,lbl_80369CE8,lbl_80369CEC;
 void fn_80263CF0(void *);
@@ -771,7 +776,7 @@ s32 fn_800B9CD4(u32 name, s32 x, s32 y, s32 frames, u32 arg4, f32 scale) {
     f32 f29;
     f32 f28;
 
-    if ((name < 0x80000000U) || (name >= 0x81800000U)) {
+    if ((name < 0x80000000U) || (name >= MEM1_END)) {
         return 0;
     }
 

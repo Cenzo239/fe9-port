@@ -1,10 +1,11 @@
 #include "m2c_prelude.h"
+#include "mem1_end.h"
 u32 fn_801CF760(char *);
 M2C_UNK fn_801D0200();
 extern s32 lbl_80367110;
 
 s32 fn_800B9548(u32 arg0) {
-    if ((arg0 < 0x80000000U) || (arg0 >= 0x81800000U)) {
+    if ((arg0 < 0x80000000U) || (arg0 >= MEM1_END)) {
         return 0;
     }
     if (lbl_80367110 & 1) {

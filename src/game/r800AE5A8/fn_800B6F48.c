@@ -1,4 +1,5 @@
 #include "m2c_prelude.h"
+#include "mem1_end.h"
 
 M2C_UNK fn_801E2594();
 extern u8 lbl_803682F0[0x8];
@@ -27,7 +28,7 @@ void fn_800B6FB8(s32 arg0) {
 }
 
 s32 fn_800B6FE4(u32 arg0) {
-    if ((arg0 < 0x80000000U) || (arg0 >= 0x81800000U)) {
+    if ((arg0 < 0x80000000U) || (arg0 >= MEM1_END)) {
         return 0;
     }
     fn_801EAABC(arg0, fn_800C0658());

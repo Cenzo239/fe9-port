@@ -1,4 +1,5 @@
 #include "m2c_prelude.h"
+#include "mem1_end.h"
 
 M2C_UNK fn_8008A290();
 s32 fn_800C0658();
@@ -29,7 +30,7 @@ s32 fn_800B8A28(u8 arg0, s32 arg1) {
 
 #pragma use_lmw_stmw on
 s32 fn_800B8A5C(s16 arg0, s16 arg1, u32 arg2, s32 arg3, s32 arg4) {
-    if ((arg2 < 0x80000000U) || (arg2 >= 0x81800000U)) {
+    if ((arg2 < 0x80000000U) || (arg2 >= MEM1_END)) {
         return 0;
     }
     fn_801C1D54(arg0, arg1, arg2, arg3, arg4, fn_800C0658());
@@ -49,7 +50,7 @@ s32 fn_800B8AFC(s8 arg0, s32 arg1) {
 
 #pragma use_lmw_stmw on
 s32 fn_800B8B24(s8 arg0, s16 arg1, s16 arg2, s16 arg3, u32 arg4, s32 arg5) {
-    if ((arg4 < 0x80000000U) || (arg4 >= 0x81800000U)) {
+    if ((arg4 < 0x80000000U) || (arg4 >= MEM1_END)) {
         return 0;
     }
     fn_801C1A18(arg0, arg1, arg2, arg3, arg4, arg5, fn_800C0658());
@@ -59,7 +60,7 @@ s32 fn_800B8B24(s8 arg0, s16 arg1, s16 arg2, s16 arg3, u32 arg4, s32 arg5) {
 
 #pragma use_lmw_stmw on
 s32 fn_800B8BA8(s16 arg0, s16 arg1, s16 arg2, u32 arg3, s32 arg4, s32 arg5, s32 arg6) {
-    if ((arg3 < 0x80000000U) || (arg3 >= 0x81800000U)) {
+    if ((arg3 < 0x80000000U) || (arg3 >= MEM1_END)) {
         return 0;
     }
     fn_801C1AC8(arg0, arg1, arg2, arg3, arg4, arg5, arg6, fn_800C0658());
@@ -69,7 +70,7 @@ s32 fn_800B8BA8(s16 arg0, s16 arg1, s16 arg2, u32 arg3, s32 arg4, s32 arg5, s32 
 
 #pragma use_lmw_stmw on
 s32 fn_800B8C34(s8 arg0, s16 arg1, s16 arg2, u32 arg3, s32 arg4) {
-    if ((arg3 < 0x80000000U) || (arg3 >= 0x81800000U)) {
+    if ((arg3 < 0x80000000U) || (arg3 >= MEM1_END)) {
         return 0;
     }
     fn_801C1BC0(arg0, arg1, arg2, arg3, arg4, fn_800C0658());
@@ -79,7 +80,7 @@ s32 fn_800B8C34(s8 arg0, s16 arg1, s16 arg2, u32 arg3, s32 arg4) {
 
 #pragma use_lmw_stmw on
 s32 fn_800B8CB0(s16 arg0, s16 arg1, u32 arg2, s32 arg3, s32 arg4, s32 arg5) {
-    if ((arg2 < 0x80000000U) || (arg2 >= 0x81800000U)) {
+    if ((arg2 < 0x80000000U) || (arg2 >= MEM1_END)) {
         return 0;
     }
     fn_801C1C64(arg0, arg1, arg2, arg3, arg4, arg5, fn_800C0658());
@@ -92,16 +93,16 @@ void fn_800B8D34(void) {
 }
 
 s32 fn_800B8D54(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
-    if ((arg0 < 0x80000000U) || (arg0 >= 0x81800000U)) {
+    if ((arg0 < 0x80000000U) || (arg0 >= MEM1_END)) {
         return 0;
     }
-    if ((arg1 < 0x80000000U) || (arg1 >= 0x81800000U)) {
+    if ((arg1 < 0x80000000U) || (arg1 >= MEM1_END)) {
         return 0;
     }
-    if ((arg2 < 0x80000000U) || (arg2 >= 0x81800000U)) {
+    if ((arg2 < 0x80000000U) || (arg2 >= MEM1_END)) {
         return 0;
     }
-    if ((arg3 < 0x80000000U) || (arg3 >= 0x81800000U)) {
+    if ((arg3 < 0x80000000U) || (arg3 >= MEM1_END)) {
         return 0;
     }
 #if TARGET_PC
@@ -114,13 +115,13 @@ s32 fn_800B8D54(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
 }
 
 s32 fn_800B8DE4(u32 arg0, u32 arg1, u32 arg2) {
-    if ((arg0 < 0x80000000U) || (arg0 >= 0x81800000U)) {
+    if ((arg0 < 0x80000000U) || (arg0 >= MEM1_END)) {
         return 0;
     }
-    if ((arg1 < 0x80000000U) || (arg1 >= 0x81800000U)) {
+    if ((arg1 < 0x80000000U) || (arg1 >= MEM1_END)) {
         return 0;
     }
-    if ((arg2 < 0x80000000U) || (arg2 >= 0x81800000U)) {
+    if ((arg2 < 0x80000000U) || (arg2 >= MEM1_END)) {
         return 0;
     }
 #if TARGET_PC
@@ -133,10 +134,10 @@ s32 fn_800B8DE4(u32 arg0, u32 arg1, u32 arg2) {
 }
 
 s32 fn_800B8E5C(u32 arg0, u32 arg1) {
-    if ((arg0 < 0x80000000U) || (arg0 >= 0x81800000U)) {
+    if ((arg0 < 0x80000000U) || (arg0 >= MEM1_END)) {
         return 0;
     }
-    if ((arg1 < 0x80000000U) || (arg1 >= 0x81800000U)) {
+    if ((arg1 < 0x80000000U) || (arg1 >= MEM1_END)) {
         return 0;
     }
 #if TARGET_PC

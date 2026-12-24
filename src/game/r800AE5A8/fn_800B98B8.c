@@ -1,4 +1,5 @@
 #include "m2c_prelude.h"
+#include "mem1_end.h"
 
 extern u32 lbl_80367110;
 extern u8 lbl_8028D1C4[];
@@ -11,7 +12,7 @@ void fn_80013874(void *);
 s32 fn_800B98B8(u32 str) {
     void *v;
     u8 *p;
-    if (str < 0x80000000 || str >= 0x81800000) return 0;
+    if (str < 0x80000000 || str >= MEM1_END) return 0;
     if (lbl_80367110 & 1) return 0;
     v = fn_801CF760(str);
     if (!v) return 0;
