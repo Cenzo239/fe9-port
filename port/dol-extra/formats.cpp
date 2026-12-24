@@ -28,12 +28,13 @@ void fe9_tpl_to_host(void* file) {
     *(uint32_t*)b = 0x0020AF30u;
     *(uint32_t*)(b + 4) = n;
     *(uint32_t*)(b + 8) = tab;
+    std::unordered_set<uint32_t> done;   /* images may share a header: convert it once */
     for (uint32_t q = 0; q < n; q++) {
         for (uint32_t e = 0; e < 2; e++) {
             uint8_t* ent = b + tab + q * 8 + e * 4;
             uint32_t off = fe9_ld32(ent);
             *(uint32_t*)ent = off;
-            if (!off) continue;
+            if (!off || !done.insert(off).second) continue;
             if (e == 0 && b[off + 0x23] == 0) {          /* image header */
                 *(uint16_t*)(b + off) = fe9_ld16(b + off);
                 *(uint16_t*)(b + off + 2) = fe9_ld16(b + off + 2);

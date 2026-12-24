@@ -591,7 +591,11 @@ extern "C" void fn_801BC784(void *panel);
 extern "C" void fn_801BC924(void *arg0) {
 void *fn_800C42D8(u32); void fn_801400F4(void *,void *);
 s32 strlen(const char *); void fn_800C96F8(void *,const void *,s32);
+#if TARGET_PC
+void fn_800381EC(void *,s32); s32 fn_8003B2D0(void *);
+#else
 void fn_800381EC(void *,s8); s32 fn_8003B2D0(void *);
+#endif
 void *fn_8013FF94(void *,s32,s32); u8 fn_8017D6D8(void *);
 void fn_801475FC(void *,s32); void fn_8000C070(void *,s32); void fn_8013FF00(void *,void *);
 extern u8 lbl_8028FDB0[],lbl_80292230[],lbl_80293C84[],lbl_80293C58[],lbl_8027C698[],lbl_802EF4C8[];

@@ -1078,12 +1078,18 @@ s32 fn_800D6F34(void);
 void fn_800D6FA4(void *arg0, void *name) {
     M2C_UNK fn_800C9B6C(M2C_UNK *, void *);
     M2C_UNK fn_800DC518(s32, M2C_UNK *, M2C_UNK);
+#if TARGET_PC
+    M2C_UNK sp8buf[3]; /* a string object: 12 bytes */
+#define sp8 (*sp8buf)
+#else
     M2C_UNK sp8;
+#endif
     
     fn_800C9B6C(&sp8, name);
     fn_800DC518(M2C_FIELD(arg0, s32 *, 0x424), &sp8, 0);
     fn_800C9A60(&sp8, -1);
 }
+#undef sp8
 
 #pragma cplusplus on
 extern "C" void fn_800D6FF0(void *arg0, s32 arg1, s32 arg2, s32 arg3) {

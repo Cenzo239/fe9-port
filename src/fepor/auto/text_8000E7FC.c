@@ -311,15 +311,15 @@ case 80:scale=lbl_80368BDC;scale2=scale;continue;
 case 53: { s32 val;
 
                                         val = Text_ReadHex(&str, 2);
-scale2=(f32)(u32)val*(0.015625f);continue;
+scale=(f32)(u32)val*(0.015625f);continue;
 }
-case 85:scale2=lbl_80368BDC;continue;
+case 85:scale=lbl_80368BDC;continue;
 case 54: { s32 val;
 
                                         val = Text_ReadHex(&str, 2);
-scale=(f32)(u32)val*(0.015625f);continue;
+scale2=(f32)(u32)val*(0.015625f);continue;
 }
-case 86:scale=lbl_80368BDC;continue;
+case 86:scale2=lbl_80368BDC;continue;
 case 38: { s32 val;
 
                                         val = Text_ReadHex(&str, 2);

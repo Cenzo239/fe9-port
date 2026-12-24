@@ -805,7 +805,11 @@ void fn_80251B70(void *arg0, u32 *arg1) {
         sv->unk204 = 0xC1 - lbl_8029FB7C[idx];
         sv->unk208 = env.hA;
         fn_80257C04(&sv->unk1E8);
+#if TARGET_PC
+        *(u32 *)((u8 *)sv + 0x118) |= 0x200; /* high word of the native 64-bit flags */
+#else
         sv->unk114 |= 0x200;
+#endif
     }
 }
 #pragma pop

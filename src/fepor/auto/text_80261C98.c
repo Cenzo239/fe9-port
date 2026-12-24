@@ -947,7 +947,12 @@ void fn_80261C6C(s32 arg0, s32 arg1);
 
 
 void fn_80261C98(u32 arg0, s16 *arg1, s16 *arg2) {
-f32 fn_80261398(f32); f32 fn_80261344(f32);
+f32 fn_80261398(f32);
+#if TARGET_PC /* defined as f64 (f32) */
+f64 fn_80261344(f32);
+#else
+f32 fn_80261344(f32);
+#endif
 extern f32 lbl_8036C354;
 f32 a,b,c; s16 x,y;
 a=2.0f-fn_80261398(lbl_8036C354*(f32)arg0/32000.0f);

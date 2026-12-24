@@ -555,7 +555,11 @@ s32 fn_80127918(void) {
     extern u8 lbl_802904AC[];
     void *var;
 
+#if TARGET_PC /* a 32-bit slot */
+    *(u32 *)&lbl_80367A68 = 0;
+#else
     lbl_80367A68 = 0;
+#endif
     var = fn_8000BCA4(lbl_80275048 + 0x467);
     if (var == NULL) {
         var = fn_8000BCA4(lbl_80275048 + 0x15B);

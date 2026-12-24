@@ -52,7 +52,7 @@ own use only. `-Release` makes the public zip without game data and mods: `RELEA
 | preemption | `SuspendThread` / `GetThreadContext`: a spinning game thread gets its rip pushed and continues in `fe9_win64_preempt_trampoline`; the layer's own code is in section `.fe9os` so it is never interrupted there; `timeBeginPeriod(1)` |
 | link | `host_link.py` reads COFF: duplicate strong definitions become undefined, COMDAT inline copies next to a strong definition become static; C++ initialisers (`.CRT$XCU`) are collected between the `.fe9$a` / `.fe9$z` markers of `host_main.cpp` |
 | POSIX gaps | `port/include/win` (dlfcn, execinfo, unistd: only on the runtime and graphics include paths) with `dol-extra/win_posix.cpp`: `dladdr` / `dlsym` from the executable's own COFF symbol table (lld keeps it; DbgHelp cannot read it next to DWARF), `backtrace`, `pread` |
-| math | the MSL kernels `__ieee754_pow/sqrt/fmod` go to double wrappers (`fe9_win_pow` ...): Win64 passes long double by reference |
+| math | the MSL kernels `__ieee754_pow/sqrt/fmod` go to double wrappers (`fe9_msl_pow` ... in `msl_host.cpp`, on all systems): Win64 passes long double by reference |
 | files | `rename` does not replace on Windows: card saves and settings use `MoveFileExA(MOVEFILE_REPLACE_EXISTING)` |
 | graphics | Aurora on Dawn, Direct3D 12 first, then Vulkan |
 | audio | SDL3 output (the Linux path) |

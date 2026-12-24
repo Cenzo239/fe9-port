@@ -19,8 +19,7 @@
 //    3 combs (1789, 1999, 2333 samples) -> 2 all-passes (433, 149) -> x0.3 -> one-pole
 //    damping -> all-pass (47 / 73 / 67); output = 0.6 * (mix * wet + (1 - mix) * input).
 //    The original's pre-delay pointer update writes to the wrong word (preDelayLine + 0x1B8),
-//    so its pre-delay is a one-sample delay; here it is the delay the parameter asks for (PoR
-//    sets it to 0 anyway).
+//    so its pre-delay is one sample, whatever the parameter asks for (PoR sets 0.1 s).
 //  * Chorus (kind 1): parameters from SND_AUX_CHORUS (0x90 base delay ms, 0x94 variation ms,
 //    0x98 period ms); a 3 x 160-sample history per channel read back through a 4-tap
 //    resampler (the game's own table rsmpTab12khz at 0x802A4590) whose step swings by the
@@ -30,8 +29,8 @@
 // Checked with a synthetic run of this code: ReverbHI impulse response decays at 40.8 dB/s for
 // time 1.5 s (RT60 1.47 s); chorus (10 ms, no variation) returns the input 162 samples later
 // (one 5 ms block + the filter's 2 samples; the AX adds another block), correlation 1.0000,
-// gain 1.000. In the scenes reached so far no voice sends to aux A/B (PB mixer control has
-// no aux bits), so the effects get silence.
+// gain 1.000. Most sound effects send to aux A (the reverb); nothing
+// sends to aux B.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -102,7 +101,7 @@ struct ReverbHI {
         crosstalk = ct;
         damping = damp < 0.05f ? 0.05f : damp;
         damping = 1.f - (damping * 0.8f + 0.05f);
-        preN = preDelay != 0.f ? (int)(preDelay * 32000.f) : 0;
+        preN = preDelay != 0.f ? 1 : 0;   /* one sample, see above */
         for (int k = 0; k < 3; k++) {
             pre[k].assign(preN, 0.f);
             prePos[k] = 0;

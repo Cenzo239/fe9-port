@@ -93,6 +93,8 @@ lbl_8027D540  21*4
 lbl_80272FC8  4
 # AI opcode -> handler table (fn_800FB918 binary search over {s32 opcode, handler}; 52 pairs, then strings)
 lbl_80273000  104*4,29*1
+# AI skill table (fn_801AA064: {s32 skill id, handler}, 8 pairs and the end)
+lbl_80297278  4
 # Battle unit setup templates (fn_801A7794 / fn_801A7A68 copy them by words and read the
 # bytes): {unit *, s8 x, s8 y, s8, u8, item *, u8 set_terrain (fn_801A94B0), 3 pad}; word
 # order swapped the bytes, so the terrain flag at +0xC read 0 and the battle scene got no
@@ -289,7 +291,7 @@ lbl_80277888  1
 # fn_80054C14 / fn_8018BAC8 / text_80198CA4)
 lbl_802695E0  2
 lbl_8026ABF0  2
-lbl_80278DE0  2
+lbl_80278DE0  14*2,10*4
 #
 # f32 vector tables copied as structs (lwz / stw) and then read with lfs (P4_DOLPHIN.md round
 # 8, RAM oracle): the 3D camera's default eye / target / up (fn_8006826C); the view-bounds
@@ -371,3 +373,18 @@ lbl_8036A614  2
 lbl_80288FE8  4,4,12*1
 # AI skill table {skill id, handler} pairs, read as words (fn_8010B30C)
 lbl_80273B30  4
+#
+# Second comparison with the decompiled code (docs/port/EXACT_COMPARE.md): colours of the stroke
+# lines on the world map (fn_801D0480 reads r, g, b as bytes), default light direction (3 x f32,
+# fn_80066F64 / fn_80067304), MusyX masks (u64, fn_80253518) and filter table (u16, fn_80261C98)
+lbl_8036B520  1
+lbl_8036B524  1
+lbl_8036B528  1
+lbl_8036B52C  1
+lbl_8036B530  1
+lbl_8036B534  1
+lbl_8036B538  1
+lbl_8036B53C  1
+lbl_8026B744  4
+lbl_8029F400  8
+lbl_803670C8  2

@@ -857,15 +857,24 @@ void fn_801C332C(void *arg0) {
     *(s16 *)(panel+350)=0;
     *(s32 *)(panel+4)=fn_8003FCCC((s32)(lbl_8027D030+0x417));
     entry=*(u8 **)(panel+4);
+#if TARGET_PC /* soundroom.bin: count and picture positions in the disc's byte order */
+    *(s32 *)(panel+8)=(s32)fe9_ld32(entry);
+#else
     *(s32 *)(panel+8)=*(s32 *)entry;
+#endif
     *(u8 **)(panel+12)=entry+4;
     *(s32 *)(panel+16)=0;
     off=*(s32 *)(panel+16)*8;
     fn_80109180(*(u32 *)(*(u8 **)(panel+12)+off),arg0);
     *(u32 *)(panel+44)=*(u32 *)(*(u8 **)(panel+12)+off);
     entry=*(u8 **)(panel+12)+off;
+#if TARGET_PC
+    y=(s16)fe9_ld16(entry+6);
+    x=(s16)fe9_ld16(entry+4);
+#else
     y=*(s16 *)(entry+6);
     x=*(s16 *)(entry+4);
+#endif
     entry=(u8 *)fn_801090C0(*(u32 *)(panel+44));
     *(f32 *)(entry+64)=x; *(f32 *)(entry+68)=y; *(f32 *)(entry+72)=(-700.0f);
     *(s32 *)(panel+48)=0;

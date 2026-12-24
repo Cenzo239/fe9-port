@@ -7,6 +7,10 @@ void DCFlushRange(void *addr, u32 size);
 void fn_8000C188(void *self);
 extern u8 lbl_80320030[0x10];
 extern s32 lbl_8036785C;
+#if TARGET_PC
+extern u8 lbl_8031FFD0[]; /* GXTexObj[3] */
+void fe9_tex_rewritten(void *obj); /* port/dol-extra/gx_aurora.cpp */
+#endif
 
 void fn_800C1360(u8 *self) {
     s32 t;
@@ -41,6 +45,9 @@ void fn_800C1360(u8 *self) {
         i++;
     } while (i < 0x80);
     DCFlushRange(*(void **)(lbl_80320030 + lbl_8036785C * 4), 0x2000);
+#if TARGET_PC
+    fe9_tex_rewritten(lbl_8031FFD0 + lbl_8036785C * 0x20);
+#endif
     if (*(s32 *)(self + 0x60) == 0x10) {
         fn_8000C188(self);
     }

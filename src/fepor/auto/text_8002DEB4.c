@@ -389,7 +389,11 @@ void fn_8002E0D0(void) {
     void fn_80015320(s32, void *);
     void *fn_80016BDC(void *);
     void fn_80016C58(void);
+#if TARGET_PC
+    void fn_800381EC(void *, s32);
+#else
     void fn_800381EC(void *, s8);
+#endif
     s32 fn_8003B2D0(void *);
     void fn_8003BBD4(void *, s32);
     void fn_8003C1B4(void *);

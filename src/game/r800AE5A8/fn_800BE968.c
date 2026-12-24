@@ -21,11 +21,15 @@ static inline u8 Check(Ev *e, u8 *t) {
     return 1;
 }
 
+#if TARGET_PC /* some callers pass the coordinates as u8; the console sign-extends here */
+s32 fn_800BE968(u8 c, s32 a, s32 b) {
+#else
 s32 fn_800BE968(u8 c, s8 a, s8 b) {
+#endif
     Ev *e;
     u8 *q;
-    sA = a;
-    sB = b;
+    sA = (s8)a;
+    sB = (s8)b;
     sC = c;
     for (e = fn_80013B60(0), q = lbl_80330708 + 0xb4; e != 0; e = fn_80013B60(e)) {
         if ((s32)e->type == 5) {

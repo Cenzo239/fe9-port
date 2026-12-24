@@ -1,0 +1,131 @@
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+index 85c29e7..258b057 100644
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -225,7 +225,17 @@ void GXSetCopyClear(GXColor color, u32 depth) {
+   __gx->bpSent = 1;
+ }
+ 
+-void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {}
++void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
++  // The vertical filter itself is not applied, but games set the display brightness through its sum (64 = 1.0).
++  u32 sum = 64;
++  if (vf && vfilter != nullptr) {
++    sum = 0;
++    for (int i = 0; i < 7; ++i) {
++      sum += vfilter[i] & 0x3F;
++    }
++  }
++  aurora::webgpu::g_displayGain.store(static_cast<float>(sum) / 64.f, std::memory_order_relaxed);
++}
+ 
+ void GXSetDispCopyGamma(GXGamma gamma) {}
+ 
+diff --git a/lib/gfx/present_target.cpp b/lib/gfx/present_target.cpp
+index 672fb8f..b5bb993 100644
+--- a/lib/gfx/present_target.cpp
++++ b/lib/gfx/present_target.cpp
+@@ -409,12 +409,23 @@ void submit(const Request& request) {
+   pass.SetScissorRect(x, y, scissor_coord(std::ceil(viewport.left + viewport.width), width) - x,
+                       scissor_coord(std::ceil(viewport.top + viewport.height), height) - y);
+ 
+-  pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
++  // Below 1 the scaled picture is added to black, above 1 the rest is added to the picture.
++  const float gain = webgpu::g_displayGain.load(std::memory_order_relaxed);
+   pass.SetBindGroup(0, request.rmlBindGroup && !request.rmlOverlay ? request.rmlBindGroup
+                                                                    : webgpu::create_copy_bind_group(request.source));
+-  pass.Draw(3);
++  if (gain >= 1.f) {
++    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
++    pass.Draw(3);
++  }
++  for (float rest = gain >= 1.f ? gain - 1.f : gain; rest > 0.f; rest -= 1.f) {
++    const float factor = std::min(rest, 1.f);
++    const wgpu::Color constant{factor, factor, factor, 1.f};
++    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, webgpu::CopyPipeline::AddScaled));
++    pass.SetBlendConstant(&constant);
++    pass.Draw(3);
++  }
+   if (request.rmlBindGroup && request.rmlOverlay) {
+-    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, true));
++    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, webgpu::CopyPipeline::PremultipliedAlpha));
+     pass.SetBindGroup(0, request.rmlBindGroup);
+     pass.Draw(3);
+   }
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 97f886f..b96775b 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -48,7 +48,8 @@ TextureWithSampler g_normalBuffer;
+ 
+ // EFB -> XFB copy pipeline
+ static wgpu::BindGroupLayout g_CopyBindGroupLayout;
+-static std::map<wgpu::TextureFormat, std::array<wgpu::RenderPipeline, 2>> g_CopyPipelines;
++static std::map<wgpu::TextureFormat, std::array<wgpu::RenderPipeline, 3>> g_CopyPipelines;
++std::atomic<float> g_displayGain{1.f};
+ static std::atomic g_Resampler = SAMPLER_BILINEAR;
+ static wgpu::BindGroupLayout g_ResampleBindGroupLayout;
+ static wgpu::RenderPipeline g_ResamplePipeline;
+@@ -392,9 +393,9 @@ bool enable_normal_buffer() {
+   return true;
+ }
+ 
+-wgpu::RenderPipeline copy_pipeline(wgpu::TextureFormat format, bool premultipliedAlpha) {
++wgpu::RenderPipeline copy_pipeline(wgpu::TextureFormat format, CopyPipeline kind) {
+   if (const auto it = g_CopyPipelines.find(format); it != g_CopyPipelines.end()) {
+-    return it->second[premultipliedAlpha];
++    return it->second[static_cast<size_t>(kind)];
+   }
+   wgpu::ShaderSourceWGSL sourceDescriptor{};
+   sourceDescriptor.code = R"""(
+@@ -527,8 +528,24 @@ fn fs_premultiplied_alpha(in: VertexOutput) -> @location(0) vec4<f32> {
+   };
+   auto alpha =
+       make_copy_pipeline("XFB Premultiplied Alpha Copy Pipeline", "fs_premultiplied_alpha", &premultipliedAlphaBlend);
+-  const auto [it, inserted] = g_CopyPipelines.emplace(format, std::array{std::move(opaque), std::move(alpha)});
+-  return it->second[premultipliedAlpha];
++  constexpr wgpu::BlendState addScaledBlend{
++      .color =
++          {
++              .operation = wgpu::BlendOperation::Add,
++              .srcFactor = wgpu::BlendFactor::Constant,
++              .dstFactor = wgpu::BlendFactor::One,
++          },
++      .alpha =
++          {
++              .operation = wgpu::BlendOperation::Add,
++              .srcFactor = wgpu::BlendFactor::One,
++              .dstFactor = wgpu::BlendFactor::Zero,
++          },
++  };
++  auto addScaled = make_copy_pipeline("XFB Scaled Copy Pipeline", "fs_opaque", &addScaledBlend);
++  const auto [it, inserted] =
++      g_CopyPipelines.emplace(format, std::array{std::move(opaque), std::move(alpha), std::move(addScaled)});
++  return it->second[static_cast<size_t>(kind)];
+ }
+ 
+ void create_resample_pipeline() {
+diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
+index 62d4040..bf112ae 100644
+--- a/lib/webgpu/gpu.hpp
++++ b/lib/webgpu/gpu.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <atomic>
+ #include <aurora/aurora.h>
+ #include <aurora/math.hpp>
+ 
+@@ -79,7 +80,11 @@ struct ResampleUniformBlock {
+ ResampleUniformBlock resample_uniform(uint32_t width, uint32_t height) noexcept;
+ void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& source,
+               const TextureWithSampler& destination, const wgpu::Buffer& uniforms, uint32_t offset);
+-wgpu::RenderPipeline copy_pipeline(wgpu::TextureFormat format, bool premultipliedAlpha = false);
++enum class CopyPipeline { Opaque, PremultipliedAlpha, AddScaled };
++// AddScaled: adds the source times the blend constant to the target.
++wgpu::RenderPipeline copy_pipeline(wgpu::TextureFormat format, CopyPipeline kind = CopyPipeline::Opaque);
++// Brightness of the presented picture (GXSetCopyFilter); 1 = unchanged.
++extern std::atomic<float> g_displayGain;
+ wgpu::PresentMode select_present_mode(const wgpu::SurfaceCapabilities& capabilities, bool vsync) noexcept;
+ wgpu::PresentMode select_present_mode(std::span<const wgpu::PresentMode> modes, bool vsync) noexcept;
+ void draw_clear(const wgpu::RenderPassEncoder& pass, bool clearColor, bool clearAlpha, bool clearDepth,

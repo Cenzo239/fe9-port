@@ -270,8 +270,13 @@ fn_80050C50(child,fx,fy);
 }
 }
 
+#if TARGET_PC /* the value is a full word on the console: a sum over 127 must be limited, not negative */
+void fn_800381EC(void *arg0, s32 arg1) {
+    s32 var_r4;
+#else
 void fn_800381EC(void *arg0, s8 arg1) {
     s8 var_r4;
+#endif
     s8 var_r5;
     s8 var_r9;
     s8 idx;

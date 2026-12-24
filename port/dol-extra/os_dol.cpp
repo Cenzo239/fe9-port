@@ -52,6 +52,7 @@
 #endif
 
 #include "fe9/host.h"
+#include "fe9/mods.h"
 
 /* this layer's code lives in its own section (preemption only interrupts game code) */
 #if defined(__APPLE__)
@@ -877,7 +878,16 @@ void fe9_os_run_main(int (*fn)(void)) {
     sMono0 = monoNs();
     struct timespec rt;   /* not time(): the game has a data object named `time` (0x80368760) */
     clock_gettime(CLOCK_REALTIME, &rt);
-    sTimeBase = ((uint64_t)rt.tv_sec - 946684800ull) * kTimerHz;
+    /* the console's clock runs on local time */
+    struct tm lt;
+#ifdef _WIN32
+    localtime_s(&lt, &rt.tv_sec);
+    int64_t local = (int64_t)_mkgmtime(&lt);
+#else
+    localtime_r(&rt.tv_sec, &lt);
+    int64_t local = (int64_t)rt.tv_sec + lt.tm_gmtoff;
+#endif
+    sTimeBase = ((uint64_t)local - 946684800ull) * kTimerHz;
     gDummyContext = (uint8_t*)fe9_alloc(0x2C8, 32);
     initPreempt();
     pthread_t tt;
@@ -1338,7 +1348,7 @@ extern "C" int fe9_vformat(char* out, size_t cap, const char* fmt, va_list ap) {
             break;
         case 's': {
             const char* v = fe9_fmt_str(va_arg(ap, uint64_t));
-            if (!v) v = "(null)";
+            if (!v) v = "";   /* as MSL */
             w = ns == 2 ? snprintf(tmp, sizeof tmp, spec, star[0], star[1], v) : ns == 1 ? snprintf(tmp, sizeof tmp, spec, star[0], v) : snprintf(tmp, sizeof tmp, spec, v);
             break;
         }
@@ -1396,13 +1406,16 @@ void OSResetSystem(int reset, uint32_t code, int force) {
     fflush(NULL);
     _exit(0);
 }
-static uint32_t sProgressive = 1, sEuRgb60, sSoundMode = 1;
+static uint32_t sProgressive = 1, sEuRgb60;
 uint32_t OSGetProgressiveMode(void) { return sProgressive; }
 void OSSetProgressiveMode(uint32_t on) { sProgressive = on; }
 uint32_t OSGetEuRgb60Mode(void) { return sEuRgb60; }
 void OSSetEuRgb60Mode(uint32_t on) { sEuRgb60 = on; }
-uint32_t OSGetSoundMode(void) { return sSoundMode; }       /* 1 = stereo */
-void OSSetSoundMode(uint32_t m) { sSoundMode = m; }
+/* 1 = stereo, 0 = mono: the console keeps it in its settings memory (SRAM), the port in settings.ini */
+uint32_t OSGetSoundMode(void) { return (uint32_t)fe9_setting_int("console.sound_mode", 1) & 1; }
+void OSSetSoundMode(uint32_t m) {
+    if ((m & 1) != OSGetSoundMode()) fe9_setting_set("console.sound_mode", (m & 1) ? "1" : "0");
+}
 uint32_t OSGetLanguage(void) { return 0; }                 /* OS_LANG_ENGLISH */
 void OSSetSaveRegion(void* start, void* end) { (void)start; (void)end; }
 uint32_t OSGetConsoleType(void) { return 0x00000003; /* retail HW2 */ }
@@ -1568,22 +1581,9 @@ int64_t __mod2i(int64_t a, int64_t b) { return b ? a % b : 0; }
 uint64_t __mod2u(uint64_t a, uint64_t b) { return b ? a % b : 0; }
 int64_t __shl2i(int64_t a, int s) { return (int64_t)((uint64_t)a << (s & 63)); }
 float __cvt_sll_flt(int64_t a) { return (float)a; }
-/* MWCC passes the value as a double (PPC FPRs hold doubles), but 325 game declarations say
-   `s32 __cvt_fp2unsigned(f32)`: on arm64 the caller then sets only s0, the upper half of d0 is
-   zero, and the double read here is a denormal (-> 0: every float -> unsigned conversion of the
-   game returned 0, e.g. MusyX pitch). A double with a zero upper half is < 2^-1022, so such a
-   value is taken as the float in s0. */
-uint32_t __cvt_fp2unsigned(double d) {
-    uint64_t bits;
-    memcpy(&bits, &d, 8);
-    if ((bits >> 32) == 0 && (uint32_t)bits != 0) {
-        float f;
-        uint32_t lo = (uint32_t)bits;
-        memcpy(&f, &lo, 4);
-        d = f;
-    }
-    return d <= 0 ? 0 : d >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)d;
-}
+/* The original takes a double (PPC FPRs hold doubles), but every game declaration of it says f32, so
+   the host callers set only the low half of the register: this one takes a float. */
+uint32_t __cvt_fp2unsigned(float f) { return f <= 0 ? 0 : f >= 4294967296.0f ? 0xFFFFFFFFu : (uint32_t)f; }
 int __read_console(int h, unsigned char* buf, size_t* n, void* ref) { (void)h; (void)buf; (void)ref; *n = 0; return 0; }
 int __write_console(int h, unsigned char* buf, size_t* n, void* ref) {
     (void)h; (void)ref;

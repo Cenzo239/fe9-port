@@ -1000,7 +1000,11 @@ extern u32 lbl_802EF4C8[];
 /* The `beq +8; b join` after the 64-bit flag test (the zero high word reused as the result) is
    this inline's `return 0`. */
 static inline u8 CanTransfer(void *unit, void *item) {
+#if TARGET_PC
+    void *player = (void *)fe9_p32(lbl_802EF4C8[0]);
+#else
     void *player = (void *)lbl_802EF4C8[0];
+#endif
     if (unit == NULL) return 1;
     if (unit == player) return 0;
     if (fn_80105BC0((u8 *)*(void **)((u8 *)unit + 0x18C) + 0x1C, 8) != 0) {

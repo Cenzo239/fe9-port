@@ -555,8 +555,13 @@ void fn_8002626C(void) {
 
     ptr = *(u8 **)(lbl_802EF4C8 + 4);
 
+#if TARGET_PC /* the low 3 bits of byte 0x1A5 (status turns, disc byte order) */
+    (void)bits;
+    ptr[0x1A5] = (u8)((ptr[0x1A5] & ~7) | 1);
+#else
     bits = (void *)(ptr + 0x1A2);
     bits->flags = 1;
+#endif
 
     state = *(u32 **)lbl_802EF4C8;
     state[0x1A0 / 4] |= 0x1000;

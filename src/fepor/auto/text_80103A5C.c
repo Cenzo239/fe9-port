@@ -101,7 +101,12 @@ s32 fn_80103A74(void) {
     extern u8 lbl_80330708[];
 
     s32 temp_r31;
+#if TARGET_PC
+    M2C_UNK spCbuf[3]; /* a string object: 12 bytes */
+#define spC (*spCbuf)
+#else
     M2C_UNK spC;
+#endif
     M2C_UNK sp8;
 
     temp_r31 = fn_8000BCA4((char *) &lbl_802734D0 + 0xC4);
@@ -113,6 +118,7 @@ s32 fn_80103A74(void) {
     fn_800C9A60(&spC, -1);
     return 6;
 }
+#undef spC
 
 void *fn_80103B20(void) {
     extern u16 lbl_802734D0[];

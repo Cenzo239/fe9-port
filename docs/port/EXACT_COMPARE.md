@@ -79,3 +79,51 @@ search for variables set from such a cast.
 
 Without effect with the game's data: fn_80247358 (see above) and fn_80196AD0 (no `Gauge` in `zdbx.cmp`
 has `left` 1). fn_8009D95C and fn_8009B900 only run with debug flags and were not tested in the game.
+
+## Second pass: the whole game, by kind of fault
+
+The first pass compared the drafts. The second one looked at everything the port compiles, also at functions
+whose C is exact, for the faults only a 64-bit little-endian host can have. Each part was searched with its own
+scripts and read by hand: values packed into words and bit fields, globals (unit size, stride, pointer width), files
+read from the disc, calls whose caller and callee disagree about the parameters, SDK / library replacements, graphics
+data, the pointer-to-code tables, and again the drafts that call through function pointers.
+
+### Fixed
+
+"All" means Mac, Linux and Windows.
+
+| Where | Was | Systems |
+|---|---|---|
+| `ai_data.cpp`, `TBL_MAP*` | the patrol routes were read in disc byte order: the guards of chapter 10 never moved | all |
+| fn_801C332C, fn_801C2AD0 (`soundroom.bin`) | Sound Room: crash on Left at the first picture, 8 of 21 pictures black | all |
+| fn_801F676C, fn_801F690C (result of a trial map) | one 64-bit argument passed as two: crash on the result screen | all |
+| fn_8002626C, fn_800233D0 | the command Roar wrote the wrong byte: no effect on the target | all |
+| `lbl_80297278` | AI table of the command skills in disc order (no effect with the US data) | all |
+| fn_80121A98 | talk log: lines in the Ancient Language 4 units too low | all |
+| fn_8018BAC8 | wing sound of pegasus and wyvern riders on the map mixed up | all |
+| fn_8017D52C / fn_8013CD90 | bonus EXP: struct passed by value | Linux |
+| fn_800A70DC (unit window) | remaining sleep turns missing | all |
+| fn_80138E58 | pictures in scrolling unit lists: sign taken from the wrong bits | all |
+| fn_801E2F9C | play time in the made-up save list of the tutorial | all |
+| fn_8000E7FC | text codes #X and #Y swapped | all |
+| fn_801CD940 | forge, name window: weapon icon missing | all |
+| fn_800381EC and its callers | staff on several units: healing above 127 became negative and set the HP to 0 | Linux, Windows |
+| fn_801752EC, fn_80190590, fn_801B1A7C | raw 32-bit address compared with a pointer: own items in the list of the others' items, forge model rebuilt, window order | Mac, partly all |
+| `lbl_80278DE0`, `lbl_8036B520`..`B53C`, `lbl_8026B744`, `lbl_8029F400`, `lbl_803670C8` | unit sizes in `data_layouts.txt`: stepping aside on the map, colours of the lines on the world map, default light | all |
+| fn_8024866C, fn_80251B70 | sequencer: pitch envelope written into too small variables, wrong half of the flag word (not used by the game's sounds) | all |
+| fn_80123D1C | rain on the map: vertices in host order, no streaks | all |
+| fn_800C19E8, fn_800C1360 | fog of war: texture words in host order, and the changed texture was not uploaded again | all |
+| `GXPeekZ` | always "far": the lens flare in battles shone through everything. Now read from the depth buffer (with MSAA still "far") | all |
+| fn_8016632C | 16:9: the flare was placed for 4:3 | all |
+| `GXSetCopyFilter` | Options, Screen, Bright did nothing. Now a gain on the presented picture (`0014-display-brightness.patch`) | all |
+| fn_8004CACC, fn_801517F4, fn_80261344 | float and double mixed between caller and callee: unit shadows, dragon breath, a low-pass filter | all, partly Mac |
+| `__ieee754_pow` / `sqrt` / `fmod` | returned their first argument | Linux |
+| `__cvt_fp2unsigned` | took a double, the callers pass a float | Linux, Windows |
+| `musyx_fx.cpp` | reverb started 100 ms late (the console's pre-delay is one sample) | all |
+| `os_dol.cpp` | sound mode Mono lost at the next start; clock in UTC; `%s` with a null pointer printed "(null)" | all |
+| several debug windows | 4-byte variables used as 12-byte strings | all |
+
+### Left as it is
+
+The text of the fatal error report (the port has its own crash report), further items of the developer menus, and the
+integer prototypes of `GXInitTexObjLOD`, which have no effect.

@@ -372,7 +372,11 @@ icon_body:
             n = (status[0] >> 5) & 7;
             break;
         case 0x1C:
+#if TARGET_PC /* crosses a byte border: big-endian (fe9/status.h) */
+            n = (fe9_ld16(status) >> 7) & 7;
+#else
             n = (*(u16 *)status >> 7) & 7;
+#endif
             break;
         case 0x1D:
             n = (status[1] >> 4) & 7;

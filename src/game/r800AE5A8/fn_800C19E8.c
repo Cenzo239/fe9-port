@@ -9,6 +9,10 @@ extern void *lbl_80320030[4];
 extern s32 lbl_80367854; /* height */
 extern s32 lbl_80367858; /* width */
 extern s32 lbl_8036785C; /* active buffer index */
+#if TARGET_PC
+extern u8 lbl_8031FFD0[]; /* GXTexObj[3] */
+void fe9_tex_rewritten(void *obj); /* port/dol-extra/gx_aurora.cpp */
+#endif
 
 void fn_800C19E8(u8 *src) {
     u32 *dst;
@@ -31,10 +35,17 @@ void fn_800C19E8(u8 *src) {
                         word <<= 4;
                         word |= (*row++ >> 4) & 0xF;
                     }
+#if TARGET_PC
+                    *dst++ = __builtin_bswap32(word); /* texture data: big-endian */
+#else
                     *dst++ = word;
+#endif
                 }
             }
         }
     }
     DCFlushRange(lbl_80320030[lbl_8036785C], 0x2000);
+#if TARGET_PC
+    fe9_tex_rewritten(lbl_8031FFD0 + lbl_8036785C * 0x20);
+#endif
 }

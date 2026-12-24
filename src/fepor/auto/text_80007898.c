@@ -214,7 +214,11 @@ void fn_80007898(u8 arg0) {
     s32 fn_80006AF4(void *);
     s32 fn_80006264(void*, void*, u32);
     void fn_800062CC(void *, void *, s32);
+#if TARGET_PC
+    void OSPanic(const char *, int, const char *, ...);
+#else
     void OSPanic(char *, ...);
+#endif
     u8 *fn_8018D900(s32);
 
     void *prev;

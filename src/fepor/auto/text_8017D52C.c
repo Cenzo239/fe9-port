@@ -1655,13 +1655,19 @@ extern "C" void fn_8017D4B8(s32 *ret, const R_8017D4B8 *r);
 #pragma dont_inline off
 #pragma use_lmw_stmw off
 typedef struct { u8 pad[0x40]; s32 x40; } S_8017D52C;
+#if TARGET_PC /* by value is a pointer on the console; Linux x64 would take the struct from the stack */
+s16 fn_8017D52C(void *op, s16 arg1) {
+#define o (*(S_8017D52C *)op)
+#else
 s16 fn_8017D52C(S_8017D52C o, s16 arg1) {
+#endif
     f32 fn_80037818(s32, u8);
     u8 fn_80105BC0(s32, s32);
     s32 temp_r31;
     s16 var_r30;
 
     temp_r31 = o.x40;
+#undef o
     if (arg1 == 0) {
         var_r30 = 0;
     } else {

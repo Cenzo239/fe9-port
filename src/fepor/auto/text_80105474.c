@@ -68,7 +68,12 @@ s32 fn_80105474(s32 arg0, s32 arg1, Key_80105474 k, u8 (*arg3)(s32, u16)) {
     s32 mid_ptr;
     s32 mid;
 
+#if TARGET_PC /* the callers pass the address of lbl_80366E80 (the star for unknown characters) */
+    (void)k;
+    key = 0x8199;
+#else
     key = k.v;
+#endif
     count = (arg1 - arg0) / 16;
         while (count > 0) {
         mid = count / 2;

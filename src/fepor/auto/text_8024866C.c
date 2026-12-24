@@ -705,8 +705,13 @@ void fn_80248D28(s32 arg0)
     void fn_80261BC8(s32, u16);
     void fn_80249C1C(void *, s32, s32);
 
+#if TARGET_PC
+    s16 spA; /* fn_80257EE4 stores halfwords */
+    s16 sp8;
+#else
     u8 spA;
     u8 sp8;
+#endif
     u8 *voice;
     u8 *p;
     s32 delta;

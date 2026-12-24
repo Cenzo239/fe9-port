@@ -759,7 +759,11 @@ extern "C" void fn_801905FC(void *panel, s32 **weapon) {
             M2C_FIELD(panel, u32 *, 0x54) = 0U;
         }
     } else {
+#if TARGET_PC /* 32-bit slots */
+        if ((M2C_FIELD(panel, s32 ***, 0x3C) != 0) && (*(u32 *)M2C_FIELD(panel, s32 ***, 0x3C) == *(u32 *)weapon)) {
+#else
         if ((M2C_FIELD(panel, s32 ***, 0x3C) != 0) && (*M2C_FIELD(panel, s32 ***, 0x3C) == *weapon)) {
+#endif
             M2C_FIELD(panel, s32 ***, 0x3C) = weapon;
             fn_8008CDE0(M2C_FIELD(panel, s32 **, 0x40), M2C_FIELD(panel, s32 ***, 0x3C));
             return;

@@ -151,7 +151,11 @@ void fn_801B1A7C(void *panel) {
     u32 widget;
 
     /* Show confirm child 6 (or +0x48), talk message, and mode 0/1 help text. */
+#if TARGET_PC
+    child = (void *)fe9_p32(fn_8013FF94(panel, 6, 0));
+#else
     child = (void *)fn_8013FF94(panel, 6, 0);
+#endif
     if (child == NULL) {
         child = *(void **)((u8 *)panel + 0x48);
         fn_801400F4(panel, child);

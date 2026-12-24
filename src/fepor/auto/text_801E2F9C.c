@@ -1054,8 +1054,12 @@ void fn_801E3014(void **arg0) {
     buf[0x2066] = 0;
 
     bus = *(u32 *)0x800000F8 >> 2;
+#if TARGET_PC /* one native 64-bit value on the host (save_fmt.cpp) */
+    *(u64 *)(buf + 0x2058) = (u64)bus * 0xE10ULL;
+#else
     *(u32 *)(buf + 0x205C) = bus * 0xE10;
     *(u32 *)(buf + 0x2058) = (u32)(((u64)bus * 0xE10ULL) >> 32);
+#endif
 
     buf = *arg0;
     *(u32 *)(buf + 0x6040) = magic;

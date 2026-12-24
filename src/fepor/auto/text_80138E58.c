@@ -944,7 +944,7 @@ extern "C" void fn_80139084(void *arg0, s32 arg1) {
         sign = -1;
     } else {
         t = scroll;
-        sign = (s16)((- (s32)t & ~(s32)t) >> 31);
+        sign = (s16)((u32)(- (s32)t & ~(s32)t) >> 31);
     }
     if (sign > 0 && (s16)(index - rows) >= 0) {
         index = (s16)(index - rows);

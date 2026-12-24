@@ -182,10 +182,3 @@ long long fe9_pread(int fd, void* buf, size_t n, long long off) {
 
 }  // extern "C"
 #endif
-
-/* MSL math kernels (__ieee754_pow / sqrt / fmod, tools/port/gen_data.py MSL_FORWARDS): the game
-   defines its own pow / fmod wrappers, so the host's double versions are taken by name; the long
-   double ones take their arguments by reference on Win64 */
-extern "C" double fe9_win_pow(double x, double y) { return (double)powl(x, y); }
-extern "C" double fe9_win_sqrt(double x) { return __builtin_sqrt(x); }
-extern "C" double fe9_win_fmod(double x, double y) { return (double)fmodl(x, y); }
