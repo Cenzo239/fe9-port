@@ -952,6 +952,12 @@ void fn_8007B128(void *arg0) {
     M2C_FIELD(arg0, s32 *, 0x3C) = (s32) (temp_r3 + 1);
 }
 
+#if TARGET_PC
+#ifdef __cplusplus
+extern "C"
+#endif
+void fe9_node_over_hole(void);
+#endif
 #pragma use_lmw_stmw on
 #pragma global_optimizer off
 void fn_8007B1C4(void *arg0, s32 arg1, s32 arg2, u32 arg3, s32 arg4) {
@@ -1023,6 +1029,9 @@ void fn_8007B1C4(void *arg0, s32 arg1, s32 arg2, u32 arg3, s32 arg4) {
         fn_80009EB0(*(void **)((u8 *)obj + 0x30), mode, *(u8 *)((u8 *)obj + 0x40), 0x11);
         fn_8000A248();
         fn_80007898(1);
+#if TARGET_PC /* eyes / mouth over the base's hole: no lines around them with MSAA (gx_aurora.cpp) */
+        fe9_node_over_hole();
+#endif
         if ((*(u16 *)((u8 *)obj + 0x46) & 1) != 0) {
             scale = *(f32 *)((u8 *)obj + 0x4C);
             fn_80007838((f32)x, (f32)y, (f32)w2, lbl_803693D4);
@@ -1107,6 +1116,9 @@ void fn_8007B4D8(s32 arg0, s32 arg1, u32 a2, void *a3) {
         fn_80009EB0(M2C_FIELD(arg3, void **, 0x30), mode, M2C_FIELD(arg3, u8 *, 0x40), 0x11);
         fn_8000A248();
         fn_80007898(1);
+#if TARGET_PC /* eyes / mouth over the base's hole: no lines around them with MSAA (gx_aurora.cpp) */
+        fe9_node_over_hole();
+#endif
         if (M2C_FIELD(arg3, u16 *, 0x46) & 1) {
             f32 scale;
             fn_80007838((f32)xx, (f32)height, (f32)y, lbl_803693D4);
