@@ -1062,8 +1062,8 @@ void fn_8015DE0C(s16 arg0, s16 arg1, s32 arg2, s32 arg3, s8 arg4, s32 arg5) {
     s16 y3;
     s32 dw;
     s32 dh;
-    s16 yt;
-    s16 yb;
+    s16 xl;
+    s16 xr;
 
     x = arg0;
     y = arg1;
@@ -1108,8 +1108,8 @@ void fn_8015DE0C(s16 arg0, s16 arg1, s32 arg2, s32 arg3, s8 arg4, s32 arg5) {
     fn_80009C0C(2.0f);
     fn_8000A248();
 
-    yb = (s16)(y2 - 1);
-    yt = (s16)(y + 1);
+    xr = (s16)(x2 - 1);
+    xl = (s16)(x + 1);
     {
         UiColor_T *p20 = (UiColor_T *)(base + 0x20);
         UiColor_T *p10 = (UiColor_T *)(base + 0x10);
@@ -1122,7 +1122,7 @@ void fn_8015DE0C(s16 arg0, s16 arg1, s32 arg2, s32 arg3, s8 arg4, s32 arg5) {
         p20[3].a = arg4;
         p10[3].a = arg4;
     }
-    DrawGrad_GR(arg0, yt, (s16)(x2 - x), (s16)(yb - yt), arg5, (GradCol_GR *)(base + 0x20));
+    DrawGrad_GR(xl, arg1, (s16)(xr - xl), (s16)(y2 - y), arg5, (GradCol_GR *)(base + 0x20));
 
     fn_80009E64(saved, sp28);
 }

@@ -1111,7 +1111,8 @@ void fn_801C85E0(void *arg0) {
     pair1 = *(s32 *)&rect0[2];
     x = (s16)(0x108 - (s16)(len * step));
     y = (s16)(((0x30 - (s16)(rect0[3] - rect0[1])) >> 1) + 0x40);
-    while ((s8)*(p = buf0) != 0) {
+    p = buf0;
+    while ((s8)*p != 0) {
         dig = (s16)(((s8)*p - 0x30) * (step + 1));
         *(s32 *)&sc0[0] = pair0;
         *(s32 *)&sc0[2] = pair1;

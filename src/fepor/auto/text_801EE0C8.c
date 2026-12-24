@@ -500,7 +500,10 @@ void fn_801EE0C8(u8 *selfArg) {
             *(u32 *)((u8 *)actor + 0xB8) = 0;
             fn_8005C7E8(*(void **)((u8 *)actor + 0xB4));
             *(u32 *)((u8 *)actor + 0xB4) = 0;
-            actor = *(void **)(self + 0x48);
+        }
+        /* only the release depends on the old model, the preload always runs */
+        {
+            void *actor = *(void **)(self + 0x48);
             s40.cap = 0;
             s40.size = 0;
             s40.data = 0;

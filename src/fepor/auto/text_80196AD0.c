@@ -1196,8 +1196,12 @@ void fn_80196AD0(void *arg0, s32 arg1) {
         fn_80007884();
     }
 
-    if (*(s32 *)((u8 *)self + 0x78) > 0x28) {
-        diff = 0x28;
+    /* the first part of the bar (up to 0x28) is always drawn */
+    {
+        diff = *(s32 *)((u8 *)self + 0x78);
+        if (diff > 0x28) {
+            diff = 0x28;
+        }
         pad = diff * 5 + 1;
         half = h / 2;
         uv[1] = sum;

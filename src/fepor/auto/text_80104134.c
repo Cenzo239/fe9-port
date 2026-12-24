@@ -1,6 +1,14 @@
 // Segment 0x80104134-0x801042a8 of fepor unit text_80103748 (tools/carve.py).
 /* Functions from 0x80103748 to 0x80105504, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 #include "global.h"
 #include "unit.h"
 
@@ -185,7 +193,7 @@ s32 fn_8010418C(void *arg0, s32 arg1) {
         return 0x1B;
     }
 
-    if ((*(u16 *)p >> 7) & 7) {
+    if ((FE9_ST_LD(p) >> 7) & 7) {
         count += 1;
     }
     if (arg1 + 1 == count) {
@@ -227,7 +235,7 @@ s32 fn_8010424C(void *arg0) {
     if ((p[0] >> 5) & 7) {
         count = 1;
     }
-    if ((*(u16 *)p >> 7) & 7) {
+    if ((FE9_ST_LD(p) >> 7) & 7) {
         count += 1;
     }
     if ((p[1] >> 4) & 7) {

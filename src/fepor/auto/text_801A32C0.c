@@ -1,6 +1,14 @@
 // Segment 0x801a32c0-0x801a3f14 of fepor unit text_801A2AC4 (tools/carve.py).
 /* Functions from 0x801A2AC4 to 0x801A7D3C, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 
 void fn_801A2AC4(void);
 
@@ -150,7 +158,7 @@ s32 fn_801A3570(s32 parent) {
     if (fn_8000CE68(fn_8003CFF0(*(void **)lbl_802EF4C8, *(void **)((u8 *)lbl_802EF4C8 + 4))) != 0
         && fn_8003C7D0(*(void **)((u8 *)lbl_802EF4C8 + 4)) == 0) {
         base = (u8 *)lbl_80330EAC;
-        ((struct { u16 hi:6; u16 mid:3; u16 lo:7; } *)(base + 0x484))->mid = 5;
+        FE9_SLEEP_SET((struct { u16 hi:6; u16 mid:3; u16 lo:7; } *)(base + 0x484), 5);
         fn_801A4A24(lbl_80330EAC, 1);
     } else {
         fn_801A4A24(lbl_80330EAC, 0);

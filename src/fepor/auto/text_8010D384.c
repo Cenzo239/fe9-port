@@ -1036,7 +1036,7 @@ u32 fn_8010E3F0(void *arg0, s32 arg1) {
     s8 fn_8003A398(void *);
     s32 fn_800F7838(void *, s16, s16);
     s32 fn_800F7994(void *, s16, s16);
-    void fn_800FB96C(s32, s8, s8, s32, s8, s8, s8, s32);
+    void fn_800FB96C(s32, s8, s8, s32, s8, s8, s8, s32, s32);
     u32 fn_800FCF48(s8, s8);
     void fn_800FE2A0(void *, s32, s32);
     u8 fn_800FE84C(s8, s8);
@@ -1173,7 +1173,7 @@ u32 fn_8010E3F0(void *arg0, s32 arg1) {
     }
     if (bestScore != -1) {
         sp8 = 0;
-        fn_800FB96C(0x10, (s8)bestX, (s8)bestY, 0, (s8)bestX, (s8)bestY, (s8)*pSp10, 0);
+        fn_800FB96C(0x10, (s8)bestX, (s8)bestY, 0, (s8)bestX, (s8)bestY, (s8)*pSp10, 0, 0);
     }
     return (u32)((-1 - bestScore) | (bestScore + 1)) >> 31;
 }

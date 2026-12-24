@@ -1,6 +1,14 @@
 // Segment 0x801043fc-0x801047dc of fepor unit text_80103748 (tools/carve.py).
 /* Functions from 0x80103748 to 0x80105504, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 #include "global.h"
 #include "unit.h"
 
@@ -198,7 +206,7 @@ void fn_80104410(void *arg0) {
     p = arg0;
     p->hi = 0;
     h = arg0;
-    h->mid = 0;
+    FE9_SLEEP_SET(h, 0);
     q = (void *)((u8 *)arg0 + 1);
     q->mid = 0;
     r = arg0;
@@ -229,7 +237,7 @@ void fn_80104480(void *arg0) {
     p = arg0;
     p->hi = 0;
     h = arg0;
-    h->mid = 0;
+    FE9_SLEEP_SET(h, 0);
     q = (void *)((u8 *)arg0 + 1);
     q->mid = 0;
     r = arg0;
@@ -260,7 +268,7 @@ s32 fn_801044FC(u8 *arg0) {
     if ((b0 >> 5) & 7) {
         return 1;
     }
-    if ((*(u16 *)arg0 >> 7) & 7) {
+    if ((FE9_ST_LD(arg0) >> 7) & 7) {
         return 1;
     }
     b1 = arg0[1];
@@ -292,10 +300,10 @@ void fn_8010455C(void *ranks, u8 mode) {
         if (v != 0) {
             p[0] = (u8)((b & ~0xE0) | (((v - 1) << 5) & 0xE0));
         }
-        h = *(u16 *)p;
+        h = FE9_ST_LD(p);
         v = (h >> 7U) & 7;
         if (v != 0) {
-            *(u16 *)p = (u16)((h & ~0x380) | (((v - 1) << 7) & 0x380));
+            FE9_ST_ST(p, (u16)((h & ~0x380) | (((v - 1) << 7) & 0x380)));
         }
         p = (u8 *)ranks;
         b = p[1];
@@ -374,7 +382,7 @@ s32 fn_80104628(void *ranks, u8 mode) {
         n = 1;
     }
     h = ranks;
-    if (h->mid != 0) {
+    if (FE9_SLEEP(h) != 0) {
         n += 1;
     }
     q = (void *)((u8 *)ranks + 1);
@@ -402,10 +410,10 @@ s32 fn_80104628(void *ranks, u8 mode) {
         if (v != 0) {
             p[0] = (u8)((b & ~0xE0) | (((v - 1) << 5) & 0xE0));
         }
-        hw = *(u16 *)p;
+        hw = FE9_ST_LD(p);
         v = (hw >> 7U) & 7;
         if (v != 0) {
-            *(u16 *)p = (u16)((hw & ~0x380) | (((v - 1) << 7) & 0x380));
+            FE9_ST_ST(p, (u16)((hw & ~0x380) | (((v - 1) << 7) & 0x380)));
         }
         b = p[1];
         v = (b >> 4U) & 7;
@@ -443,7 +451,7 @@ s32 fn_80104628(void *ranks, u8 mode) {
         n = 1;
     }
     h = (void *)&copy;
-    if (h->mid != 0) {
+    if (FE9_SLEEP(h) != 0) {
         n += 1;
     }
     q = (void *)((u8 *)&copy + 1);

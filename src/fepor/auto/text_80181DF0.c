@@ -1,5 +1,11 @@
 // Segment 0x80181df0-0x80182514 of fepor unit text_80181CA4 (tools/carve.py).
 #include "common.h"
+#if TARGET_PC /* a 32-bit game address that is compared with real pointers: a raw cast only works for
+   loads and stores (rebased at the fault, docs/port/P3_BOOT.md 1), never for == on the Mac */
+#define FE9_PTR(v) fe9_p32((u32)(v))
+#else
+#define FE9_PTR(v) (v)
+#endif
 #pragma cplusplus on
 struct UiAnimatedSprite {
     virtual void m08(); virtual void m0C(); virtual void m10();
@@ -978,9 +984,9 @@ void fn_8018212C(s32 *arg0, s32 *arg1, void **arg2) {
     if (arg0 == arg1) {
         return;
     }
-    node = (void **)arg0[2];
+    node = (void **)FE9_PTR(arg0[2]);
     sentinel1 = (void *)(arg0 + 1);
-    node2 = (void **)arg1[2];
+    node2 = (void **)FE9_PTR(arg1[2]);
     sentinel2 = (void *)(arg1 + 1);
     while (node != sentinel1 && node2 != sentinel2) {
         id2 = node2[2];

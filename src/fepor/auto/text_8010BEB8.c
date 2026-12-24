@@ -662,7 +662,7 @@ loop:
                     slot = best;
                 }
                 valBest = (s8)(fn_8003B2D0(arg0) - ((u8 *)arg0)[0x1A8]);
-                dv = (s8)(valBest - vc);
+                dv = (s8)(valBest - (s8)valCur);
                 a = fn_80230BCC(dv);
                 if (fn_80230BCC((s8)(valBest - (s8)temp)) > a) {
                     goto set_other;

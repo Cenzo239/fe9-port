@@ -544,6 +544,11 @@ loop_slot:
     }
     return 0;
 }
+#if TARGET_PC /* skill table lbl_80273B30 {skill, handler}: the handler is a 32-bit game address */
+#define FE9_AITAB(v) fe9_p32((u32)(v))
+#else
+#define FE9_AITAB(v) (v)
+#endif
 u8 fn_8010B30C(void *arg0, s16 arg1, s16 arg2) {
     u8 fn_80015610(s32, s32);
     void fn_8001F9C4(u8 *, s8, s8, s8, s32);
@@ -643,7 +648,7 @@ inner:
                     goto tab_cmp;
 tab_loop:
                     if (fn_80105BC0((u8 *)arg0 + 0x1BC, (u8)ent[0]) == 0
-                        || ((u8 (*)(void *, void *))ent[1])(arg0, unit) == 0) {
+                        || ((u8 (*)(void *, void *))FE9_AITAB(ent[1]))(arg0, unit) == 0) {
                         ent += 2;
                         pri += 1;
                         goto tab_cmp;
@@ -659,7 +664,7 @@ tab_found:
                             if ((s8)pri != (s8)bestPri
                                 || fn_8003863C(unit) >= fn_8003863C(bestUnit)) {
                                 bestPri = pri;
-                                bestId = *(s8 *)(ent + 0);
+                                bestId = (s8)ent[0];
                                 bestUnit = unit;
                             }
                         }

@@ -421,16 +421,6 @@ void fn_8012497C(void *arg0) {
     if (*(u8 *)((u8 *)self + 0x4E) != 0) {
         limit = 0x3C;
         *(u8 *)((u8 *)self + 0x4E) = 0;
-        t = fn_80059F64((0.0f), (100.0f), (1.0f),
-                        PSVECMag((u8 *)self + 0x38) / *(f32 *)((u8 *)self + 0x50));
-        t = (100.0f) - t;
-        if (t <= (10.0f)) {
-            t = (10.0f);
-        }
-        if (t >= (100.0f)) {
-            t = (100.0f);
-        }
-        *(u8 *)((u8 *)self + 0x4D) = (u8)(s32)t;
     }
 
 #if TARGET_PC
@@ -439,6 +429,18 @@ void fn_8012497C(void *arg0) {
         if (*(u8 *)((u8 *)fn_80040844() + 0x68) == 0 && fn_800AA188() == 0) return;
     }
 #endif
+
+    /* the strength follows the wind every frame, not only on the warm-up call */
+    t = fn_80059F64((0.0f), (100.0f), (1.0f),
+                    PSVECMag((u8 *)self + 0x38) / *(f32 *)((u8 *)self + 0x50));
+    t = (100.0f) - t;
+    if (t <= (10.0f)) {
+        t = (10.0f);
+    }
+    if (t >= (100.0f)) {
+        t = (100.0f);
+    }
+    *(u8 *)((u8 *)self + 0x4D) = (u8)(s32)t;
 
     cam = fn_80040844();
     gqrVal = 0x08070807;
