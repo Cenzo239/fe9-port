@@ -1,6 +1,14 @@
 // Segment 0x801a442c-0x801a47b0 of fepor unit text_801A2AC4 (tools/carve.py).
 /* Functions from 0x801A2AC4 to 0x801A7D3C, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 
 void fn_801A2AC4(void);
 
@@ -129,7 +137,7 @@ void *fn_8001CB64(void*);
 s32 count;
 u8 *self=arg0;
 if(arg1==0) { if(*(void**)fn_801A7FF4(self)==NULL) count=0;
-else if(((*(u16*)(self+0x1a4)>>7)&7)!=0 || (self[0x1a5]&7)!=0) count=0;
+else if(((FE9_ST_LD(self+0x1a4)>>7)&7)!=0 || (self[0x1a5]&7)!=0) count=0;
 else {
 count=1;
 if((*(u64*)fn_8001CB64(fn_801A7FF4(self))&0x20ULL)!=0) count<<=1;
@@ -137,7 +145,7 @@ if((*(u32*)(self+0xCAC)&0x200)==0 && *(s16*)(self+0x29C)>=*(s16*)(self+0x57C)+4)
 }
 return count; }
 else { if(*(void**)fn_801A7FF4(self+0x2E0)==NULL) count=0;
-else if(((*(u16*)(self+0x484)>>7)&7)!=0 || (self[0x485]&7)!=0) count=0;
+else if(((FE9_ST_LD(self+0x484)>>7)&7)!=0 || (self[0x485]&7)!=0) count=0;
 else {
 count=1;
 if((*(u64*)fn_8001CB64(fn_801A7FF4(self+0x2E0))&0x20ULL)!=0) count<<=1;

@@ -2,6 +2,14 @@
 // Cut from fepor-decomp unit auto__text_801A2AC4.c (tools/cut_fepor.py).
 /* Functions from 0x801A2AC4 to 0x801A7D3C, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 
 static inline s32 Battle_CollectStatus(void **members, s32 status) {
 extern void *lbl_802CA264[25]; u8 fn_80105BC0(void *,s32);
@@ -415,7 +423,7 @@ void fn_801A55D4(void *arg0, void *arg1, void *arg2, s32 arg3) {
         if (Battle_RollChance_801A55D4(fn_8003AF28(arg1) / 2) != 0
             && fn_8003C7D0(arg2) == 0) {
             fn_80034068((u8 *)arg0 + 0x8A0, 0x3D, 0);
-            ((struct StatusBits16 *)((u8 *)arg2 + 0x1A4))->mid = 5;
+            FE9_SLEEP_SET((struct StatusBits16 *)((u8 *)arg2 + 0x1A4), 5);
         }
     }
 

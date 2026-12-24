@@ -640,7 +640,15 @@ s32 fn_8010EF74(void *arg0, s32 arg1, u8 (*arg2)(void *));
 s32 fn_8010F3F4(void *arg0, s16 arg1, s16 arg2, s16 *arg3, s16 *arg4);
 #pragma opt_strength_reduction reset
 
-u8 fn_8010F52C(void *arg0, s32 arg1) {
+#if TARGET_PC /* staff table lbl_8028F5F8 {name, item, handler}: 32-bit game addresses, and the unit
+   filter is a host function pointer (as raw words no staff was ever found: the AI never used one) */
+#define FE9_AITAB(v) fe9_p32(v)
+#define FE9_AICB void *
+#else
+#define FE9_AITAB(v) (v)
+#define FE9_AICB s32
+#endif
+u8 fn_8010F52C(void *arg0, FE9_AICB arg1) {
 void **fn_80037BBC(void *, s32);
 u8 fn_8009326C(void *, void *);
 extern u32 lbl_8028F5F8[48];
@@ -651,7 +659,7 @@ static u32 *Find(void *unit, u8 *item) {
 u32 *p;
 if(fn_8009326C(unit,item)) {
 for(p=lbl_8028F5F8;p[1]!=0;p+=3) {
-if(item==(u8*)p[1] && p[2]!=0) return p;
+if(item==(u8*)FE9_AITAB(p[1]) && p[2]!=0) return p;
 }
 }
 return NULL;
@@ -671,7 +679,7 @@ if(item==NULL) break;
 if((u8)(item ? item[0x14]:0xC)==0x81) continue;
 if((u8)(item ? item[0x16]:0)<best) continue;
 entry=Handler::Find(arg0,item);
-if(entry!=NULL && ((u8 (*)(void*,s32,s32))entry[2])(arg0,i,arg1)) {
+if(entry!=NULL && ((u8 (*)(void *, s32, FE9_AICB))FE9_AITAB(entry[2]))(arg0,i,arg1)) {
 item=(u8*)*slot;
 best=item ? item[0x16]:0;
 }
@@ -746,7 +754,7 @@ extern u8 D_8017C3CC;
 
 #pragma optimization_level 3
 #pragma use_lmw_stmw on
-u8 fn_8010F670(void *arg0, s32 arg1) {
+u8 fn_8010F670(void *arg0, FE9_AICB arg1) {
 void **fn_80037BBC(void *, s32);
 u8 fn_8009326C(void *, void *);
 extern u32 lbl_8028F5F8[48];
@@ -757,7 +765,7 @@ static u32 *Find(void *unit, u8 *item) {
 u32 *p;
 if(fn_8009326C(unit,item)) {
 for(p=lbl_8028F5F8;p[1]!=0;p+=3) {
-if(item==(u8*)p[1] && p[2]!=0) return p;
+if(item==(u8*)FE9_AITAB(p[1]) && p[2]!=0) return p;
 }
 }
 return NULL;
@@ -777,7 +785,7 @@ if(item==NULL) break;
 if((u8)(item ? item[0x14]:0xC)!=0x81) continue;
 if((u8)(item ? item[0x16]:0)<best) continue;
 entry=Handler::Find(arg0,item);
-if(entry!=NULL && ((u8 (*)(void*,s32,s32))entry[2])(arg0,i,arg1)) {
+if(entry!=NULL && ((u8 (*)(void *, s32, FE9_AICB))FE9_AITAB(entry[2]))(arg0,i,arg1)) {
 item=(u8*)*slot;
 best=item ? item[0x16]:0;
 }
@@ -787,7 +795,7 @@ return lbl_8032B3C0[0x21C];
 #pragma cplusplus reset
 }
 #pragma optimization_level reset
-u8 fn_8010F7B4(void *arg0, s32 arg1) {
+u8 fn_8010F7B4(void *arg0, FE9_AICB arg1) {
     void **fn_80037BBC(void *, s32);
     u8 fn_8009326C(void *, void *);
     extern u32 lbl_8028F5F8[48];
@@ -798,7 +806,7 @@ u8 fn_8010F7B4(void *arg0, s32 arg1) {
             u32 *p;
             if (fn_8009326C(unit, item)) {
                 for (p = lbl_8028F5F8; p[1] != 0; p += 3) {
-                    if (item == (u8 *)p[1]) {
+                    if (item == (u8 *)FE9_AITAB(p[1])) {
                         if (p[2] != 0) {
                             return p;
                         }
@@ -844,7 +852,7 @@ u8 fn_8010F7B4(void *arg0, s32 arg1) {
                 }
             }
             entry = Handler::Find(arg0, item);
-            if (entry != NULL && ((u8 (*)(void *, s32, s32))entry[2])(arg0, i, arg1)) {
+            if (entry != NULL && ((u8 (*)(void *, s32, FE9_AICB))FE9_AITAB(entry[2]))(arg0, i, arg1)) {
                 item = (u8 *)*slot;
                 type = item ? item[0x14] : 0xC;
                 if (type == 0x81) {

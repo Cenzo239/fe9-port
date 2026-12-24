@@ -418,6 +418,19 @@ SCEN['options_screen'] = dict(
          'settle 60', 'wait 80', 'b', 'mapidle 30', 'mark ens', 'quit'],
     env=dict(SCEN['natural_ch04']['env']), need=[r'mark screen', r'mark ens'])
 
+# An enemy priest puts a unit to sleep: the staff table of the AI (host pointers, never matched on the
+# Mac) and the sleep bits, which cross a byte border (docs/port/EXACT_COMPARE.md "Host differences").
+# The pokes give the priest at (18, 35) full HP, a high magic stat and the Sleep staff.
+SCEN['enemy_staff'] = dict(
+    desc='natural save -> Chapter 29 -> end the turn: an enemy priest casts Sleep, unit 7 sleeps 4 turns',
+    natural='ch29_suspend_t5', nocompare=True, timeout=300,
+    ctl=BOOT_TO_FILEMENU[:-3] + ['a', 'settle 60', 'wait 200', 'a', 'settle 240 3000', 'wait 300',
+         'mapidle 60 15000 b', 'mark onmap', 'poke 802b2a8c 3c', 'poke 802b2a8f 2828282828282828',
+         'poke 802b2ab8 a8739380030000000000000000000000', 'mapidle 30', 'z', 'mapstate 15', 'up', 'wait 20', 'a',
+         'phase 0 12000 b', 'mapidle 60 9000 b', 'units items', 'peek 802b2588 4', 'mark ens', 'quit'],
+    env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0', 'FE9_RNG_SEED': '1'},
+    need=[r'mark onmap', r'IID_SLEEP/02000000', r'peek 802b2588 02000000', r'mark ens'])
+
 SCEN.update({
     'base_buy': _base('late save -> base -> Outfit -> Ike -> Shop -> Armory: buy a Steel Sword for Ike',
                       _SHOP + ['shot shopmenu', 'a', 'wait 300', 'shot armory', 'a', 'wait 300', 'a', 'wait 300', 'a', 'wait 300',
@@ -429,6 +442,13 @@ SCEN.update({
     'base_forge': _base('... -> Shop -> Forge: weapon list, a weapon, its stats',
                         _SHOP + ['down*3', 'wait 20', 'a', 'wait 500', 'shot forge', 'a', 'wait 400', 'shot forge2',
                                  'a', 'wait 400', 'shot forge3', 'a', 'wait 400', 'mark forged', 'shot forge4'], ['forged']),
+    # the "Convoy" row of the last forge window before the convoy exists (chapter byte 8): it crashed
+    'base_forge_convoy': _base('... -> Forge an Iron Sword as it is, chapter 8 -> give it to the convoy: "There is no supply convoy"',
+                               _SHOP + ['poke 80330718 08', 'down*3', 'wait 20', 'a', 'wait 500', 'a', 'wait 400', 'a', 'wait 400',
+                                        'a', 'wait 400', 'a', 'wait 200', 'start', 'wait 150', 'a', 'wait 200', 'a', 'wait 200',
+                                        'a', 'wait 200', 'a', 'wait 300', 'down*3', 'wait 40', 'a', 'wait 250', 'a', 'wait 250',
+                                        'up', 'wait 60', 'mark row', 'a', 'wait 30', 'shot noconvoy', 'wait 60', 'mark noconvoy'],
+                               ['row', 'noconvoy']),
     'base_convoy': _base('... -> Outfit -> Ike -> Convoy: give / take screen',
                          _OUTFIT_IKE + ['down', 'wait 20', 'a', 'wait 400', 'shot convoy', 'right', 'wait 60',
                                         'shot convoy2', 'a', 'wait 300', 'mark convoy', 'shot convoy3'], ['convoy']),

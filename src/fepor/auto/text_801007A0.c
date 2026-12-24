@@ -1,6 +1,14 @@
 // Segment 0x801007a0-0x80100b08 of fepor unit text_800C40F4 (tools/carve.py).
 /* Functions from 0x800C40F4 to 0x801035C8, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+#include "fe9/status.h"
+#else
+#define FE9_ST_LD(p) (*(u16 *)(p))
+#define FE9_ST_ST(p, v) (*(u16 *)(p) = (v))
+#define FE9_SLEEP(h) ((h)->mid)
+#define FE9_SLEEP_SET(h, v) ((h)->mid = (v))
+#endif
 #include "structs.h"
 #pragma cplusplus on
 class WindowDrawInterface {
@@ -3248,8 +3256,13 @@ void fn_801007A0(void *arg0) {
         }
     }
 
+#if TARGET_PC /* sleep, stun, berserk (status.h) */
+    if (((FE9_ST_LD((u8 *)unit + 0x1A4) >> 7) & 7) || ((FE9_ST_LD((u8 *)unit + 0x1A4) >> 10) & 7) ||
+        (FE9_ST_LD((u8 *)unit + 0x1A4) & 7)) {
+#else
     if (M2C_FIELD(unit, struct UnitBits *, 0x1A4).f2 || M2C_FIELD(unit, struct UnitBits *, 0x1A4).f1 ||
         M2C_FIELD(unit, struct UnitBits *, 0x1A4).f4) {
+#endif
         M2C_FIELD(unit, u32 *, 0x254) |= 0x01000000;
     }
 }
