@@ -1441,11 +1441,15 @@ static void drawNotice(int drawUi) {
     gRec = std::make_shared<Frame>();
     View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
     gRec->picW = v.picW;
-    const float sc = 0.95f, w = std::min(textW(sNotice, sc) + 36, v.picW - 16), h = gFont.lineH * sc + 12, x = (v.picW - w) * 0.5f, y = 22;
+    /* the text's own width goes to ellipsize: "w - 36" could round below it and cut a text that fits */
+    float sc = 0.95f;
+    const float room = v.picW - 52;
+    if (float full = textW(sNotice, sc); full > room) sc = std::max(0.7f, sc * room / full * 0.99f);   /* smaller before it is cut */
+    const float tw = std::min(textW(sNotice, sc), room), w = tw + 36, h = gFont.lineH * sc + 12, x = (v.picW - w) * 0.5f, y = 22;
     cmdRect(x, y, x + w, y + h, IM_COL32(40, 6, 22, 225));
     cmdRect(x, y, x + w, y + 1, kLine);
     cmdRect(x, y + h - 1, x + w, y + h, kLine);
-    text(x + 18, y + 6, sc, ellipsize(sNotice, sc, w - 36), kWhite);
+    text(x + 18, y + 6, sc, ellipsize(sNotice, sc, tw), kWhite);
     if (drawUi) emitImGui(*gRec);
     gLast = gRec;   /* screenshots */
     gRec = nullptr;
