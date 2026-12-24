@@ -571,12 +571,17 @@ int fe9_app_mode(void) {
         gApp = _NSGetExecutablePath(path, &n) == 0 && strstr(path, ".app/Contents/MacOS/") ? 1 : 0;
 #elif defined(_WIN32)
         /* FE9_APP=1/0 decides; otherwise app mode when the console was made for this process
-           alone (started from Explorer, not from a terminal): that console is then hidden */
+           alone (started from Explorer, not from a terminal): that console is then left. A shared
+           console alone does not mean a developer's terminal: Steam clients that show a console
+           (Millennium) hand it to every game they start, and 0.3.0 then ended without a disc or
+           ran without a window. So command line mode also needs the decomp checkout as the
+           current folder, or a scripted run. */
         const char* e = getenv("FE9_APP");
         if (e && *e) gApp = strcmp(e, "0") ? 1 : 0;
         else {
             DWORD pids[2];
-            gApp = GetConsoleWindow() == NULL || GetConsoleProcessList(pids, 2) == 1 ? 1 : 0;
+            gApp = GetConsoleWindow() == NULL || GetConsoleProcessList(pids, 2) == 1 ||
+                           !(isDir("orig/GFEE01") || automated()) ? 1 : 0;
         }
         if (gApp && GetConsoleWindow() && (!e || !*e)) FreeConsole();
 #else
