@@ -1026,7 +1026,7 @@ const struct { const char *label, *help; } kShow[C_COUNT] = {
     {"Fullscreen", "Switches between fullscreen and window."},
     {"Turbo", "Speeds the game up (page Speed)."},
     {"Mod menu", "Opens and closes this menu."},
-    {"Rewind", "Undoes your last actions on the map (page Rewind)."},
+    {"Rewind", "Undoes your last actions on the map (page Rewind and Checkpoints)."},
     {"Danger zone", "Shows where enemies can attack next turn."},
     {"Camera up", "Moves the camera on the map; in menus it moves the cursor."},
     {"Camera down", "Moves the camera on the map; in menus it moves the cursor."},

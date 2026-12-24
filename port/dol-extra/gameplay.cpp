@@ -198,6 +198,7 @@ float fe9_gameplay_frame(void) {
     refresh();
     fe9_rewind_frame();
     fe9_restart_frame();
+    fe9_checkpoint_frame();
     const Cfg& c = gCfg;
     if (!first && c.danger != dangerBefore) gDangerDirty = true;   /* redrawn on the free cursor */
     /* E_ movie player (fn_800A6114): the picture follows the sound, which is always at normal
@@ -223,6 +224,7 @@ float fe9_gameplay_frame(void) {
 /* free map cursor of the player phase (fn_800291D8, every frame it runs) */
 int fe9_free_cursor(void) {   /* 1: the cursor takes no input this frame (restart.cpp) */
     if (fe9_restart_cursor()) return 1;
+    fe9_checkpoint_cursor();   /* before the rewind point: it keeps the random numbers */
     fe9_rewind_cursor();
     if (!gDangerDirty) return 0;
     gDangerDirty = false;

@@ -33,7 +33,8 @@ rows next to their settings (`fe9_rows_*` in `mods.cpp` and `input.cpp`, row typ
 - The map menu entry uses the Rewind mechanism (MODS.md "Rewind"): a second copy of End's vtable
   (`lbl_8028706C`, 0x54 bytes) with name / help / state / select on host functions
   (`fe9_fn_register`), inserted before End in the new entry list of `lbl_8036737C`. The list is
-  now `Unit, Guide, Options, Suspend, Rewind (hidden while rewind is off), Restart, Mods, End`. Select
+  now `Unit, Guide, Options, Suspend, Rewind (hidden while rewind is off), Checkpoints (hidden
+  while checkpoints are off), Restart, Mods, End`. Select
   returns 5 (close the map menu); the mod menu opens on the next frame, and the map is back at
   the free cursor when it closes. The entry is hidden (state 3) in a build without the menu.
 
@@ -73,8 +74,8 @@ the menu the same way, so it can be tested and screenshotted without a window.
 
 Main page "Mod Settings": Graphics, Textures (categories, sharp font, button
 icons), Mods (Battle Model Settings and Regenerate Battle Models indented below their switch, or the switch greyed out with Generate Battle Models below it; Danger zone and its colour; Set Mod Folder (HD texture pack folder); Build HD Sharp Font and HD Button Icons while missing; Show Mod Folder),
-Speed (turbo, scene speeds, instant text, auto-advance), Rewind (with "Rewind now" during the
-player phase), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
+Speed (turbo, scene speeds, instant text, auto-advance), Rewind and Checkpoints (with "Rewind now" during the
+player phase; MODS.md "Checkpoints"), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
 Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Updates (UPDATE.md; its release notes are Info rows with `scroll`, which can be selected so that they scroll), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).

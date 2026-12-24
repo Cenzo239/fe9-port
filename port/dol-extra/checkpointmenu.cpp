@@ -1,0 +1,278 @@
+/* checkpointmenu.cpp: the windows of the checkpoints (checkpoints.cpp, docs/port/MODS.md
+   "Checkpoints"): the list the map menu's entry opens (save, load, overwrite, delete) and the
+   part of the mod menu page "Rewind and Checkpoints" (switch, export, import).
+
+   Tests (no dialogs): FE9_CHECKPOINTS_AT=F:cmd[;F:cmd], at frame F "export:DIR" or "import:FILE". */
+#include "fe9/checkpoints.h"
+#include "fe9/gamemenu.h"
+#include "fe9/mods.h"
+
+#include <imgui.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <mutex>
+#include <thread>
+
+extern "C" {
+int fe9_choose_folder(const char* prompt, char* out, int n);             /* app_mac.cpp */
+int fe9_choose_checkpoint_files(const char* prompt, char* out, int n);   /* one path per line */
+void fn_801475FC(const char* name, int volume);
+}
+
+namespace fs = std::filesystem;
+
+namespace {
+void sound(const char* name) { fn_801475FC(name, 100); }
+
+/* ---- the list on the map */
+enum View { LIST, ENTRY, OVERWRITE, DELETE_ };
+std::atomic<bool> gWant{false}, gOpen{false};
+
+/* ---- export / import */
+std::mutex gLock;
+std::atomic<bool> gBusy{false};
+std::string gPickExport, gPickImport;   /* dialog results for the game thread (gLock) */
+std::string gStatus;                    /* game thread */
+bool gStatusWarn;
+
+std::string plural(size_t n) { return std::to_string(n) + (n == 1 ? " checkpoint" : " checkpoints"); }
+void setStatus(const std::string& s, bool warn) {
+    gStatus = s;
+    gStatusWarn = warn;
+    fprintf(stderr, "fe9-checkpoint: %s\n", s.c_str());
+}
+void ask(bool exporting) {
+    if (gBusy.exchange(true)) return;
+    std::thread([exporting] {
+        std::vector<char> buf(1 << 16);
+        int ok = exporting ? fe9_choose_folder("Choose where to put the exported checkpoints", buf.data(), (int)buf.size())
+                           : fe9_choose_checkpoint_files("Choose checkpoints (.checkpoint)", buf.data(), (int)buf.size());
+        if (ok) {
+            std::lock_guard<std::mutex> g(gLock);
+            (exporting ? gPickExport : gPickImport) = buf.data();
+        }
+        gBusy = false;
+    }).detach();
+}
+void doExport(const std::string& where) {
+    const std::vector<Checkpoint>& list = fe9_checkpoints(true);
+    if (list.empty()) return setStatus("There is no checkpoint to export yet.", true);
+    struct timespec rt;   /* not time(): a data object of the game */
+    clock_gettime(CLOCK_REALTIME, &rt);
+    time_t t = rt.tv_sec;
+    struct tm lt = {};
+#ifdef _WIN32
+    localtime_s(&lt, &t);
+#else
+    localtime_r(&t, &lt);
+#endif
+    char day[32];
+    strftime(day, sizeof day, "%Y-%m-%d %H-%M", &lt);
+    std::error_code ec;
+    const std::string name = std::string("Path of Radiance Checkpoints ") + day;
+    fs::path dir = fs::path(where) / name;
+    for (int i = 2; fs::exists(dir, ec); i++) dir = fs::path(where) / (name + " " + std::to_string(i));
+    fs::create_directories(dir, ec);
+    size_t n = 0;
+    for (const Checkpoint& c : list) {
+        std::vector<uint8_t> d;
+        if (fe9_file_read(c.path, d, 1 << 20) && fe9_file_write((dir / fs::path(c.path).filename()).string(), d)) n++;
+    }
+    std::string to = dir.make_preferred().string();
+    if (n == list.size()) setStatus(plural(n) + " exported to " + to + ".", false);
+    else setStatus("Only " + std::to_string(n) + " of " + plural(list.size()) + " could be written to " + to + ".", true);
+}
+void doImport(const std::string& paths) {
+    size_t added = 0, known = 0, failed = 0;
+    std::string why;
+    for (size_t at = 0; at < paths.size();) {
+        size_t end = paths.find('\n', at);
+        if (end == std::string::npos) end = paths.size();
+        std::string p = paths.substr(at, end - at);
+        at = end + 1;
+        if (!p.empty() && p.back() == '\r') p.pop_back();
+        if (p.empty()) continue;
+        bool k;
+        std::string err = fe9_checkpoint_import(p, &k);
+        if (!err.empty()) failed++, why = fs::path(p).filename().string() + ": " + err;
+        else if (k) known++;
+        else added++;
+    }
+    std::string s;
+    if (added || !failed) s = plural(added) + " imported.";
+    if (known) s += " " + std::to_string(known) + (known == 1 ? " was" : " were") + " already here.";
+    if (failed) s += (s.empty() ? "" : " ") + (failed > 1 ? std::to_string(failed) + " files could not be used. " : std::string()) + why;
+    setStatus(s, failed > 0);
+}
+void scripted(int frame) {
+    static const char* e = getenv("FE9_CHECKPOINTS_AT");
+    if (!e) return;
+    std::string all = e;
+    for (size_t at = 0; at < all.size();) {
+        size_t end = std::min(all.find(';', at), all.size());
+        std::string item = all.substr(at, end - at);
+        at = end + 1;
+        size_t c = item.find(':');
+        if (c == std::string::npos || atoi(item.c_str()) != frame) continue;
+        std::string cmd = item.substr(c + 1);
+        if (cmd.rfind("export:", 0) == 0) doExport(cmd.substr(7));
+        else if (cmd.rfind("import:", 0) == 0) doImport(cmd.substr(7));
+    }
+}
+}  // namespace
+
+extern "C" {
+void fe9_mods_checkpoint_list(void) { gWant = true; }
+int fe9_mods_checkpoint_list_open(void) { return gOpen.load(); }
+}
+
+/* game thread, every frame (mods.cpp): the logic always, the window only with Dear ImGui (ui) */
+void fe9_checkpoint_overlay(int ui) {
+    static int view, sel, entry, waited, held;
+    static uint32_t prev;
+    static std::string msg;
+    uint32_t now = fe9_gamemenu_pad_actions();
+    if (gWant.load() && !gOpen.load()) {
+        if (fe9_checkpoints_enabled() && fe9_checkpoint_ready()) {
+            gWant = false;
+            gOpen = true;
+            fe9_checkpoints(true);
+            view = LIST;
+            sel = entry = waited = held = 0;
+            prev = now;
+            msg.clear();
+            sound("SFX_SYS_WINDOW_OPEN1");
+            fprintf(stderr, "fe9-checkpoint: list open (%zu)\n", fe9_checkpoints().size());
+        } else if (++waited > 90) {   /* from the map menu: the free cursor comes back a few frames later */
+            sound("SFX_SYS_MISS1");
+            gWant = false;
+            waited = 0;
+        }
+    }
+    if (!gOpen.load()) return;
+    if (!fe9_checkpoint_ready()) {
+        gOpen = false;
+        return;
+    }
+    const std::vector<Checkpoint>& list = fe9_checkpoints();
+    std::vector<std::string> labels;
+    std::string title = "Checkpoints", note, help, confirm = "Select";
+    if (view != LIST && entry >= (int)list.size()) view = LIST, sel = 0;
+    if (view == LIST) {
+        labels.push_back("Save New Checkpoint");
+        for (const Checkpoint& c : list) labels.push_back(fe9_checkpoint_label(c));
+        if (sel == 0) help = "Saves this moment. Your normal save files stay as they are.", confirm = "Save";
+        else help = "Load, overwrite or delete this checkpoint.";
+        note = sel == 0 ? (list.empty() ? "No checkpoint yet" : plural(list.size())) : list[sel - 1].title;
+    } else {
+        title = fe9_checkpoint_label(list[entry]);
+        note = list[entry].title;
+        if (view == ENTRY) {
+            labels = {"Load", "Overwrite", "Delete"};
+            help = sel == 0   ? "Goes back to this moment. What you did since your last save or checkpoint is lost."
+                   : sel == 1 ? "Replaces this checkpoint with this moment."
+                              : "Removes this checkpoint for good.";
+        } else {
+            labels = {"No", "Yes"};
+            help = view == OVERWRITE ? "Overwrite this checkpoint with this moment?" : "Delete this checkpoint? This cannot be undone.";
+        }
+    }
+    if (!msg.empty()) note = msg;
+    int n = (int)labels.size();
+    auto edge = [&](int b) { return (now & (1u << b)) && !(prev & (1u << b)); };   /* up down left right confirm cancel */
+    held = now & 0xF ? held + 1 : 0;
+    bool rep = held > 20 && held % 5 == 0;
+    int step = edge(0) || (rep && (now & 1)) ? -1 : edge(1) || (rep && (now & 2)) ? 1 : 0;
+    bool ok = edge(4), cancel = edge(5);
+    prev = now;
+    std::vector<const char*> items;
+    for (const std::string& l : labels) items.push_back(l.c_str());
+    fe9_gamemenu_picker(ui, title.c_str(), items.data(), n, sel, note.c_str(), help.c_str(), confirm.c_str());
+
+    auto to = [&](int v, int s) { view = v, sel = s; };
+    if (step && sel + step >= 0 && sel + step < n) {
+        sel += step;
+        msg.clear();
+        sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
+    }
+    if (cancel) {
+        sound("SFX_SYS_CANCEL1");
+        msg.clear();
+        if (view == LIST) gOpen = false;
+        else if (view == ENTRY) to(LIST, entry + 1);
+        else to(ENTRY, view == OVERWRITE ? 1 : 2);
+    } else if (ok) {
+        msg.clear();
+        bool good = true;
+        if ((view == LIST && sel == 0) || (view == OVERWRITE && sel == 1)) {
+            int i = fe9_checkpoint_save(view == OVERWRITE ? entry : -1);
+            good = i >= 0;
+            msg = good ? "Checkpoint saved" : "The checkpoint could not be saved";
+            to(LIST, good ? i + 1 : 0);
+        } else if (view == LIST) {
+            entry = sel - 1;
+            to(ENTRY, 0);
+        } else if (view == ENTRY && sel == 0) {
+            good = fe9_checkpoint_load(entry);
+            if (good) gOpen = false;
+            else msg = "This checkpoint could not be loaded";
+        } else if (view == ENTRY) {
+            to(sel == 1 ? OVERWRITE : DELETE_, 0);
+        } else if (sel == 0) {
+            to(ENTRY, view == OVERWRITE ? 1 : 2);
+        } else {
+            good = fe9_checkpoint_delete(entry);
+            msg = good ? "Checkpoint deleted" : "The checkpoint could not be deleted";
+            to(LIST, 0);
+        }
+        sound(good ? "SFX_SYS_SELECT1" : "SFX_SYS_MISS1");
+    }
+}
+
+/* mod menu page "Rewind and Checkpoints", below the rewind rows (mods.cpp) */
+void fe9_rows_checkpoints(GRows& r) {
+    r.push_back(grow_toggle("Checkpoints", "checkpoints.enabled",
+                            "Save at any moment of your own phase and load it again later, also after closing the game. "
+                            "In game: map menu, Checkpoints."));
+    if (!fe9_checkpoints_enabled()) return;
+    const size_t n = fe9_checkpoints().size();
+    GRow ex = grow_action("Export Checkpoints...", [] { ask(true); }, "Copies all your checkpoints into a new folder, one file each.");
+    ex.enabled = !gBusy && n > 0;
+    r.push_back(ex);
+    GRow im = grow_action("Import Checkpoints...", [] { ask(false); },
+                          "Adds checkpoint files, also from another computer or system. Your own checkpoints stay.");
+    im.enabled = !gBusy;
+    r.push_back(im);
+    /* the dialog's result goes last: a line above the entries would move the selection */
+    if (gBusy) r.push_back(grow_info("A dialog is open (it may be behind the game window).", true));
+    else if (!gStatus.empty()) r.push_back(grow_info(gStatus, gStatusWarn));
+    else r.push_back(grow_info(n ? "You have " + plural(n) + "." : "No checkpoint yet."));
+}
+/* Advanced View (mods.cpp), below its switch */
+void fe9_checkpoint_menu(void) {
+    if (!fe9_checkpoints_enabled()) return;
+    ImGui::BeginDisabled(gBusy || fe9_checkpoints().empty());
+    if (ImGui::Button("Export checkpoints...")) ask(true);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(gBusy);
+    if (ImGui::Button("Import checkpoints...")) ask(false);
+    ImGui::EndDisabled();
+    if (!gStatus.empty()) ImGui::TextWrapped("%s", gStatus.c_str());
+}
+void fe9_checkpoint_files_frame(int frame) {
+    std::string ex, im;
+    {
+        std::lock_guard<std::mutex> g(gLock);
+        ex.swap(gPickExport);
+        im.swap(gPickImport);
+    }
+    if (!ex.empty()) doExport(ex);
+    if (!im.empty()) doImport(im);
+    scripted(frame);
+}

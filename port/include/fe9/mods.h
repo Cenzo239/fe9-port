@@ -67,6 +67,21 @@ int fe9_restart_options(int* out);         /* up to 3 image numbers; returns how
 const char* fe9_restart_label(int k);
 int fe9_restart_request(int k);
 int fe9_restart_cmd(const char* s);
+int fe9_restart_from_slot(const void* slot, unsigned size);   /* a suspend slot (checkpoints.cpp) */
+int fe9_restart_pending(void);             /* the map is being left */
+
+/* checkpoints.cpp (C++ side: fe9/checkpoints.h; the windows are in checkpointmenu.cpp) */
+int fe9_checkpoints_enabled(void);
+int fe9_checkpoint_ready(void);            /* free cursor of the player phase: save and load are possible */
+int fe9_checkpoint_capturing(void);        /* fn_801E047C: no card write */
+void fe9_checkpoint_frame(void);
+void fe9_checkpoint_cursor(void);
+void fe9_checkpoint_loaded(void);
+int fe9_checkpoint_cmd(const char* s);     /* FE9_PAD_CTL "checkpoint save" / "checkpoint load N" */
+#ifdef __cplusplus
+__attribute__((weak)) void fe9_mods_checkpoint_list(void);     /* checkpointmenu.cpp (Aurora build): open the list */
+__attribute__((weak)) int fe9_mods_checkpoint_list_open(void);
+#endif
 #ifdef __cplusplus
 __attribute__((weak)) void fe9_mods_restart_list(int gameOver);   /* mods.cpp (Aurora build): open the list */
 __attribute__((weak)) int fe9_mods_restart_list_open(void);

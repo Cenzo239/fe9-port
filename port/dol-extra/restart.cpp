@@ -22,6 +22,9 @@
    writes. <user dir>/restart/ keeps them (<hash>.img) with index.txt: "slotCRC start base prep";
    loading a slot (fn_80005F04) looks its CRC up.
 
+   Checkpoints (checkpoints.cpp) leave the map the same way: fe9_restart_from_slot, with a suspend
+   slot instead of an image.
+
    FE9_PAD_CTL "restart start|base|prep" for tests; FE9_TRACE_MODS=restart logs. */
 #include <algorithm>
 #include <cstdint>
@@ -42,6 +45,7 @@ extern "C" {
 const char* fe9_user_dir(void);          /* app_mac.cpp */
 extern uint8_t lbl_80330708[];           /* game state: +0x10 chapter, +0x54 slot kind, +0x9C options */
 extern uint32_t lbl_803682F0[];          /* card file buffer, current slot (game addresses) */
+extern uint8_t lbl_80331FB8[];           /* system record: +0x47 file slot of the running game */
 extern uint8_t lbl_802832FC[];           /* script "GameController" */
 void* fn_8000C0C0(void* script);
 void fn_8000C070(void* proc, int label);
@@ -58,12 +62,13 @@ void fn_8018DB90(void);
 namespace fs = std::filesystem;
 
 namespace {
-constexpr size_t kSlot = 0x4000, kFile = 0x26000;
+constexpr size_t kSlot = 0x4000, kSuspend = 0x6000, kFile = 0x26000;
 constexpr int kFadeMs = 400, kFadeTicks = 40, kMaxIndex = 300;
-enum { START, BASE, PREP, KINDS };
+enum { START, BASE, PREP, KINDS, CHECKPOINT };
 using Image = std::vector<uint8_t>;
 
 Image gImg[KINDS];            /* of the running chapter; empty = none */
+Image gCheckpoint;             /* the suspend slot to load */
 uint8_t* gFile;               /* scratch card file for fn_801E1CB4; the restart's slot */
 bool gCapturing;
 uint32_t gOldCrc;
@@ -237,6 +242,13 @@ void fe9_restart_slot_written(const void* slot) {
 }
 /* fn_80005F04 loads the slot; 1 = it is the restart's image */
 int fe9_restart_slot_loading(const void* slot) {
+    if (gFile && slot == gFile && !gCheckpoint.empty()) {   /* as the title's Resume Chapter (fn_801E080C) */
+        gCheckpoint.clear();
+        lbl_80331FB8[0x47] = ((const uint8_t*)slot)[0x63];
+        recall(w32((const uint8_t*)slot + 0x50));
+        fe9_checkpoint_loaded();
+        return 0;
+    }
     if (gFile && slot == gFile) {
         memcpy(gOptions, lbl_80330708 + 0x9C, sizeof gOptions);
         gLoading = true;
@@ -288,12 +300,14 @@ void fe9_restart_map_ended(void) {
     gPending = -1;
     gFade = 0;
     void* ctl = fn_8000C0C0(lbl_802832FC);
-    if (!ctl || !usable(k)) return;
+    const Image& img = k == CHECKPOINT ? gCheckpoint : gImg[k];
+    if (!ctl || (k == CHECKPOINT ? img.size() != kSuspend : !usable(k))) return;
     memset(gFile, 0, kFile);
-    memcpy(gFile, gImg[k].data(), kSlot);
+    memcpy(gFile, img.data(), img.size());
     lbl_803682F0[0] = 0;   /* nothing for fn_801E2594 to free */
     lbl_803682F0[1] = (uint32_t)(uintptr_t)gFile;
-    fprintf(stderr, "fe9-restart: chapter %d again from %s\n", chapter(), kindName(k));
+    if (k == CHECKPOINT) fprintf(stderr, "fe9-restart: chapter %d left for a checkpoint of chapter %d\n", chapter(), img[0x64]);
+    else fprintf(stderr, "fe9-restart: chapter %d again from %s\n", chapter(), kindName(k));
     fe9_rewind_reset();
     fn_8000C070(ctl, 0x1D);
 }
@@ -327,6 +341,15 @@ int fe9_restart_request(int k) {
     gFade = 0;
     return 1;
 }
+/* checkpoints.cpp, on the free cursor: leave the map and load this suspend slot (host byte order) */
+int fe9_restart_from_slot(const void* slot, unsigned size) {
+    if (gPending >= 0 || size != kSuspend || !haveFile()) return 0;
+    gCheckpoint.assign((const uint8_t*)slot, (const uint8_t*)slot + size);
+    gPending = CHECKPOINT;
+    gFade = 0;
+    return 1;
+}
+int fe9_restart_pending(void) { return gPending >= 0; }
 /* FE9_PAD_CTL "restart start|base|prep" */
 int fe9_restart_cmd(const char* s) {
     for (int k = 0; k < KINDS; k++)

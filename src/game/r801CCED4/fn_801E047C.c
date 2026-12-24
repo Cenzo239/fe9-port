@@ -46,6 +46,9 @@ void fn_8010FBA8(void *obj, MemBuf *buf);
 void fn_8014C39C(void *obj, MemBuf *buf);
 void fn_8017A38C(MemBuf *buf, const char *tag);
 void fn_801E3CA8(SaveHdr *slot);
+#if TARGET_PC /* mod "checkpoints" (port/dol-extra/checkpoints.cpp) */
+s32 fe9_checkpoint_capturing(void);
+#endif
 extern u8 lbl_802842A4[];
 extern u8 lbl_80284C98[];
 extern u8 lbl_803200AC[];
@@ -193,6 +196,11 @@ void fn_801E047C(u8 **arg0, s32 arg1) {
 
     fn_801E3CA8(slot);
     ((SaveHdr **)arg0)[1] = slot;
+#if TARGET_PC /* the slot goes into a checkpoint file, not to the memory card */
+    if (fe9_checkpoint_capturing()) {
+        return;
+    }
+#endif
     d = (u8 *)slot - lbl_803682F0;
     fn_800E9B80(slot, slot->size, d, d, arg1);
 }

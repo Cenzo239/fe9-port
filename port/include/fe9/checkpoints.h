@@ -1,0 +1,28 @@
+/* fe9/checkpoints.h: checkpoints of the running chapter (port/dol-extra/checkpoints.cpp, the
+   windows in checkpointmenu.cpp, docs/port/MODS.md "Checkpoints"). Game thread only. */
+#ifndef FE9_CHECKPOINTS_H
+#define FE9_CHECKPOINTS_H
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct Checkpoint {
+    std::string path;
+    std::string title;   /* "Ch.12: A Strange Land" */
+    int chapter = 0, turn = 0;
+    int64_t time = 0;    /* seconds since 1970 */
+};
+std::string fe9_checkpoint_dir();
+const std::vector<Checkpoint>& fe9_checkpoints(bool rescan = false);   /* newest first */
+std::string fe9_checkpoint_label(const Checkpoint& c);                 /* "Ch.12, Turn 5   12/24/26 15:32" */
+int fe9_checkpoint_save(int replace);      /* index of the new one, -1 = failed; replace: this one goes */
+bool fe9_checkpoint_load(int i);           /* the map is left and comes back as it was then */
+bool fe9_checkpoint_delete(int i);
+std::string fe9_checkpoint_import(const std::string& path, bool* known);   /* "" = ok; known: it was there already */
+
+/* whole files; written through a temporary name */
+bool fe9_file_read(const std::string& path, std::vector<uint8_t>& out, size_t limit);
+bool fe9_file_write(const std::string& path, const std::vector<uint8_t>& d);
+
+#endif

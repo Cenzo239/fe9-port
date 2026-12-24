@@ -818,7 +818,7 @@ const Page kPages[] = {
     {"Textures", fe9_rows_textures},
     {"Mods", fe9_rows_mods},
     {"Speed", rowsSpeed},
-    {"Rewind", fe9_rows_rewind},
+    {"Rewind and Checkpoints", fe9_rows_rewind},
     {"Game Rules", fe9_rows_rules},
     {"Controls", fe9_rows_controls},
     {"Battle Models Settings", fe9_rows_battle_models},
@@ -863,7 +863,7 @@ void rowsMain(GRows& r) {
     sec("Mods", "Installed mods, battle models, the danger zone of the enemies, building mods from your disc.");
     if (fe9_mods_outdated()) r.back().names = {"Rebuild"};
     sec("Speed", "Turbo key, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
-    sec("Rewind", "Undo your last actions on the map.");
+    sec("Rewind and Checkpoints", "Undo your last actions on the map, or save any moment of a chapter and load it later.");
     sec("Restart Chapter", "Start this chapter again from the battle preparations or the base.");
     sec("Game Rules", "How level-ups decide stat gains.");
     sec("Controls", "Change keys and controller buttons, arrow keys for the camera or the cursor.");

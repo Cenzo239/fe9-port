@@ -493,6 +493,9 @@ void rewindMenu() {
     static const char* kRnT[] = {"The random numbers go back too: the same action gives the same result.",
                                  "A repeated attack can turn out differently."};
     radioRow("Random numbers afterwards", "rewind.rng", kRnV, kRnN, 2, kRnT);
+    onOff("Enable checkpoints", "checkpoints.enabled",
+          "Save at any moment of your own phase and load it again later (map menu, Checkpoints).");
+    fe9_checkpoint_menu();
     if (!fe9_rewind_enabled()) return;
     int left = fe9_rewind_uses_left();
     ImGui::TextDisabled("%d points this chapter, %s", fe9_rewind_count(),
@@ -692,7 +695,7 @@ void menu() {
         if (header("Mods", false)) modsMenu();
         if (header("Speed")) tempoMenu();
         if (header("Game rules", false)) rulesMenu();
-        if (header("Rewind", false)) rewindMenu();
+        if (header("Rewind and Checkpoints", false)) rewindMenu();
         if (header("Restart chapter", false)) restartMenu();
         if (header("Controls", false)) fe9_input_menu();
         if (header("Saves", false)) fe9_saves_menu();
@@ -833,9 +836,11 @@ void fe9_mods_frame(int frame) {
     }
     fe9_update_frame(frame);  /* update.cpp: confirms a new version, installs a downloaded one */
     fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
+    fe9_checkpoint_files_frame(frame);
     fe9_gamemenu_frame(ui);   /* the game-styled menu: also without a window (screenshots) */
     if (ui) menu();
     restartOverlay(ui);
+    fe9_checkpoint_overlay(ui);
     rewindOverlay(ui);   /* drawn after the Advanced View, as before; its logic also offscreen */
     if (ui) {
         badge();
@@ -887,7 +892,7 @@ void fe9_mods_set_live(const char* key, const char* value) {
 
 int fe9_side_pattern_on(void) { return fe9_setting_bool("graphics.side_pattern", 1); }
 const char* fe9_aspect(void) { return fe9_setting_str("graphics.aspect", "16:9"); }
-int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRestartOpen.load() || fe9_modbuild_open(); }
+int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRestartOpen.load() || fe9_mods_checkpoint_list_open() || fe9_modbuild_open(); }
 /* the menu itself (gamemenu.cpp draws it): not the mod builder's window, which only blocks input */
 /* the game-styled menu (gamemenu.cpp) opens on this alone: with the rewind window in it too, that
    window opened the mod menu's main page under it, which took its A / B (B "closed" the menu by
@@ -895,7 +900,7 @@ int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRes
 int fe9_mods_settings_open(void) { return gMenu.load(); }
 /* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
-int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !gRestartOpen.load() && !fe9_gamemenu_classic(); }
+int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !gRestartOpen.load() && !fe9_mods_checkpoint_list_open() && !fe9_gamemenu_classic(); }
 /* game thread: the map menu's "Mod Settings" entry (rewind.cpp) */
 void fe9_mods_menu_from_game(void) {
     if (gMenu.load()) return;
@@ -910,7 +915,7 @@ void fe9_mods_settings_changed(void) {
 /* input thread: the rewind action (opens the overlay on the next frame, if a point is there) */
 void fe9_mods_rewind_key(void) {
     if (gRewindOpen.exchange(false)) return;   /* the key again: close */
-    if (fe9_rewind_enabled() && !gMenu.load() && !gRestartOpen.load()) gRewindWant = true;
+    if (fe9_rewind_enabled() && !gMenu.load() && !gRestartOpen.load() && !fe9_mods_checkpoint_list_open()) gRewindWant = true;
 }
 /* game thread: open the "Restart Chapter" list (restart.cpp on the Game Over screen) */
 void fe9_mods_restart_list(int gameOver) {
@@ -1177,15 +1182,7 @@ void fe9_rows_rules(GRows& r) {
     r.push_back(grow_info("Stat caps and the bonus EXP rules still apply."));
 }
 
-void fe9_rows_rewind(GRows& r) {
-    r.push_back(grow_toggle("Rewind", "rewind.enabled",
-                            "Step back to the start of a player phase or to the moment after one of your actions. In game: " +
-                                fe9_input_binding_text("rewind") + " or the map menu."));
-    r.push_back(grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "3", "5", "10", "0"}, {"1", "3", "5", "10", "Unlimited"},
-                            "How often you can rewind in one chapter.", "3"));
-    r.push_back(grow_choice("Random numbers", "rewind.rng", {"same", "new"}, {"Keep", "Reroll"},
-                            "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently.", "same"));
-    if (!fe9_rewind_enabled()) return;
+static void rewindNowRows(GRows& r) {
     int left = fe9_rewind_uses_left();
     GRow a = grow_action("Rewind now", [] {
         gMenu = false;
@@ -1196,6 +1193,17 @@ void fe9_rows_rewind(GRows& r) {
     r.push_back(grow_info(std::to_string(fe9_rewind_count()) + " points this chapter, " +
                           (left >= 99 ? std::string("unlimited uses") : left == 1 ? std::string("1 use left") : std::to_string(left) + " uses left") +
                           ". Also in the map menu, or the " + fe9_input_binding_text("rewind") + "."));
+}
+void fe9_rows_rewind(GRows& r) {
+    r.push_back(grow_toggle("Rewind", "rewind.enabled",
+                            "Step back to the start of a player phase or to the moment after one of your actions. In game: " +
+                                fe9_input_binding_text("rewind") + " or the map menu."));
+    r.push_back(grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "3", "5", "10", "0"}, {"1", "3", "5", "10", "Unlimited"},
+                            "How often you can rewind in one chapter.", "3"));
+    r.push_back(grow_choice("Random numbers", "rewind.rng", {"same", "new"}, {"Keep", "Reroll"},
+                            "Keep: the same action gives the same result. Reroll: a repeated attack can turn out differently. Also for checkpoints.", "same"));
+    if (fe9_rewind_enabled()) rewindNowRows(r);
+    fe9_rows_checkpoints(r);
 }
 
 void fe9_rows_restart(GRows& r) {

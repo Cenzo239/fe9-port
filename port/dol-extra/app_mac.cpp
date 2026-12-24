@@ -50,6 +50,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -507,56 +508,92 @@ int fe9_choose_folder(const char* prompt, char* out, int n) {
     return 1;
 }
 
-/* a file chooser for the Saves page (savetransfer.cpp: .gci or a memory card image; blocks, call
-   it off the game thread). Returns 1 and the path in out, 0 when cancelled. */
-int fe9_choose_save_file(const char* prompt, char* out, int n) {
-    std::string res;
+/* a chooser for files of one kind. what: "GameCube saves"; exts: "gci raw gcp"; multi: several
+   files, one path per line. Returns 1 and the path(s) in out, 0 when cancelled. */
+static int chooseFiles(const char* prompt, const char* what, const char* exts, bool multi, char* out, int n) {
+    std::string res, pat;   /* pat: "*.gci *.raw", for zenity / kdialog also in capitals */
+    auto patterns = [&](const char* sep, bool upper) {
+        std::string r;
+        std::istringstream in(exts);
+        for (std::string e; in >> e;) r += (r.empty() ? "*." : std::string(sep) + "*.") + e;
+        if (upper) {
+            std::string u = r;
+            for (char& c : u) c = (char)toupper((unsigned char)c);
+            r += sep + u;
+        }
+        return r;
+    };
 #if defined(_WIN32)
     HRESULT co = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     IFileOpenDialog* dlg = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog, (void**)&dlg))) {
         DWORD fl = 0;
         dlg->GetOptions(&fl);
-        dlg->SetOptions(fl | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST);
-        wchar_t title[512];
+        dlg->SetOptions(fl | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | (multi ? FOS_ALLOWMULTISELECT : 0));
+        wchar_t title[512], name[256], spec1[256];
         if (prompt && MultiByteToWideChar(CP_UTF8, 0, prompt, -1, title, 512)) dlg->SetTitle(title);
-        COMDLG_FILTERSPEC spec[] = {{L"GameCube saves (*.gci, *.raw, *.gcp)", L"*.gci;*.raw;*.gcp"}, {L"All files", L"*.*"}};
+        pat = patterns(";", false);
+        MultiByteToWideChar(CP_UTF8, 0, (std::string(what) + " (" + patterns(", ", false) + ")").c_str(), -1, name, 256);
+        MultiByteToWideChar(CP_UTF8, 0, pat.c_str(), -1, spec1, 256);
+        COMDLG_FILTERSPEC spec[] = {{name, spec1}, {L"All files", L"*.*"}};
         dlg->SetFileTypes(2, spec);
         if (SUCCEEDED(dlg->Show((HWND)fe9_gfx_hwnd()))) {
-            IShellItem* it = nullptr;
-            if (SUCCEEDED(dlg->GetResult(&it))) {
-                PWSTR path = nullptr;
-                if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
-                    res = slashes(utf8(path));
-                    CoTaskMemFree(path);
+            IShellItemArray* arr = nullptr;
+            DWORD count = 0;
+            if (SUCCEEDED(dlg->GetResults(&arr))) {
+                arr->GetCount(&count);
+                for (DWORD i = 0; i < count; i++) {
+                    IShellItem* it = nullptr;
+                    if (FAILED(arr->GetItemAt(i, &it))) continue;
+                    PWSTR path = nullptr;
+                    if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                        res += (res.empty() ? "" : "\n") + slashes(utf8(path));
+                        CoTaskMemFree(path);
+                    }
+                    it->Release();
                 }
-                it->Release();
+                arr->Release();
             }
         }
         dlg->Release();
     }
     if (SUCCEEDED(co)) CoUninitialize();
 #elif defined(__APPLE__)
-    std::string out1;
-    if (run({"/usr/bin/osascript", "-e", std::string("POSIX path of (choose file with prompt \"") + (prompt ? prompt : "Choose a save") + ":\")"},
-            &out1) == 0)
-        res = trim(out1);
+    (void)what;
+    std::string out1, q = std::string("choose file with prompt \"") + prompt + ":\"";
+    if (multi)
+        q = "set r to \"\"\nrepeat with f in (" + q + " with multiple selections allowed)\nset r to r & POSIX path of f & linefeed\nend repeat\nr";
+    else q = "POSIX path of (" + q + ")";
+    if (run({"/usr/bin/osascript", "-e", q}, &out1) == 0) res = trim(out1);
 #else
     std::string out1;
     int rc = -1;
-    if (have("zenity"))
-        rc = run({"zenity", "--file-selection", std::string("--title=") + (prompt ? prompt : "Choose a save"),
-                  "--file-filter=GameCube saves | *.gci *.raw *.gcp *.GCI *.RAW *.GCP", "--file-filter=All files | *"}, &out1);
-    else if (have("kdialog")) {
+    pat = patterns(" ", true);
+    if (have("zenity")) {
+        std::vector<std::string> a = {"zenity", "--file-selection", std::string("--title=") + prompt,
+                                      std::string("--file-filter=") + what + " | " + pat, "--file-filter=All files | *"};
+        if (multi) a.push_back("--multiple"), a.push_back("--separator=\n");
+        rc = run(a, &out1);
+    } else if (have("kdialog")) {
         const char* home = getenv("HOME");
-        rc = run({"kdialog", "--title", prompt ? prompt : "Choose a save", "--getopenfilename", home ? home : ".",
-                  "*.gci *.raw *.gcp *.GCI *.RAW *.GCP|GameCube saves"}, &out1);
+        std::vector<std::string> a = {"kdialog", "--title", prompt};
+        if (multi) a.push_back("--multiple"), a.push_back("--separate-output");
+        for (std::string s : {std::string("--getopenfilename"), std::string(home ? home : "."), pat + "|" + what}) a.push_back(s);
+        rc = run(a, &out1);
     }
     if (rc == 0) res = trim(out1);
 #endif
     if (res.empty() || n <= 0) return 0;
     snprintf(out, (size_t)n, "%s", res.c_str());
     return 1;
+}
+/* the Saves page (savetransfer.cpp: .gci or a memory card image) and the checkpoints
+   (checkpointmenu.cpp: several files, one path per line); they block, call them off the game thread */
+int fe9_choose_save_file(const char* prompt, char* out, int n) {
+    return chooseFiles(prompt ? prompt : "Choose a save", "GameCube saves", "gci raw gcp", false, out, n);
+}
+int fe9_choose_checkpoint_files(const char* prompt, char* out, int n) {
+    return chooseFiles(prompt ? prompt : "Choose checkpoints", "Checkpoints", "checkpoint", true, out, n);
 }
 
 /* scripted test runs: no setup pages, always a window */

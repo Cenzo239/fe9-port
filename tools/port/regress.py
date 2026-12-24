@@ -356,6 +356,20 @@ SCEN = {
              'wait 30', 'quit'],
         env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0'},
         need=[r'again from prep', r'mark reprep', r'again from base', r'mark done']),
+    'natural_ch12_checkpoint': dict(
+        desc='natural suspend (Ch.12 turn 6) -> map menu Checkpoints -> save -> end the turn -> load -> '
+             'turn 6 again -> end the turn (docs/port/MODS.md "Checkpoints")',
+        natural='ch12_t6_suspend', nocompare=True, timeout=300, stall_after=r'mark done',
+        ctl=BOOT_TO_FILEMENU[:-3] + ['a', 'settle 60', 'wait 200', 'a', 'settle 240 3000', 'wait 300',
+             'mapidle 60 15000 b', 'mark onmap', 'set checkpoints.enabled=on', 'wait 60', 'z', 'wait 80'] +
+            rep(['up', 'wait 25'], 4) + ['shot mapmenu', 'a', 'wait 90', 'a', 'wait 60', 'shot saved', 'b', 'wait 60',
+             'mapidle 60'] + _END_TURN + ['mark turn7', 'checkpoint load 0', 'wait 60',
+             'settle 240 3000', 'wait 200', 'mapidle 60 15000 b', 'mark loaded', 'shot loaded'] + _END_TURN +
+            ['mark done', 'quit'],
+        env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0',
+             'FE9_TRACE_MODS': 'checkpoints,restart'},
+        need=[r'fe9-checkpoint: saved', r'mark turn7', r'left for a checkpoint', r'fe9-checkpoint: on the map again',
+              r'mark loaded', r'mark done']),
     'natural_ch09_report': dict(
         desc='natural suspend (own playthrough, Ch.9 turn 9) -> Resume -> Ike seizes the gate -> no save -> '
              'base: the real chapter report (BasesReportProc, fn_801DE474)',

@@ -184,7 +184,7 @@ endif()
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
 set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/hdpack.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
-    dol-extra/savetransfer.cpp dol-extra/update.cpp)
+    dol-extra/savetransfer.cpp dol-extra/checkpointmenu.cpp dol-extra/update.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)
   add_library(fe9_gfx OBJECT ${FE9_GFX_SOURCES})
@@ -233,7 +233,7 @@ if(FE9_HOST)
   set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp
       dol-extra/disc_image.cpp dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
       dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
-      dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp dol-extra/restart.cpp
+      dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp dol-extra/restart.cpp dol-extra/checkpoints.cpp
       dol-extra/battlemodels.cpp dol-extra/mouse.cpp dol-extra/crashreport.cpp)
   if(FE9_X64)
     list(APPEND FE9_DOL_EXTRA dol-extra/os_x64.cpp)

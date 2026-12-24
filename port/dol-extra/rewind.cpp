@@ -372,15 +372,17 @@ void restore(int idx) {
     else fprintf(stderr, "fe9-rewind: back to turn %d step %d (use %d, unlimited)\n", p.turn, p.step, gUsed);
     fn_801475FC("SFX_SYS_SELECT1", 100);
 }
-/* ---- map menu entries "Rewind", "Restart" and "Mods" (between Tutorial and End) ----
+/* ---- map menu entries "Rewind", "Checkpoints", "Restart" and "Mods" (between Tutorial and End) ----
    The map menu (lbl_8036737C, opened by fn_80072900) lists entry objects; an entry is a vtable
    pointer only. A new entry's vtable is a copy of End's with four slots set to host functions
    (fe9_fn_register): +0xC name, +0x10 help text, +0x20 state (0 shown, 2 greyed, 3 hidden; see
    Ui_BuildMenuItems), +0x2C select (5 = close the menu). The list becomes
-   ... Tutorial, Rewind (hidden while rewind is off), Restart (restart.cpp), Mods (the mod
+   ... Tutorial, Rewind (hidden while rewind is off), Checkpoints (hidden while they are off), Restart (restart.cpp), Mods (the mod
    menu), End. */
 char* gMenuName;
 char* gMenuHelp;
+char* gCheckName;
+char* gCheckHelp;
 char* gModName;
 char* gModHelp;
 char* gRestartName;
@@ -403,6 +405,13 @@ void* restartHelp(void*) { return gRestartHelp; }
 int restartState(void*, int) { return !fe9_mods_restart_list ? 3 : fe9_restart_options(nullptr) > 0 ? 0 : 2; }
 int restartSelect(void*, int) {
     if (fe9_mods_restart_list) fe9_mods_restart_list(0);
+    return 5;
+}
+void* checkName(void*) { return gCheckName; }
+void* checkHelp(void*) { return gCheckHelp; }
+int checkState(void*, int) { return fe9_mods_checkpoint_list && fe9_checkpoints_enabled() ? 0 : 3; }
+int checkSelect(void*, int) {
+    if (fe9_mods_checkpoint_list) fe9_mods_checkpoint_list();
     return 5;
 }
 char* gameString(const char* s) {
@@ -446,9 +455,12 @@ void installMenuEntry() {
        (fn_8008C1D8 style 0, about 120 units) and "Mod Settings" does not fit in it */
     gModName = gameString("Mods");
     gModHelp = gameString("Mod Settings: graphics, HD textures, speed, rewind.");
+    gCheckName = gameString("Checkpoints");
+    gCheckHelp = gameString("Save this moment or go back to a saved one.");
     gRestartName = gameString("Restart");   /* short for the same reason */
     gRestartHelp = gameString("Start this chapter again.");
     uint32_t rewindEntry = newEntry((void*)menuName, (void*)menuHelp, (void*)menuState, (void*)menuSelect);
+    uint32_t checkEntry = newEntry((void*)checkName, (void*)checkHelp, (void*)checkState, (void*)checkSelect);
     uint32_t modEntry = newEntry((void*)modName, (void*)modHelp, (void*)modState, (void*)modSelect);
     uint32_t restartEntry = newEntry((void*)restartName, (void*)restartHelp, (void*)restartState, (void*)restartSelect);
     /* new list: the old one with the entries before End */
@@ -457,7 +469,7 @@ void installMenuEntry() {
     uint32_t* list = (uint32_t*)fe9_alloc(4 * 20, 32);
     int n = 0;
     for (int i = 0; old[i] && n < 13; i++) {
-        if (old[i] == endObj) list[n++] = rewindEntry, list[n++] = restartEntry, list[n++] = modEntry;
+        if (old[i] == endObj) list[n++] = rewindEntry, list[n++] = checkEntry, list[n++] = restartEntry, list[n++] = modEntry;
         list[n++] = old[i];
     }
     list[n] = 0;

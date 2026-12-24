@@ -144,6 +144,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | | `text.auto` off \| slow \| normal \| fast | off | a page waiting for A turns itself after 75/45/20 frames + 5/4/2 per character (`fn_80122524`) |
 | Game rules | `rules.levelups` original \| fixed \| max | original | level-up gains rewritten after the rolls (`fn_80034130`): fixed = growth × level rounded (Blossom: 1−(1−p)²), max = every stat with growth > 0; caps stay |
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
+| Checkpoints | `checkpoints.enabled` | off | on the page "Rewind and Checkpoints", with export / import; see "Checkpoints" below |
 | Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |
 | Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`; changed on the Controls page (P7_APP.md "Changing keys") |
 | | `input.arrows` camera \| cursor | camera | what the arrow keys do on the map |
@@ -208,9 +209,36 @@ and phase steps): with rewind on, `rewind.gameover` (default on), a point and a 
 (one use). Test: `FE9_REWIND_TEST_GAMEOVER=N` sets the flag in the N-th frame of the next enemy
 phase.
 
+### Checkpoints
+
+Save any moment of the own phase and load it again later, also after the game was closed
+(`checkpoints.enabled`, default off; `checkpoints.cpp`, windows in `checkpointmenu.cpp`). Rewind
+goes back a few actions and is counted; checkpoints are files, as many as wanted.
+
+- **Map menu entry Checkpoints** (after Rewind; hidden while the switch is off, on the free map cursor
+  of the player phase): a list with "Save New Checkpoint" and the checkpoints, newest first; one of
+  them opens Load / Overwrite / Delete, the last two ask No / Yes.
+- **Mod menu page Rewind and Checkpoints**: the switch, "Export Checkpoints..." (all of them, into a
+  new folder "Path of Radiance Checkpoints <date>") and "Import Checkpoints..." (several files; own
+  checkpoints are never replaced, one that is already there is not added twice, damaged files are
+  named). Also in the Advanced View.
+- **What is saved**: the game's own suspend slot (`fn_801E047C`), written into a card file in memory
+  that never reaches the card; the memory card and the one Suspend on it stay as they are. Beside it
+  the random numbers (put back unless `rewind.rng` = new). Slot and header are in the memory card's
+  byte order and refer to units, items and chapters as a save does, so a checkpoint works on Mac,
+  Windows and Linux and after an update. File layout: head of `checkpoints.cpp`.
+- **Loading** leaves the map as Restart does and runs the loader of the title's "Resume Chapter": any
+  chapter and playthrough, with the options and the difficulty of the checkpoint. Rewind starts again
+  with one point. Restart works if this computer has the images of that chapter's start, otherwise it
+  is grey until the next base or preparations.
+- **Files**: `<card folder>_checkpoints/<date>-<time> Ch.N Turn T.checkpoint`, 25 KB each.
+- **Tests**: regress `natural_ch12_checkpoint`; FE9_PAD_CTL `checkpoint save`, `checkpoint load N`
+  (0 = newest); `FE9_TRACE_MODS=checkpoints`;
+  `FE9_CHECKPOINTS_AT=FRAME:export:FOLDER|FRAME:import:FILE` (`;` between several) without the dialogs.
+
 ### Restart chapter
 
-Map menu entry **Restart** (between Rewind and Mods; greyed for a save without images), mod menu page
+Map menu entry **Restart** (between Rewind / Checkpoints and Mods; greyed for a save without images), mod menu page
 **Restart Chapter** (both on the free map cursor of the player phase) and a list on the **Game Over**
 screen (`restart.gameover`, default on; B there only moves to "Back to the title screen"). Choices:
 "From battle preparations", "From the base"; without either (prologue) "From the start of the chapter";

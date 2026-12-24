@@ -62,6 +62,10 @@ void fe9_rows_tempo(GRows& r);
 void fe9_rows_text(GRows& r);
 void fe9_rows_rules(GRows& r);
 void fe9_rows_rewind(GRows& r);
+void fe9_rows_checkpoints(GRows& r);   /* checkpointmenu.cpp */
+void fe9_checkpoint_menu(void);         /* checkpointmenu.cpp: the Advanced View part */
+void fe9_checkpoint_overlay(int ui);    /* checkpointmenu.cpp: the list on the map, every frame */
+void fe9_checkpoint_files_frame(int frame);   /* checkpointmenu.cpp: export / import between frames */
 void fe9_rows_restart(GRows& r);
 void fe9_rows_turbo(GRows& r);       /* input.cpp */
 void fe9_rows_controls(GRows& r);

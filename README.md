@@ -49,6 +49,8 @@ control, Restart after a Game Over and the extras you built. With everything off
 like the original.
 
 - **Rewind** a turn or a single action, with a list of what happened ("Ike defeated Soldier") toggleable and customizable in mod menu
+- **Checkpoints:** save at any moment of your own phase and load it again later, as many as you like,
+  with export and import; switched on in the mod menu (Rewind and Checkpoints)
 - **Restart** a chapter from the battle preparations, the base or its beginning, also after a
   Game Over
 - **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text; in turbo the
