@@ -25,7 +25,9 @@
      0x080  newest action of the turn (64 bytes, NUL-terminated): "Ike defeated Soldier", "start", or
             empty = not known (also in files of the first builds)
      0x100  the slot in the memory card's byte order (save_fmt.cpp)
-     end    u32 CRC-32 of everything before
+     0x6100 u32 CRC-32 of everything before
+     then, if there is a picture of the map: "PICT", u32 size, the PNG (up to 256 x 144), u32 CRC-32 of the PNG.
+            Files without it, or with a damaged one, load just the same.
    Numbers are big-endian. The slot is the format of the game's saves, which refers to units, items
    and chapters by name and number, never by address: a file works on every system and keeps
    working after an update, like a save.
@@ -63,6 +65,7 @@ namespace fs = std::filesystem;
 
 namespace {
 constexpr uint32_t kSlot = 0x6000, kCard = 0x26000, kSlotAt = 0x1A000, kHead = 0x100, kFileSize = kHead + kSlot + 4;
+constexpr size_t kMaxFile = 4u << 20;   /* with the picture */
 constexpr char kMagic[8] = {'F', 'E', 'P', 'O', 'R', 'C', 'P', 0};
 
 std::vector<Checkpoint> gList;
@@ -82,11 +85,15 @@ uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] <
 void wr32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24), p[1] = (uint8_t)(v >> 16), p[2] = (uint8_t)(v >> 8), p[3] = (uint8_t)v; }
 uint32_t h32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 uint32_t crc32(const uint8_t* p, size_t n) {
+    static uint32_t t[256];   /* a list can be long: every file is checked when it opens */
+    if (!t[1])
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t v = i;
+            for (int k = 0; k < 8; k++) v = (v >> 1) ^ (0xEDB88320u & (0u - (v & 1)));
+            t[i] = v;
+        }
     uint32_t c = 0xFFFFFFFFu;
-    while (n--) {
-        c ^= *p++;
-        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
-    }
+    while (n--) c = (c >> 8) ^ t[(c ^ *p++) & 0xFF];
     return ~c;
 }
 /* not time(): the game has a data object named `time` (0x80368760) that the link binds */
@@ -125,7 +132,7 @@ std::string chapterTitle(int ch) {
 std::string parse(const std::vector<uint8_t>& d, Checkpoint* c) {
     if (d.size() < kHead || memcmp(d.data(), kMagic, sizeof kMagic)) return "This is not a checkpoint.";
     if (rd32(&d[8]) != 1 || rd32(&d[0xC]) != kHead || rd32(&d[0x10]) != kSlot) return "This checkpoint is from a newer version of the game.";
-    if (d.size() != kFileSize || crc32(d.data(), kFileSize - 4) != rd32(&d[kFileSize - 4])) return "This checkpoint is damaged.";
+    if (d.size() < kFileSize || crc32(d.data(), kFileSize - 4) != rd32(&d[kFileSize - 4])) return "This checkpoint is damaged.";
     if (memcmp(&d[0x30], "GFEE01", 6)) return "This checkpoint is of another version of the game.";
     const uint8_t* s = &d[kHead];
     if (rd32(s + 0x40) != 0x4645384Au || rd32(s + 0x44) != 0x20050201u || rd32(s + 0x4C) != kSlot || s[0x65] != 8 ||
@@ -177,6 +184,15 @@ int store(const std::vector<uint8_t>& d, const Checkpoint& head) {
     sortList();
     return indexOf(c.path);
 }
+/* the part before the picture */
+bool readCheckpoint(const std::string& path, std::vector<uint8_t>& out) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    out.resize(kFileSize);
+    out.resize(fread(out.data(), 1, out.size(), f));
+    fclose(f);
+    return true;
+}
 bool cardBuffer() {
     if (!gCard) gCard = (uint8_t*)fe9_alloc(kCard, 32);
     if (gCard) memset(gCard, 0, kCard);
@@ -225,7 +241,7 @@ const std::vector<Checkpoint>& fe9_checkpoints(bool rescan) {
         std::vector<uint8_t> d;
         Checkpoint c;
         c.path = it->path().string();
-        std::string err = fe9_file_read(c.path, d, kFileSize) ? parse(d, &c) : "not readable";
+        std::string err = readCheckpoint(c.path, d) ? parse(d, &c) : "not readable";
         if (err.empty()) gList.push_back(c);
         else fprintf(stderr, "fe9-checkpoint: %s left out: %s\n", c.path.c_str(), err.c_str());
     }
@@ -234,7 +250,7 @@ const std::vector<Checkpoint>& fe9_checkpoints(bool rescan) {
 }
 std::string fe9_checkpoint_label(const Checkpoint& c) {
     std::string r = shortTitle(c) + ", Turn " + std::to_string(c.turn);
-    return r + (c.action.empty() ? "   " + fe9_checkpoint_when(c) : c.action == "start" ? ", start" : ": " + c.action);
+    return r + (c.action.empty() ? "" : c.action == "start" ? ", start" : ": " + c.action);
 }
 std::string fe9_checkpoint_when(const Checkpoint& c) { return local(c.time, "%m/%d/%y %H:%M"); }
 
@@ -282,6 +298,7 @@ int fe9_checkpoint_save(int replace) {
     const std::string path = gList[i].path;
     if (!old.empty()) fe9_checkpoint_delete(indexOf(old));
     fprintf(stderr, "fe9-checkpoint: saved %s (%s)\n", path.c_str(), c.action.c_str());
+    if (fe9_checkpoint_take_picture) fe9_checkpoint_take_picture(path);
     return indexOf(path);
 }
 
@@ -289,7 +306,7 @@ bool fe9_checkpoint_load(int i) {
     if (!fe9_checkpoint_can_load() || i < 0 || i >= (int)fe9_checkpoints().size()) return false;
     std::vector<uint8_t> d;
     Checkpoint c;
-    std::string err = fe9_file_read(gList[i].path, d, kFileSize) ? parse(d, &c) : "not readable";
+    std::string err = readCheckpoint(gList[i].path, d) ? parse(d, &c) : "not readable";
     if (err.empty() && !fn_80019F04(c.chapter)) err = "unknown chapter";
     if (err.empty()) {
         fe9_save_to_host(&d[kHead], kSlotAt, kSlot);
@@ -312,15 +329,33 @@ bool fe9_checkpoint_delete(int i) {
     gList.erase(gList.begin() + i);
     return true;
 }
+bool fe9_checkpoint_picture(const std::string& path, std::vector<uint8_t>& png) {
+    std::vector<uint8_t> d;
+    if (!fe9_file_read(path, d, kMaxFile) || d.size() < kFileSize + 12 || memcmp(&d[kFileSize], "PICT", 4)) return false;
+    size_t n = rd32(&d[kFileSize + 4]);
+    if (n != d.size() - kFileSize - 12 || crc32(&d[kFileSize + 8], n) != rd32(&d[kFileSize + 8 + n])) return false;
+    png.assign(d.begin() + kFileSize + 8, d.begin() + kFileSize + 8 + n);
+    return true;
+}
+bool fe9_checkpoint_set_picture(const std::string& path, const std::vector<uint8_t>& png) {
+    std::vector<uint8_t> d;
+    if (png.empty() || !readCheckpoint(path, d) || !parse(d, nullptr).empty()) return false;   /* deleted since */
+    d.resize(kFileSize + 12 + png.size());
+    memcpy(&d[kFileSize], "PICT", 4);
+    wr32(&d[kFileSize + 4], (uint32_t)png.size());
+    memcpy(&d[kFileSize + 8], png.data(), png.size());
+    wr32(&d[kFileSize + 8 + png.size()], crc32(png.data(), png.size()));
+    return fe9_file_write(path, d);
+}
 std::string fe9_checkpoint_import(const std::string& path, bool* known) {
     *known = false;
     std::vector<uint8_t> d, o;
     Checkpoint c;
-    if (!fe9_file_read(path, d, 1u << 20)) return "The file could not be read.";
+    if (!fe9_file_read(path, d, kMaxFile)) return "The file could not be read.";
     std::string err = parse(d, &c);
     if (!err.empty()) return err;
     for (const Checkpoint& e : fe9_checkpoints(true))
-        if (e.time == c.time && fe9_file_read(e.path, o, kFileSize) && o == d) {
+        if (e.time == c.time && readCheckpoint(e.path, o) && o.size() == kFileSize && !memcmp(o.data(), d.data(), kFileSize)) {
             *known = true;
             return "";
         }

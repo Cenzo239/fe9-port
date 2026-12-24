@@ -16,11 +16,16 @@ struct Checkpoint {
 };
 std::string fe9_checkpoint_dir();
 const std::vector<Checkpoint>& fe9_checkpoints(bool rescan = false);   /* newest first */
-std::string fe9_checkpoint_label(const Checkpoint& c);                 /* "Ch.12, Turn 5: Ike defeated Soldier"; time instead when not known */
+std::string fe9_checkpoint_label(const Checkpoint& c);                 /* "Ch.12, Turn 5: Ike defeated Soldier" */
 std::string fe9_checkpoint_when(const Checkpoint& c);                  /* "12/24/26 15:32" */
 int fe9_checkpoint_save(int replace);      /* index of the new one, -1 = failed; replace: this one goes */
 bool fe9_checkpoint_load(int i);           /* the map is left and comes back as it was then */
 bool fe9_checkpoint_delete(int i);
+/* the small picture of the map (PNG), added to the file a moment after saving; none: false */
+bool fe9_checkpoint_picture(const std::string& path, std::vector<uint8_t>& png);
+bool fe9_checkpoint_set_picture(const std::string& path, const std::vector<uint8_t>& png);
+/* checkpointmenu.cpp (Aurora build): a new checkpoint was written, take the picture */
+__attribute__((weak)) void fe9_checkpoint_take_picture(const std::string& path);
 std::string fe9_checkpoint_import(const std::string& path, bool* known);   /* "" = ok; known: it was there already */
 
 /* whole files; written through a temporary name */

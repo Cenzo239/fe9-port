@@ -42,6 +42,7 @@
 #include <aurora/imgui.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_surface.h>
 
 #include <algorithm>
@@ -144,8 +145,7 @@ struct Tex {
     explicit operator bool() const { return img != nullptr; }
 };
 
-std::shared_ptr<Img> loadPng(const std::string& path) {
-    SDL_Surface* s = SDL_LoadPNG(path.c_str());
+std::shared_ptr<Img> fromSurface(SDL_Surface* s) {   /* takes s */
     if (!s) return nullptr;
     SDL_Surface* c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(s);
@@ -157,6 +157,7 @@ std::shared_ptr<Img> loadPng(const std::string& path) {
     SDL_DestroySurface(c);
     return img;
 }
+std::shared_ptr<Img> loadPng(const std::string& path) { return fromSurface(SDL_LoadPNG(path.c_str())); }
 
 /* one GX texture -> RGBA. white: intensity formats become white with the intensity as alpha */
 void rgb5a3(uint16_t v, uint8_t* o) {
@@ -1420,11 +1421,29 @@ static void titleHint(int drawUi) {
     gRec = nullptr;
 }
 
+/* pictures of list entries (PNG data from the owner of the list), kept once loaded; without one
+   the entry stays empty until fe9_gamemenu_picture_changed */
+static std::map<std::string, Tex> sCardPictures;
+static const Tex* cardPicture(const std::string& key, fe9_picture_load load) {
+    auto it = sCardPictures.find(key);
+    if (it == sCardPictures.end()) {
+        Tex t;
+        std::vector<uint8_t> png;
+        if (load && load(key, png)) {
+            SDL_Surface* s = SDL_LoadPNG_IO(SDL_IOFromConstMem(png.data(), png.size()), true);
+            t.img = fromSurface(s);
+            if (t.img) t.w = t.img->w, t.h = t.img->h;
+        }
+        it = sCardPictures.emplace(key, std::move(t)).first;
+    }
+    return it->second ? &it->second : nullptr;
+}
 /* a small list in the mod menu's style (the rewind window, mods.cpp): the game's window, title,
    rows with the selection bar and the gauntlet, a grey note row, help line and button hints.
    Input stays with the caller. */
-void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
-                         const char* help, const char* confirm) {
+static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Card>& cards, int sel, const char* note,
+                         const char* help, const char* confirm, const std::string& big, fe9_picture_load load) {
+    const int n = (int)cards.size();
     static int lastFrame = -100, anim;
     anim = gFrames - lastFrame > 2 ? 0 : anim + 1;   /* fade in again after a pause */
     lastFrame = gFrames;
@@ -1432,15 +1451,19 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
     gRec = std::make_shared<Frame>();
     View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
     gRec->picW = v.picW;
-    float picW = v.picW, picH = 448.f, sc = 1.f, rowH = gFont.lineH * sc + 5, helpSc = 0.85f;
-    const int kVis = 8;
+    float picW = v.picW, picH = 448.f, sc = 1.f, rowH = gFont.lineH * sc + 5, helpSc = 0.85f, noteH = rowH;
+    bool tall = false;   /* entries with a second line: a picture beside them, all rows of one height */
+    for (const Fe9Card& c : cards) tall = tall || !c.sub.empty();
+    const float shotH = 45, shotW = 80, bigH = big.empty() || !cardPicture(big, load) ? 0 : 117, bigW = 208, textX = tall ? shotW + 12 : 0;
+    if (tall) rowH = shotH + 5;
+    const int kVis = tall ? 5 : 8;
     int vis = std::min(n, kVis), first = std::clamp(sel - kVis / 2, 0, std::max(0, n - kVis));
     float wU = 400.f;   /* wider when an entry needs it ("Ch.26, Turn 10: Ike defeated Soldier") */
-    for (int i = 0; i < n; i++) wU = std::max(wU, textW(toGame(items[i]), sc) + 46 + 30);
-    wU = std::min(wU, std::min(picW - 60.f, 540.f));
+    for (int i = 0; i < n; i++) wU = std::max(wU, std::max(textW(toGame(cards[i].text.c_str()), sc), textW(toGame(cards[i].sub.c_str()), 0.85f)) + textX + 46 + 30);
+    wU = std::min(wU, std::min(picW - 60.f, tall ? 600.f : 540.f));
     std::vector<std::string> hl = wrapText(toGame(help ? help : ""), helpSc, wU - 64);
     if (hl.size() > 3) hl.resize(3);
-    float hU = 18 + gFont.lineH * 1.15f + 12 + vis * rowH + (n > vis ? 8 : 0) + (note ? rowH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
+    float hU = 18 + gFont.lineH * 1.15f + 12 + (bigH ? bigH + 8 : 0) + vis * rowH + (n > vis ? 8 : 0) + (note ? noteH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
     float x0 = (picW - wU) * 0.5f, x1 = x0 + wU, y0 = (picH - hU) * 0.5f, y1 = y0 + hU;
     float fade = std::min(1.f, (anim + 1) / 8.f), slide = (1.f - fade) * 10;
     cmdRect(0, 0, picW, picH, IM_COL32(0, 0, 0, (int)(110 * fade)));
@@ -1450,11 +1473,30 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
     std::string t = toGame(title);
     text((x0 + x1) * 0.5f - textW(t, 1.1f) * 0.5f, titleY, 1.1f, t, kGold);
     cmdLine(x0 + 26, rowTop - 6, x1 - 26, rowTop - 6, kLine, 0.8f);
+    auto shot = [&](const std::string& key, float px0, float py0, float w, float h) {
+        const Tex* t = key.empty() ? nullptr : cardPicture(key, load);
+        cmdRect(px0 - 1, py0 - 1, px0 + w + 1, py0 + h + 1, kLine);
+        cmdRect(px0, py0, px0 + w, py0 + h, IM_COL32(12, 8, 14, 255));
+        if (!t) return;
+        float k = std::min(w / t->w, h / t->h), tw = t->w * k, th = t->h * k;
+        cmdImage(*t, px0 + (w - tw) * 0.5f, py0 + (h - th) * 0.5f, px0 + (w + tw) * 0.5f, py0 + (h + th) * 0.5f, 0, 0, (float)t->w, (float)t->h);
+    };
+    if (bigH) {
+        shot(big, (x0 + x1 - bigW) * 0.5f, rowTop + 1, bigW, bigH);
+        rowTop += bigH + 8;
+    }
     float y = rowTop;
     for (int i = first; i < first + vis; i++, y += rowH) {
         bool on = i == sel;
         if (on) bar(x0 + 22, y, x1 - 12, y + rowH, kBar);
-        text(labelX, y + (rowH - gFont.lineH * sc) * 0.5f, sc, ellipsize(toGame(items[i]), sc, x1 - 28 - labelX), on ? kWhite : kDim);
+        const Fe9Card& c = cards[i];
+        float tx = labelX + (c.sub.empty() ? 0 : textX), lh = gFont.lineH * sc, block = c.sub.empty() ? lh : lh + gFont.lineH * 0.85f + 2;
+        float ty = y + (rowH - block) * 0.5f;
+        if (!c.sub.empty()) {
+            shot(c.picture, labelX, y + (rowH - shotH) * 0.5f, shotW, shotH);
+            text(tx, ty + lh + 2, 0.85f, ellipsize(toGame(c.sub.c_str()), 0.85f, x1 - 28 - tx), kGrey);
+        }
+        text(tx, ty, sc, ellipsize(toGame(c.text.c_str()), sc, x1 - 28 - tx), on ? kWhite : kDim);
         if (on && gArt.hand) {
             float hs = 40, bob = std::sin(anim * 0.16f) * 2.5f, hx = x0 - 14 + bob, hy = y + rowH * 0.5f - hs * 0.45f;
             img(gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
@@ -1467,8 +1509,8 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
         y += 8;
     }
     if (note) {
-        text(labelX, y + (rowH - gFont.lineH * 0.9f) * 0.5f, 0.9f, ellipsize(toGame(note), 0.9f, x1 - 28 - labelX), kGrey);
-        y += rowH;
+        text(labelX, y + (noteH - gFont.lineH * 0.9f) * 0.5f, 0.9f, ellipsize(toGame(note), 0.9f, x1 - 28 - labelX), kGrey);
+        y += noteH;
     }
     float helpY = y + 10;
     cmdLine(x0 + 26, helpY - 5, x1 - 26, helpY - 5, kLine, 0.8f);
@@ -1488,6 +1530,44 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
     if (drawUi) emitImGui(*gRec);
     gLast = gRec;   /* screenshots */
     gRec = nullptr;
+}
+void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
+                         const char* help, const char* confirm) {
+    std::vector<Fe9Card> cards(n);
+    for (int i = 0; i < n; i++) cards[i].text = items[i];
+    pickerWindow(drawUi, title, cards, sel, note, help, confirm, "", nullptr);
+}
+extern "C++" void fe9_gamemenu_cards(int drawUi, const char* title, const std::vector<Fe9Card>& cards, int sel, const char* note,
+                                     const char* help, const char* confirm, const std::string& big, fe9_picture_load load) {
+    pickerWindow(drawUi, title, cards, sel, note, help, confirm, big, load);
+}
+extern "C++" void fe9_gamemenu_picture_changed(const std::string& key) { sCardPictures.erase(key); }
+/* at most w x h: every pixel is the mean of the pixels it covers */
+extern "C++" std::vector<uint8_t> fe9_small_png(const uint8_t* rgba, unsigned sw, unsigned sh, unsigned w, unsigned h) {
+    std::vector<uint8_t> out;
+    if (!sw || !sh) return out;
+    float k = std::min(1.f, std::min((float)w / sw, (float)h / sh));
+    w = std::max(1u, (unsigned)(sw * k + 0.5f)), h = std::max(1u, (unsigned)(sh * k + 0.5f));
+    std::vector<uint8_t> px((size_t)w * h * 3);
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++) {
+            unsigned x0 = x * sw / w, x1 = std::max(x0 + 1, (x + 1) * sw / w), y0 = y * sh / h, y1 = std::max(y0 + 1, (y + 1) * sh / h);
+            uint64_t sum[3] = {};
+            for (unsigned yy = y0; yy < y1; yy++)
+                for (unsigned xx = x0; xx < x1; xx++)
+                    for (int c = 0; c < 3; c++) sum[c] += rgba[((size_t)yy * sw + xx) * 4 + c];
+            for (int c = 0; c < 3; c++) px[((size_t)y * w + x) * 3 + c] = (uint8_t)(sum[c] / ((uint64_t)(x1 - x0) * (y1 - y0)));
+        }
+    SDL_Surface* s = SDL_CreateSurfaceFrom((int)w, (int)h, SDL_PIXELFORMAT_RGB24, px.data(), (int)w * 3);
+    SDL_IOStream* io = SDL_IOFromDynamicMem();
+    if (s && io && SDL_SavePNG_IO(s, io, false)) {
+        Sint64 n = SDL_TellIO(io);
+        void* p = SDL_GetPointerProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, nullptr);
+        if (p && n > 0) out.assign((uint8_t*)p, (uint8_t*)p + n);
+    }
+    if (io) SDL_CloseIO(io);
+    if (s) SDL_DestroySurface(s);
+    return out;
 }
 
 void fe9_gamemenu_frame(int drawUi) {

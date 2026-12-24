@@ -289,9 +289,12 @@ const TlutRec* tlutc(const void* w) { return &gTlut[entryOf(gTlut, objPtr(w), kT
 
 /* ---- screenshots: FE9_SHOT=N[,M..] (EFB of frame N, read back a few frames later) ---- */
 AuroraReadbackStream gShotStream;
-struct PendingShot { int frame; std::string path; u32 w, h; std::shared_ptr<void> overlay; };
+struct PendingShot { int frame; std::string path; u32 w, h; std::shared_ptr<void> overlay; fe9_picture_fn picture = nullptr; };
 std::vector<PendingShot> gShots;
 std::string gShotRequest;
+struct PictureRequest { std::string key; fe9_picture_fn fn; };
+std::vector<PictureRequest> gPictures;   /* fe9_gfx_request_picture */
+std::mutex gPictureLock;                 /* its own: the menu windows run with gGfx held */
 bool shotFrame(int frame) {
     static const char* spec = getenv("FE9_SHOT");
     for (const char* p = spec; p && *p;) {
@@ -305,6 +308,12 @@ void captureNow(int key, const std::string& path) {
     if (!gShotStream) gShotStream = AuroraReadbackCreateStream();
     /* the game-styled mod menu of this frame (ImGui is not in the EFB; gamemenu.cpp paints it) */
     PendingShot s{key, path, 0, 0, fe9_overlay_capture()};
+    if (AuroraReadbackCaptureColor(gShotStream, (u64)key, &s.w, &s.h)) gShots.push_back(s);
+}
+/* the frame without any menu window, for the program itself (checkpointmenu.cpp) */
+void capturePicture(int key, const PictureRequest& r) {
+    if (!gShotStream) gShotStream = AuroraReadbackCreateStream();
+    PendingShot s{key, r.key, 0, 0, nullptr, r.fn};
     if (AuroraReadbackCaptureColor(gShotStream, (u64)key, &s.w, &s.h)) gShots.push_back(s);
 }
 std::atomic<int> gShotWriting{0};
@@ -322,8 +331,13 @@ void pollShots(bool wait) {
         /* PNG encoding on its own thread: on the game thread it took ~65 ms, a long frame and
            an audio underrun per screenshot */
         gShotWriting++;
-        std::thread([px = std::move(px), path = s.path, w = s.w, h = s.h, ov = s.overlay]() mutable {
+        std::thread([px = std::move(px), path = s.path, w = s.w, h = s.h, ov = s.overlay, fn = s.picture]() mutable {
             for (u32& v : px) ((u8*)&v)[3] = 0xFF;   /* EFB alpha is not display alpha */
+            if (fn) {
+                fn(path, (const u8*)px.data(), w, h);
+                gShotWriting--;
+                return;
+            }
             if (ov) fe9_overlay_composite(ov, (u8*)px.data(), w, h);
             if (fe9png::write(path.c_str(), (const u8*)px.data(), w, h, 4))
                 fprintf(stderr, "fe9: wrote %s (%ux%u)\n", path.c_str(), w, h);
@@ -1391,6 +1405,12 @@ void fe9_gfx_request_shot(const char* path) {
     gShotRequest = path;
 }
 
+/* the EFB of the frame being drawn, without menu windows, to fn on a thread of its own (any thread) */
+extern "C++" void fe9_gfx_request_picture(const std::string& key, fe9_picture_fn fn) {
+    std::lock_guard lk{gPictureLock};
+    if (gActive) gPictures.push_back({key, fn});
+}
+
 /* EFB of the current frame to a PNG (read back over the next frames; gx_test.cpp) */
 bool fe9_gfx_capture(const char* path) {
     if (!gActive) return false;
@@ -1462,6 +1482,15 @@ void fe9_gfx_frame(void) {
         captureNow(gFrameNo, gShotRequest);
         if (FE9_ENV_ONCE("FE9_TRACE_FRAMES")) fprintf(stderr, "fe9-gfx: shot at frame %d: %s\n", gFrameNo, gShotRequest.c_str());
         gShotRequest.clear();
+    }
+    if (gInFrame) {
+        std::vector<PictureRequest> want;
+        {
+            std::lock_guard pl{gPictureLock};
+            want.swap(gPictures);
+        }
+        static int sKey = 1 << 30;   /* apart from the frame numbers of the screenshots */
+        for (const PictureRequest& r : want) capturePicture(sKey++, r);
     }
     if (gInFrame) aurora_end_frame();
     gInFrame = aurora_begin_frame();

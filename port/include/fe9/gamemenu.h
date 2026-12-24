@@ -85,6 +85,20 @@ std::string fe9_mods_find_texture(const std::string& key);
 /* screenshots with the menu (gx_aurora.cpp): the EFB read-back has no Dear ImGui layer, so the
    menu's draw commands of the captured frame are kept and painted onto the picture on the CPU */
 std::shared_ptr<void> fe9_overlay_capture(void);
+/* the game's picture without menu windows (gx_aurora.cpp): fn gets RGBA rows, on its own thread */
+typedef void (*fe9_picture_fn)(const std::string& key, const uint8_t* rgba, unsigned w, unsigned h);
+void fe9_gfx_request_picture(const std::string& key, fe9_picture_fn fn);
+/* PNG in memory: a small copy of rgba, at most w x h */
+std::vector<uint8_t> fe9_small_png(const uint8_t* rgba, unsigned srcW, unsigned srcH, unsigned w, unsigned h);
+/* a list in the menu's style whose entries have a second line and a picture (checkpoints) */
+struct Fe9Card {
+    std::string text, sub;     /* sub empty: a plain entry */
+    std::string picture;       /* key for load; empty: none */
+};
+typedef bool (*fe9_picture_load)(const std::string& key, std::vector<uint8_t>& png);
+void fe9_gamemenu_cards(int drawUi, const char* title, const std::vector<Fe9Card>& cards, int sel, const char* note,
+                        const char* help, const char* confirm, const std::string& big, fe9_picture_load load);
+void fe9_gamemenu_picture_changed(const std::string& key);   /* game thread: load it again */
 void fe9_overlay_composite(const std::shared_ptr<void>& cmds, uint8_t* rgba, unsigned w, unsigned h);
 #endif
 
