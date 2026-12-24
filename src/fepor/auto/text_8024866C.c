@@ -1136,8 +1136,9 @@ void fn_8024946C(s32 arg0)
         *(u64 *)(voice + 0x114) = flags64 & ~((u64)0x2000 << 32);
     }
 
-    if (dirty != 0) {
-        if ((*(u32 *)(voice + 0x220) & 0xF01) != 0) {
+    /* either reason alone updates the volume (a fade must not wait for a controller change) */
+    if (dirty != 0 || (*(u32 *)(voice + 0x220) & 0xF01) != 0) {
+        {
             value = fn_8026068C(voice);
             gain = lbl_8036C1EC * ((pitch * volume) * (f32)value);
 

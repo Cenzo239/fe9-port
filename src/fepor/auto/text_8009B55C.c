@@ -479,11 +479,7 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             }
         } else if ((channel[0xC] & 1) != 0) {
             record = *(u8 **)channel;
-            label = **(char ***)channel;
-            len = strlen(label);
             groupY = (i + 14) << 3;
-            textColor3 = lbl_803698DC;
-            fn_8014BB58(0x100 - (len << 3), groupY + 0x20, &textColor3, label);
             fn_8000A258();
             fn_8000A174(0, 0);
             fn_8000A248();
@@ -495,6 +491,10 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             fn_800077D8(lbl_80369920, (f32)(groupY + 0x20), lbl_80369924, lbl_80369924);
             fn_800076AC(0, 0, 0, 0xFF);
             fn_80007884();
+            label = **(char ***)channel;
+            len = strlen(label);
+            textColor3 = lbl_803698DC;
+            fn_8014BB58(0x100 - (len << 3), groupY + 0x20, &textColor3, label);
         } else {
             fn_8000A258();
             fn_8000A174(0, 0);
@@ -584,11 +584,7 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             }
         } else if ((channel[0xC] & 1) != 0) {
             record = *(u8 **)channel;
-            label = **(char ***)channel;
-            len = strlen(label);
             groupY = (i + 4) << 3;
-            textColor5 = lbl_803698E4;
-            fn_8014BB58(0x100 - (len << 3), groupY + 0x20, &textColor5, label);
             fn_8000A258();
             fn_8000A174(0, 0);
             fn_8000A248();
@@ -600,6 +596,10 @@ void fn_8009B900(s32 arg0, s32 arg1) {
             fn_800077D8(lbl_80369920, (f32)(groupY + 0x20), lbl_80369924, lbl_80369924);
             fn_800076AC(0, 0, 0, 0xFF);
             fn_80007884();
+            label = **(char ***)channel;
+            len = strlen(label);
+            textColor5 = lbl_803698E4;
+            fn_8014BB58(0x100 - (len << 3), groupY + 0x20, &textColor5, label);
         } else {
             fn_8000A258();
             fn_8000A174(0, 0);

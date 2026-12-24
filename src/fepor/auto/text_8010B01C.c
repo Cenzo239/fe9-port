@@ -659,7 +659,7 @@ tab_found:
                             if ((s8)pri != (s8)bestPri
                                 || fn_8003863C(unit) >= fn_8003863C(bestUnit)) {
                                 bestPri = pri;
-                                bestId = *(s8 *)(ent + 0);
+                                bestId = (s8)ent[0];
                                 bestUnit = unit;
                             }
                         }

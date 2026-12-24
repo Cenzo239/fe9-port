@@ -177,7 +177,7 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     void fn_8000A174(s32, s32);
     void fn_8000A248(void);
     void fn_8000A258(void);
-    void sprintf(void *, void *, s32, ...);
+    void sprintf(void *, void *, ...);
     extern u32 lbl_80312100[];
     extern u32 lbl_80369890, lbl_80369894, lbl_80369898, lbl_8036989C;
     extern u32 lbl_803698A0, lbl_803698A4, lbl_803698A8, lbl_803698AC;
@@ -309,8 +309,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     {
         u32 qq = ticks / rate;
         sprintf(buf, lbl_8026D568 + 0x199,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904);
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
     }
     fn_800076AC(0x80, 0xC8, 0xFF, 0xFF);
     fn_80007124(buf);
@@ -324,8 +324,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     {
         u32 qq = ticks / rate;
         sprintf(buf, lbl_8026D568 + 0x1AF,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904);
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
     }
     fn_800076AC(0xA0, 0xFF, 0xA0, 0xFF);
     fn_80007124(buf);
@@ -341,8 +341,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
         {
             u32 qq = ticks / rate;
             sprintf(buf, lbl_8026D568 + 0x1C5,
-                        (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                        (f32)qq / lbl_80369904);
+                        (f32)qq / lbl_80369904,
+                        (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
         }
         fn_800076AC(0xFF, 0xA0, 0xA0, 0xFF);
         fn_80007124(buf);
@@ -358,8 +358,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     {
         u32 qq = ticks / rate;
         sprintf(buf, lbl_8026D568 + 0x1DB,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904);
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
     }
     fn_800076AC(0xFF, 0xFF, 0x80, 0xFF);
     fn_80007124(buf);
@@ -373,8 +373,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     {
         u32 qq = ticks / rate;
         sprintf(buf, lbl_8026D568 + 0x1F1,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904);
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
     }
     fn_80007124(buf);
     fn_80007884();
@@ -388,8 +388,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
     {
         u32 qq = ticks / rate;
         sprintf(buf, lbl_8026D568 + 0x207,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904);
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)));
     }
     fn_800076AC(0xFF, 0xB4, 0xFF, 0xFF);
     fn_80007124(buf);
@@ -408,8 +408,8 @@ void fn_8009D95C(s32 arg0, s32 arg1) {
             ticks = *(u32 *)((u8 *)tbl + 0x24 + i * 4) << 3;
             { u32 qq = ticks / rate;
             sprintf(buf, lbl_8026D568 + 0x21D, i,
-                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8)),
-                    (f32)qq / lbl_80369904); }
+                    (f32)qq / lbl_80369904,
+                    (s32)(lbl_803698F8 * ((f32)qq / lbl_803699D8))); }
             fn_80007124(buf);
             fn_80007884();
         }

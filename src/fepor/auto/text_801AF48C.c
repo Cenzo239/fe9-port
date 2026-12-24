@@ -197,6 +197,15 @@ extern "C" void fn_801AF6BC(void *arg0)
     extern f32 lbl_8036B0AC;
     extern f64 lbl_8036B0B0;
 
+    class CellPos {
+    public:
+        s16 x;
+        s16 y;
+        CellPos() {}
+        CellPos(const CellPos &o) { *(u32 *)this = *(u32 *)&o; }
+        CellPos &operator=(const CellPos &o) { *(u32 *)this = *(u32 *)&o; return *this; }
+    };
+
     struct Obj {
         virtual void v0(s32) = 0;
         virtual void v1() = 0;
@@ -207,7 +216,7 @@ extern "C" void fn_801AF6BC(void *arg0)
         virtual void v6() = 0;
         virtual void v7() = 0;
         virtual void v8() = 0;
-        virtual void v9(s16 *, void *) = 0;
+        virtual CellPos v9() = 0;   /* struct return: hidden pointer in r3, this in r4 */
         virtual void v10() = 0;
         virtual void v11(s32) = 0;
     };
@@ -370,7 +379,7 @@ extern "C" void fn_801AF6BC(void *arg0)
             *(s16 *)((u8 *)list + 0x4E) == 0x7FFF) {
 
             if (fn_8014D8DC(lbl_80330708) == 0) {
-                ((Obj *)list)->v9(sp14, list);
+                *(CellPos *)sp14 = ((Obj *)list)->v9();
 
                 sp28 = *(u32 *)sp14;
 

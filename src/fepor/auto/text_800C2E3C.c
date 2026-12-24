@@ -545,7 +545,7 @@ done:
         p[-0x3] = 0x80;
         p[-0x4] = 0x80;
         p[-0x1] = 0xFF;
-        return flag;
+        return 0;
     }
     return index;
 }

@@ -488,6 +488,10 @@ class CPU:
             a = ((r[ra] if ra else 0) + r[rb]) & MASK
             if xo == 20: r[rd] = m.u32(a)
             else: m.w32(a, r[rd]); self.setcr(0, 0, 0, 1)
+        elif xo == 512:  # mcrxr (SO and OV are not modelled)
+            self.setcr(rd >> 2, 0, 0, self.ca); self.ca = 0
+        elif xo == 983:  # stfiwx: the integer fctiwz left in the low word
+            m.w32(((r[ra] if ra else 0) + r[rb]) & MASK, struct.unpack('>II', struct.pack('>d', self.f[rd]))[1])
         elif xo == 4:   # tw
             pass
         else:

@@ -171,7 +171,7 @@ s16 i, step, x, mid, y;
 u32 *item;
 s32 offset;
 void *face;
-((void (*)(void *))(*(void ***)arg0)[4])(arg0);
+((void (*)(void *,s32))(*(void ***)arg0)[4])(arg0,arg1);
 fn_8008BBF8(0,0,(s16)(M2C_FIELD(arg0,s16 *,14)-M2C_FIELD(arg0,s16 *,10)),(s16)(M2C_FIELD(arg0,s16 *,16)-M2C_FIELD(arg0,s16 *,12)),0,255);
 switch(M2C_FIELD(arg0,u8 *,0x78)) {
 case 1: fn_8008B464(M2C_FIELD(arg0,s32 *,0x58),0,-98); break;
@@ -217,7 +217,7 @@ h=M2C_FIELD(arg0,s16 *,16)-M2C_FIELD(arg0,s16 *,12);
 { s16 w=M2C_FIELD(arg0,s16 *,14)-M2C_FIELD(arg0,s16 *,10); rect[0]=0;rect[1]=0;rect[2]=w;rect[3]=h>>1; }
 if(M2C_FIELD(arg0,s32 *,0x60)==1){rect[1]=h>>1;rect[3]+=rect[1];}
 color[0]=0;color[1]=0;color[2]=0;color[3]=128;
-fn_80161E58(rect[0],rect[1],16,rect,color,0,0);
+fn_80161E58(rect[0],rect[1],16,rect,color,0);
 }
 }
 #pragma pop
