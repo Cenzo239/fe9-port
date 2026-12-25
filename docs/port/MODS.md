@@ -458,6 +458,9 @@ in his walk: the cape swings out behind like the map model's cape.
   only have 2 (the arrow flies off in the battle scene), so the map repeated these attacks up to
   ten times (Ch. 26, 17 s for one arrow). The builder adds what is missing (`map_events`), so
   every attack motion in the mod has 0, 1 and 2.
+* 29 of the 90 models are siblings whose motion files carry the shared skeleton's name (Mia is
+  `smf2`, her files `smf1_at1_sw`). The port looks for the model's own name first, then for the
+  sibling's; up to 0.4.0 it took the first file of the folder for attack, hit, dodge and death.
 * Transformed laguz (cats, tigers, lions, hawks, ravens, herons, dragons) fight on the map with
   the motions of their map models: attack, critical, hit, dodge, death, magic, staff and shove
   are carried over to the battle skeleton like the walk (`FIGHT` in retarget_map.py), with the

@@ -407,6 +407,16 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
     std::string pick;
     for (auto& c : codes) {
         std::string pre = m->name + "_" + c + "_";
+        if (auto own = m->motions.lower_bound(pre); own == m->motions.end() || own->compare(0, pre.size(), pre)) {
+            /* the files of a sibling model carry the shared skeleton's name (Mia is smf2, her files
+               smf1_at1_sw): without this every motion fell to the first file of the folder */
+            const std::string mid = "_" + c + "_";
+            for (const std::string& n : m->motions)
+                if (size_t at = n.find('_'); at != std::string::npos && !n.compare(at, mid.size(), mid)) {
+                    pre = n.substr(0, at) + mid;
+                    break;
+                }
+        }
         if (m->motions.count(pre + wp)) { pick = pre + wp; break; }
         if (m->motions.count(pre + "no")) { pick = pre + "no"; break; }
         auto lb = m->motions.lower_bound(pre);
