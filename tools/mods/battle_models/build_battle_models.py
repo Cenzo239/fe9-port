@@ -432,7 +432,7 @@ def main(argv):
         if len(jobs) != 1:
             continue
         j = next(iter(jobs))
-        if cats.get(j, set()) & laguz_cat:
+        if cats.get(j, set()) & laguz_cat or j + "," + pid in KEEP_MAP:   # Sephiran keeps his map model
             continue
         m = rd.get(j + "," + pid) or rd.get(j)
         if m:

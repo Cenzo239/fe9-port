@@ -107,7 +107,7 @@ three mods with the Linux release package (no HD texture folder) and run
 
 It compares them with the digests in the table. For a changed mod raise the version, write in its
 note what is new (the player reads it), and store the new digests with `--write`. Sharp font 2 =
-with the Ancient Language script.
+with the Ancient Language script; battle models 2 = Sephiran keeps his map model.
 
 ## Checks
 
