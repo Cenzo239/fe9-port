@@ -1563,7 +1563,7 @@ WING_CHAINS = ((("joint12", "joint13", "joint14"), ("joint15", "joint16", "joint
 
 # battle wings folded up in the bind pose (flat side to the side): the bone direction alone left
 # their roll, so they flew with the flat side forward (Enzo, review 3: Ulki, Janaff, Naesala)
-WING_FLAT = ("haw2", "haw3", "naes")
+WING_FLAT = ("haw2", "haw3", "naes", "tiba", "rieu")
 
 
 def flat_wings(rt, joints):

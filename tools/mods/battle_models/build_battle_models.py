@@ -268,8 +268,7 @@ SLOW = {"timt": 50, "pal1": 49, "pal3": 30, "pal2": 28, "kni2": 13, "fak1": 13, 
 
 # battle idles that stand turned to the side, turned back to the front on the map (degrees about
 # the vertical axis; Enzo 2026-12-25)
-POI_TURN = {"asm1": -45.0, "sam1": -90.0, "sam2": -90.0, "sam3": -90.0, "nasr": -67.5}
-# not saf1 saf2 mgm1: Enzo wants them as they are
+POI_TURN = {"asm1": -45.0}
 
 
 def turn_motion(ga, node, deg):
