@@ -2133,6 +2133,36 @@ def map_grip_frame(ms, mbody, haft, Wm, Pm, flip=False):
     return np.column_stack([x, y, z]), o
 
 
+def shield_node(ms):
+    return next((n for n in ms.nodes if n.name in ("Shield", "pCube2")), None)   # soldier: pCube2
+
+
+def map_axe_node(ms):
+    """the haft of the map model's axe (MAP_AXE)"""
+    mk = next((n for n in ms.nodes if n.name == "_ax1_"), None)
+    hp = ms.nodes[mk.parent].parent if mk is not None and mk.parent >= 0 else -1
+    return ms.nodes[hp] if hp >= 0 else None
+
+
+def part_wait(ms, mpk, anims, sh, waits=None):
+    """(name, world matrices, map world) of the first wait motion that shows the map part sh (the
+    soldier's wait_n hides his shield: scale 0), or None"""
+    import numpy as np
+    wait = sorted(n for n in anims if n.startswith("wait"))
+    first = [x for x in (waits or ["wait_n.ga"]) if x in wait]
+    for w in first + [x for x in wait if x not in first]:
+        try:
+            mraw = mpk.get(next(n for n in mpk.names() if n.lower() == w))
+        except StopIteration:
+            mraw = None
+        ma = gmodel.GAnim(mraw) if mraw else None
+        mpose = ma.sample(ma.start_frame) if ma else None
+        Wm = ms.world_matrices(mpose)
+        if abs(np.linalg.det(np.array(Wm[sh.index], float)[:3, :3])) > 1e-6:
+            return w, Wm, br.map_world(ms, mpose)
+    return None
+
+
 def map_shield(ms, mpk, bscene, anims, mdir, model=None, mounted=False, part=None, hand="_l_hand_",
                waits=None, name="shield", texpre="tex_"):
     """shield.cmp (shield.g + shield.gs) for the port's shield actor: the map model's scene with
@@ -2147,26 +2177,15 @@ def map_shield(ms, mpk, bscene, anims, mdir, model=None, mounted=False, part=Non
     if part is not None:   # another map part (MAP_AXE: the haft with its blade)
         sh = ms.nodes[part]
     else:
-        sh = next((n for n in ms.nodes if n.name in ("Shield", "pCube2")), None)   # soldier: pCube2
+        sh = shield_node(ms)
     lh = next((n.index for n in bscene.nodes if n.name == hand), None)
     wait = sorted(n for n in anims if n.startswith("wait"))
     if sh is None or lh is None or not wait or sh.parent < 0:
         return None
-    first = [x for x in (waits or ["wait_n.ga"]) if x in wait]
-    # the first wait motion that shows the shield (the soldier's wait_n hides it: scale 0)
-    for w in first + [x for x in wait if x not in first]:
-        try:
-            mraw = mpk.get(next(n for n in mpk.names() if n.lower() == w))
-        except StopIteration:
-            mraw = None
-        ma = gmodel.GAnim(mraw) if mraw else None
-        mpose = ma.sample(ma.start_frame) if ma else None
-        Wm = ms.world_matrices(mpose)
-        Pm = br.map_world(ms, mpose)
-        if abs(np.linalg.det(np.array(Wm[sh.index], float)[:3, :3])) > 1e-6:
-            break
-    else:
+    found = part_wait(ms, mpk, anims, sh, waits)
+    if not found:
         return None
+    w, Wm, Pm = found
     ba = gmodel.GAnim(anims[w])
     Wb = bscene.world_matrices(ba.sample(ba.start_frame))
     m4 = lambda m: np.vstack([np.array(m, float)[:3, :4], [0.0, 0.0, 0.0, 1.0]])
@@ -2286,10 +2305,12 @@ def map_shield(ms, mpk, bscene, anims, mdir, model=None, mounted=False, part=Non
     return packs
 
 
-def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body=None, model=None):
+def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body=None, model=None, want=None):
     """{motion file name: .ga bytes} of the map folder's stand / walk motions for this battle
     skeleton, or ({}, reason). laguz: "beast" / "bird" / "dragon" for a transformed laguz battle
-    model (only a map skeleton of that form is used)"""
+    model (only a map skeleton of that form is used). want(name): only these motions (None = all).
+    retarget_folder.hscale: the hip scale, 0 = this folder does not fit the model"""
+    retarget_folder.hscale = 0.0
     try:
         mpk = open_pack(os.path.join(files, "ymu", folder, "pack.cmp"))
         ms = gmodel.GScene(mpk.get("skeleton.g"))
@@ -2343,6 +2364,21 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             min_joints -= 2 if hold.get("lhand") else 1   # head (and left hand) held from the battle idle
     if len(rt.pairs) < min_joints:
         return {}, "%d joints mapped" % len(rt.pairs)
+    motions = {n: raw for n, raw in map_motions(files, folder).items() if n.split("_")[0] in RETARGET}
+    if not motions:
+        return {}, "no map motions"
+    keep = set(motions) if want is None else {n for n in motions if want(n)}
+    # the map model's shield / axe is placed by a wait motion, written or not
+    grips = []
+    if not kind or kind == "mounted":
+        if model in SHIELD_FROM_MAP:
+            grips.append((shield_node(ms), None))
+        if model in MAP_AXE and not kind:
+            grips.append((map_axe_node(ms), ["wait_ax.ga"]))
+    grips = {(part_wait(ms, mpk, motions, sh, waits) or [None])[0] for sh, waits in grips if sh} - {None}
+    if not keep and not grips:
+        retarget_folder.hscale = rt.hscale
+        return {}, "%d joints, hip scale %.2f, no motion needed" % (len(rt.pairs), rt.hscale)
     out = {}
     if model in CAPE_FROM:
         borrow_cape(rt, bscene, files, CAPE_FROM[model])
@@ -2371,7 +2407,7 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
         rt.cape_hang = [(n.index, kids[n.index][0], k) for n in bscene.nodes
                         for k in [next((k for pat, k in CAPE_HANG[model] if re.search(pat, n.name)), None)]
                         if k is not None and kids.get(n.index) and n.index not in {b for _, b, _ in rt.pairs}]
-    rt.cloth = cloth_units(rt, bscene, base, body) if kind in (None, "mounted") else []
+    rt.cloth = cloth_units(rt, bscene, base, body) if keep and kind in (None, "mounted") else []
     rt.braid = []
     if any("drape" in u for u in rt.cloth):
         head = next((n.index for n in bscene.nodes if n.name == "Head"), None)
@@ -2393,7 +2429,9 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
     if getattr(rt, "level", None):
         held.pop(rt.level[0], None)   # PorRetarget._level_head writes the neck
     drapes = [u for u in rt.cloth if "drape" in u]
-    for rnd in range(2 if drapes else 1):
+    if not (keep and drapes):   # (the caparison's surface below is taken from every motion)
+        motions = {n: raw for n, raw in motions.items() if n in keep or n in grips}
+    for rnd in range(2 if drapes and keep else 1):
         if rnd:
             # second round: the mount's skin of every retargeted motion (the caparison swings
             # in the walk) joins the battle idle's, the skirt flaps are laid again
@@ -2405,9 +2443,7 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
                     surf.add(a.sample(a.start_frame + k))
             for u in drapes:
                 redrape(u, {j: h for j, _, h in u["chain"]}, {"flags": 0, "values": {}})
-        for name, raw in map_motions(files, folder).items():
-            if name.split("_")[0] not in RETARGET:
-                continue
+        for name, raw in motions.items():
             anim = gmodel.GAnim(raw)
             rt.javelin_clip = False
             rt.walk = name.startswith("move")
@@ -2430,13 +2466,13 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
         if sh:
             out.update(sh)
     if model in MAP_AXE and not kind:
-        mk = next((n for n in ms.nodes if n.name == "_ax1_"), None)
-        hp = ms.nodes[mk.parent].parent if mk is not None and mk.parent >= 0 else -1
-        ax = map_shield(ms, mpk, bscene, out, os.path.join(files, "ymu", folder), model, part=hp,
-                        hand="_r_hand_", waits=["wait_ax.ga"], name="mapaxe", texpre="axt_") if hp >= 0 else None
+        haft = map_axe_node(ms)
+        ax = map_shield(ms, mpk, bscene, out, os.path.join(files, "ymu", folder), model, part=haft.index,
+                        hand="_r_hand_", waits=["wait_ax.ga"], name="mapaxe", texpre="axt_") if haft else None
         if ax:
             out.update(ax)
     retarget_folder.hscale = rt.hscale
+    out = {n: d for n, d in out.items() if n not in motions or n in keep}
     return out, "%d joints, hip scale %.2f%s" % (len(rt.pairs), rt.hscale, ", " + kind if kind else "")
 
 

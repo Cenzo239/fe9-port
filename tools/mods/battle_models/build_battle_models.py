@@ -31,7 +31,9 @@ units.txt lines (tab separated):
   F <model> <map folder>      ymu/bm_<model>/<map folder>/ has that map folder's wait / move /
                               ready / event motions retargeted onto the battle skeleton
 
-usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2]
+usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2] [--all-motions]
+--all-motions: the map motions of every model, also those the game does not ask for with PICK
+(for map.battle_models_battle_motions = 0 and the comparison gallery)
 Game data: keep the output out of the repository (e.g. build/mods/).
 """
 import multiprocessing
@@ -226,6 +228,29 @@ def unit_folders(files, data, rules):
     return pairs
 
 
+def motion_key(name):
+    """wait_sw.ga -> (walk?, weapon suffix)"""
+    n = os.path.splitext(name)[0].split("_")
+    return n[0].startswith("move"), n[-1]
+
+
+def map_motions_needed(m, im):
+    """the map motions the game can ask for with Enzo's choice (PICK), as motion_key: the ones
+    picked, and those of a battle motion the model does not have (battlemodels.cpp battleMotion:
+    a walk without a run of its own). The others are left out, they took most of the time"""
+    picks = {v for k, v in PICK.items() if k == m or k[0] == m and len(k) == 2} | {PICK.get(m, "bbb")}
+    battle = {"n": "no", "sw": "sw", "ax": "ax", "ha": "ax", "sp": "sp", "ja": "sp", "bw": "ar", "ex": "no"}
+    need = set()
+    for suf, wp in battle.items():
+        stand = any(n.endswith(("_poi_" + wp, "_poi_no")) for n in im["motions"])
+        armed = suf not in ("n", "ex")
+        if not stand or any(p[0 if armed else 1] != "b" for p in picks):
+            need.add((False, suf))
+        if not im["runs"] or any(p[2] != "b" for p in picks):
+            need.add((True, suf))
+    return need
+
+
 def own_runs(graw, motions):
     """the runs of the battle motions that loop in place. The fliers' (pegasus, wyvern, Ashnard)
     are take-offs: they travel 15 to 23 units and climb 30 to 50"""
@@ -260,10 +285,10 @@ def kind_of(graw, jids, cats):
     return "foot"
 
 
-# seconds of one map folder's motions, for the models where it takes long (M3 Max, 2026-12-23):
+# seconds of one map folder's motions, for the models where it takes long (M3 Max, 2026-12-25):
 # only the order the work starts in, the longest first; never the result
-SLOW = {"timt": 50, "pal1": 49, "pal3": 30, "pal2": 28, "kni2": 13, "fak1": 13, "kni1": 13, "drk2": 12,
-        "drm1": 12, "asn2": 11, "pek1": 11, "drk1": 7}
+SLOW = {"fak1": 17, "fak2": 17, "pek1": 13, "elin": 11, "geb1": 10, "pal3": 8, "timt": 8, "drk2": 8,
+        "drm2": 7, "drk1": 7, "drm1": 7, "asn2": 7, "asnd": 7, "lear": 6, "gen1": 6, "gen2": 6}
 
 
 # battle idles that stand turned to the side, turned back to the front on the map (degrees about
@@ -350,7 +375,7 @@ def build_model(job):
 
 def build_folder(job):
     """the motions of one map folder on a model's battle skeleton: (motions built?, hip scale, log)"""
-    files, out, m, f, graw, gs, kind = job
+    files, out, m, f, graw, gs, kind, want = job
     retarget_map = import_retarget()
     if not retarget_map:
         return False, 0.0, []
@@ -358,21 +383,23 @@ def build_folder(job):
     try:
         got, why = retarget_map.retarget_folder(
             files, f, retarget_map.gmodel.GScene(graw), retarget_map.battle_base(files, m),
-            laguz=kind if kind in ("beast", "bird", "dragon") else None, body=gs, model=m)
+            laguz=kind if kind in ("beast", "bird", "dragon") else None, body=gs, model=m,
+            want=None if want is None else lambda n: motion_key(n) in want)
     except Exception as e:  # noqa: BLE001
         got, why = {}, "failed: %s" % e
+        retarget_map.retarget_folder.hscale = 0.0
+    hs = retarget_map.retarget_folder.hscale
     for n, d in got.items():
         os.makedirs(dst, exist_ok=True)
         with open(os.path.join(dst, n), "wb") as fo:
             fo.write(d)
-    return bool(got), retarget_map.retarget_folder.hscale if got else 0.0, \
-        ["    %s: %s" % (f, why if got else "battle motions (%s)" % why)]
+    return hs > 0, hs, ["    %s: %s" % (f, why if hs > 0 else "battle motions (%s)" % why)]
 
 
 def finish_model(job, model, parts):
     """a model's parts put together in the order of its map folders, whichever was ready first:
     (model, its units.txt lines, size or None, log)"""
-    files, out, m, im, folders = job
+    files, out, m, im, folders = job[:5]
     lines, log = model
     size, kind = None, im["kind"]
     dst = os.path.join(out, "files", "ymu", "bm_" + m)
@@ -410,9 +437,9 @@ def build_models(jobs):
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")   # one thread per process
     work = []   # (seconds, key, function, its job)
     for j in jobs:
-        files, out, m, im, folders = j
+        files, out, m, im, folders, want = j
         work.append((0, (m, None), build_model, (files, out, m, im)))
-        work += [(SLOW.get(m, 1), (m, f), build_folder, (files, out, m, f, im["graw"], im["gs"], im["kind"]))
+        work += [(SLOW.get(m, 1), (m, f), build_folder, (files, out, m, f, im["graw"], im["gs"], im["kind"], want))
                  for f in folders]
     work.sort(key=lambda w: -w[0])
     left = {j[2]: 1 + len(j[4]) for j in jobs}
@@ -596,7 +623,8 @@ def main(argv):
     folders = {}
     for m, f in sorted(unit_folders(files, data, rules)):
         folders.setdefault(m, []).append(f)
-    done = build_models([(files, out, m, info[m], folders.get(m, []))
+    done = build_models([(files, out, m, info[m], folders.get(m, []),
+                          None if "--all-motions" in argv else map_motions_needed(m, info[m]))
                          for m in sorted(info) if not only or m in only])
     for m in sorted(done):
         _, mlines, size, _ = done[m]

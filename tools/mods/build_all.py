@@ -17,7 +17,7 @@ icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts,
 battle   battle-models: battle models on the map
 --work   scratch folder for the disc files (default: a temp folder, removed at the end)
 
-The steps run at the same time: battle keeps all cores busy for about a minute, the other two
+The steps run at the same time: battle keeps all cores busy for some ten seconds, the other two
 need few. Each builds in its own folder below MODSDIR/.building.
 
 Progress for the app on stdout, one line each (the steps' lines mixed):

@@ -554,7 +554,9 @@ with the retargeted map motions, as Enzo chose for every unit on 2026-12-25 (`PI
 build_battle_models.py, the `U` lines of units.txt: three letters for standing with a weapon in
 hand, standing without and walking; `b` battle, `m` map; `*` = the model, a PID = one person).
 `map.battle_models_battle_motions` = 1 (default) plays that choice, 0 the map motions for all, 2
-the battle motions for all; it can be switched while the game runs. Standing plays
+the battle motions for all; it can be switched while the game runs. The builder leaves out the map
+motions that the choice never asks for (`map_motions_needed()`: they took most of the time), so 0 needs a mod built with
+`build_battle_models.py --all-motions`; without it the units chosen as `b` have no map motion and play the battle's. Standing plays
 `*_poi_<weapon|no>`, walking the model's own run
 from the `N` lines of units.txt (`own_runs()`: only `*_mov_*` that loop in place at the map's
 pace). Without such a run the unit walks with the map motion: archers, snipers, most mages,
