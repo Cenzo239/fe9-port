@@ -543,10 +543,22 @@ in his walk: the cape swings out behind like the map model's cape.
 Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle_models_weapons`,
 `map.battle_models_weapon_scale`, `map.battle_models_mount_scale`,
 `map.battle_models_rider_scale`, `map.battle_models_map_motions`,
+`map.battle_models_battle_motions`,
 `map.battle_models_wyvern_lance`, `map.battle_models_pegasus_lance`,
 `map.battle_models_wyvern_saddle`, `map.battle_models_wyvern_seat`,
 `map.battle_models_wyvern_arm`, `map.battle_models_pegasus_arm`.
 `FE9_TRACE_BM=1` prints the model, motion and weapon choices.
+
+**Battle motions on the map** (trial, off): `map.battle_models_battle_motions = on` lets units
+stand and walk with the battle motions themselves instead of the retargeted map motions. It can
+be switched while the game runs. Standing plays `*_poi_<weapon|no>`, walking the model's own run
+from the `N` lines of units.txt (`own_runs()`: only `*_mov_*` that loop in place at the map's
+pace). Without such a run the unit walks with the map motion: archers, snipers, most mages,
+priests and bishops, Mist as a cleric, all untransformed laguz, birds, dragons, Astrid's first class, and pegasus and
+wyvern riders and Elincia, whose battle "run" is a single take-off. While a battle motion plays
+(marker byte 0xB1 in the header of the .ga file, `readPose`), the corrections made for the map
+pose are left out: lance arm, axe and lance grip turn, and the map model's shield, which would
+sit wrongly on the arm.
 
 **Model gallery** (test aid, 2026-12-18): every playable unit in all its versions (join
 class, promotion, transformed laguz) with a standard weapon, from 8 sides, standing and
@@ -559,7 +571,9 @@ battlemodels.cpp): `bmpage N` turns the first player unit on the map into page N
 not greyed out; the model is reloaded with fn_800951D0 / fn_8004E9D8 / fn_80050C90) and puts
 it at the map cursor + `bmshift` with fn_80050C50; every other unit goes to the map's corner
 and is drawn out of sight. `bmyaw` turns the page's units (fn_8004E040 hook
-fe9_bm_gallery_xform), `bmwalk 1` plays the move motion in place, `bmscale` draws them bigger
+fe9_bm_gallery_xform), `bmwalk 1` plays the move motion in place, `bmslide PACE FRAMES` moves it along its
+facing (tiles per frame, then from the start again), `bmhud 0` hides the 2D windows, `bmshot W H FOOT
+PATH` writes a cut-out that follows the unit, `bmscale` draws them bigger
 (the sheets: 2, mounted 1.6, birds / tigers / wyverns 1.5, dragons 1). Each page gets its own
 background shot (the empty page) and the sheet cuts the model out by the difference to it.
 The real unit records are changed: never save after `bmpage`. Run: Ch.2 suspend (natural

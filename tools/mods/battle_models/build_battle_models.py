@@ -22,6 +22,7 @@ units.txt lines (tab separated):
   M <model> <scale> <tex army0> <army1> <army2> <army3>
   T <model> <PID_or_AID> <tex>
   G <model> <motion> ...      battle motions in the folder (file names without .ga)
+  N <model> <motion> ...      the model's own battle runs that stay in place (loops the map can use)
   S <model> <node> ...        mounted: the rider's joints (the battle "Hips" and below), the
                               ones map.battle_models_rider_scale scales about the rider's hips
   C <model> <root> <node> ... mounted: a cape / skirt chain of the rider (root first); it moves
@@ -219,6 +220,25 @@ def unit_folders(files, data, rules):
     return pairs
 
 
+def own_runs(graw, motions):
+    """the runs of the battle motions that loop in place. The fliers' (pegasus, wyvern, Ashnard)
+    are take-offs: they travel 15 to 23 units and climb 30 to 50"""
+    import retarget_map
+    gm = retarget_map.gmodel
+    out, sc = [], gm.GScene(graw)
+    hip = next((n.index for n in sc.nodes if n.name in ("Hips", "Hip")), None)
+    if hip is None:
+        return out
+    for n in sorted(motions):
+        if not re.search(r"_mov_[a-z]+$", n):
+            continue
+        a = gm.GAnim(motions[n])
+        p, q = (sc.world_matrices(a.sample(f))[hip] for f in (a.start_frame, a.end_frame))
+        if max(abs(p[r][3] - q[r][3]) for r in range(3)) < 2.0:
+            out.append(n)
+    return out
+
+
 def kind_of(graw, jids, cats):
     """mount from the classes using the model (FE8Data categories), else from node names"""
     c = set()
@@ -250,9 +270,13 @@ def build_model(job):
     dst = os.path.join(out, "files", "ymu", "bm_" + m)
     os.makedirs(dst, exist_ok=True)
     for n, d in motions.items():
+        if re.search(r"_(poi|mov)_[a-z]+$", n):   # battle idles and runs: marked for the port (readPose)
+            d = d[:9] + b"\xb1" + d[10:]
         with open(os.path.join(dst, n + ".ga"), "wb") as f:
             f.write(d)
     lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
+    if im["runs"]:
+        lines.append("N\t%s\t%s" % (m, "\t".join(im["runs"])))
     for i, t in enumerate(tex):
         with open(os.path.join(zdir, t + ".tpl"), "rb") as f:
             d = f.read()
@@ -497,6 +521,8 @@ def main(argv):
     def walk(m):
         return [n for n in info[m]["motions"] if re.search(r"_(mov|sds)_", n)]
     walkers = [d for d in sorted(info) if walk(d) and info[d]["hips"]]
+    for m in info:
+        info[m]["runs"] = own_runs(info[m]["graw"], info[m]["motions"])
     for m in sorted(info):
         im = info[m]
         if walk(m) or not im["hips"]:

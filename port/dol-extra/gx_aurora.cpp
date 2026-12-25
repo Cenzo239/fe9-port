@@ -1158,11 +1158,17 @@ void fe9_GXGetScissor(u32* l, u32* t, u32* w, u32* h) {
     if (!gW.on) { GXGetScissor(l, t, w, h); return; }
     *l = (u32)gW.sc[0], *t = (u32)gW.sc[1], *w = (u32)gW.sc[2], *h = (u32)gW.sc[3];
 }
+int fe9_gfx_hide_2d;
 void fe9_GXSetProjection(const void* m, GXProjectionType type) {
     if (gW.on) wideRelease();
     memcpy(gW.proj, hostPtr(m), sizeof gW.proj);
     gW.hasProj = true, gW.wideProj = false;
-    GXSetProjection(gW.proj, type);
+    if (type == GX_ORTHOGRAPHIC && fe9_gfx_hide_2d) {   /* model gallery "bmhud 0": 2D windows out of the picture */
+        f32 off[4][4];
+        memcpy(off, gW.proj, sizeof off);
+        off[0][3] += 8.f;
+        GXSetProjection(off, type);
+    } else GXSetProjection(gW.proj, type);
     gW.persp = type == GX_PERSPECTIVE;
     if (!gW.on) return;
     if (gW.persp && gW.vp[2] >= kWideW) gW.scene = true;
@@ -1500,7 +1506,8 @@ void fe9_gfx_frame(void) {
     fe9_mods_frame(gFrameNo);   /* F2 / FE9_TEX_FLIP (mods.cpp) */
     fe9_crash_frame(gFrameNo);   /* crash reports name the frame; FE9_CRASH_TEST */
     if (gFrameNo % 30 == 0) fe9_crash_handlers();   /* SDL / Dawn / Metal may replace them later */
-    if (!gShots.empty()) pollShots(false);
+    /* a gallery film takes a picture every other frame: wait for each, the stream keeps one */
+    if (!gShots.empty()) pollShots(FE9_ENV_ONCE("FE9_BM_GALLERY") != nullptr);
     ++gFrameNo;
     if (FE9_ENV_ONCE("FE9_TRACE_FRAMES") && gFrameNo % 60 == 0)
         fprintf(stderr, "fe9: aurora frame %d (pipe writes %lu, GXBegin %lu, arrays %lu/%lu)\n", gFrameNo, gPipeWrites,

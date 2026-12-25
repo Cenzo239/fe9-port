@@ -837,6 +837,15 @@ void fe9_mouse_hand(int x, int y, const float* m) {
 }
 
 /* tests (FE9_PAD_CTL mousetile): where the centre of map cell (x, y) is on the picture */
+/* a point of the map (tiles, height) -> the picture, 0..1 */
+int fe9_mouse_point_uv(float x, float y, float h, float* u, float* v) {
+    std::lock_guard lk{gM};
+    float sx, sy, d;
+    if (gFrame - gCamFrame > 3 || !project(x, y, h, sx, sy, d)) return 0;
+    *u = sx / gFbW, *v = sy / gFbH;
+    return 1;
+}
+
 int fe9_mouse_tile_uv(int x, int y, float* u, float* v) {
     std::lock_guard lk{gM};
     if (gFrame - gCamFrame > 3 || x < 0 || y < 0 || x >= 64 || y >= 64) return 0;

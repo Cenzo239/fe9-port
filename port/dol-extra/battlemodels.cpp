@@ -54,7 +54,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../aurora/png_min.h"
 #include "fe9/endian.h"
+#include "fe9/gamemenu.h"
 #include "fe9/host.h"
 #include "fe9/mods.h"
 
@@ -105,6 +107,7 @@ struct Model {
     float wsize = 1.f;                  /* weapon size factor (W line) */
     float wsizeT[8] = {1, 1, 1, 1, 1, 1, 1, 1};   /* per item type (V line: model type size) */
     std::set<std::string> motions;
+    std::set<std::string> runs;         /* its own runs in place, fit for the map's walk (N line) */
     std::vector<std::string> rider;     /* mounted: the rider's joints, "Hips" first (S line) */
     std::vector<std::vector<std::string>> cloth;   /* the rider's cape / skirt chains (C lines) */
     struct Arm { std::string joint, parent; float local[12]; };
@@ -180,6 +183,10 @@ void load() {
             std::string m, g;
             ss >> m;
             while (ss >> g) gModels[m].motions.insert(g);
+        } else if (tag == "N") {
+            std::string m, g;
+            ss >> m;
+            while (ss >> g) gModels[m].runs.insert(g);
         }
     }
     gOn = !gRules.empty();
@@ -312,6 +319,26 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
 }
 
 /* fn_8004AFD4: motion file of a copied record (else NULL: the game's own path) */
+/* map.battle_models_battle_motions: units stand in their battle idle and walk with their
+   own battle run instead of the map's motions. A model without a run of its own that stays in
+   place (archers, mages, laguz birds, pegasi and wyverns: theirs is a take-off) walks with the
+   map's motion. The motion names carry the skeleton's model name, not always the model's
+   (amr2 has amr1_poi_sp), so only the end counts. "" = none */
+static std::string battleMotion(const Model* m, int motion, unsigned suf) {
+    if (!fe9_setting_bool("map.battle_models_battle_motions", 0)) return "";
+    bool stand = motion == 0 || motion == 8 || motion == 16, walk = motion == 1 || motion == 15;
+    if (!stand && !walk) return "";
+    static const char* const kWp[] = {"no", "sw", "ax", "ax", "sp", "sp", "ar", "no"};
+    const std::set<std::string>& from = walk ? m->runs : m->motions;
+    const char* const want[] = {kWp[suf < 8 ? suf : 0], "no"};
+    for (const char* wp : want) {
+        std::string end = std::string(walk ? "_mov_" : "_poi_") + wp;
+        for (const std::string& n : from)
+            if (n.size() > end.size() && !n.compare(n.size() - end.size(), end.size(), end)) return n;
+    }
+    return walk && !from.empty() ? *from.begin() : "";   /* the run of another weapon type */
+}
+
 extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
     auto it = gCopyModel.find((uint32_t)(uintptr_t)rec);   /* the caller may hand the 32-bit value back */
     if (it == gCopyModel.end()) return nullptr;
@@ -326,6 +353,11 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
     /* standing and walking: the map folder's own motion retargeted onto the battle skeleton
        (build_battle_models.py -> retarget_map.py), so units stand like map units instead of
        in the battle stance */
+    if (std::string bn = battleMotion(m, motion, suf); !bn.empty()) {
+        snprintf(buf, 128, "ymu/bm_%s/%s.ga", m->name.c_str(), bn.c_str());
+        if (trace()) fprintf(stderr, "fe9: bm motion %d%s -> %s (battle)\n", motion, kSuffix[suf < 8 ? suf : 0], buf);
+        return buf;
+    }
     static const char* const kMapName[17] = {"wait", "move", 0, 0, 0, 0, 0, 0, "ready", 0, 0, 0, 0, 0, 0, "move2", "event"};
     static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
     auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
@@ -597,13 +629,14 @@ bool holdAxes(const Model* md, int k, float* x, float* y, float* z);
    battle idle's arm turned about the shoulder so the lance points the lance setting's way;
    3 = the map arm turned about the shoulder the same way. With 2 and 3 the fist stays round
    the shaft, the arm aims the lance instead of the lance turning in the hand. */
+bool gBattlePose;   /* the unit being drawn plays a battle idle / run (map.battle_models_battle_motions) */
 void armSettings(const Model* md, int* mode, int* k) {
     const char* n = md->name.c_str();
     bool wyv = !strncmp(n, "drk", 3) || !strncmp(n, "drm", 3);
     bool peg = !strncmp(n, "pek", 3) || !strncmp(n, "fak", 3);
     *mode = 0;
     *k = 0;
-    if (!wyv && !peg) return;
+    if ((!wyv && !peg) || gBattlePose) return;   /* the battle motion's own arm and hold */
     *mode = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_arm" : "map.battle_models_pegasus_arm", 2.f);
     *k = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_lance" : "map.battle_models_pegasus_lance", 3.f);
     if (*mode < 0 || *mode > 3) *mode = 0;
@@ -700,6 +733,21 @@ void armPose(UnitState& us, const Model* md, uint8_t* ua, float* mats, float* en
    its own matrix and pose (status screen fn_80137F14 / fn_80138808, shops, base menus). */
 static uint8_t* gUi;
 static uint8_t* actorOf(void* unit) { return gUi ? gUi : (uint8_t*)unit + 0x1C; }
+/* the motion the unit plays is a battle idle or run: the builder marks those files (byte 9) */
+static void readPose(void* unit) {
+    uint32_t an = 0;
+    for (void* a = actorOf(unit); a && !an; a = fe9_p32(rd32(a, 4))) an = rd32(a, 0x44);
+    gBattlePose = an && ((rd32(fe9_p32(an), 8) >> 16) & 0xFF) == 0xB1;   /* the loader turned the word round */
+    if (trace()) {
+        static std::map<uint32_t, uint32_t> seen;
+        uint32_t& l = seen[(uint32_t)(uintptr_t)unit];
+        if (an && l != an) {
+            const uint8_t* h = (const uint8_t*)fe9_p32(an);
+            fprintf(stderr, "fe9: bm pose unit %08x battle %d (%02x %02x %02x %02x)\n", (uint32_t)(uintptr_t)unit, gBattlePose, h[8], h[9], h[10], h[11]);
+        }
+        l = an;
+    }
+}
 extern "C" void fn_80069F2C(int32_t, void*);
 
 /* a part's actor, posed: queued with the map's units, or drawn at once in a menu (the menu's
@@ -979,7 +1027,9 @@ void mapPartDraw(UnitState& us, void* unit, Weapon& w);
 void shieldDraw(UnitState& us, void* unit) {
     static int on = -1;
     if (on < 0) on = fe9_setting_bool("map.battle_models_shields", 1);
-    if (!on) return;
+    /* the map model's shield belongs to the map's arm: in the battle pose it stood across the
+       horse's head (Titania); the battle scene shows these models without one */
+    if (!on || gBattlePose) return;
     if (us.sh.item && us.sh.unitPack != rd32(unit, 0x164)) us.sh = Weapon();
     if (!us.sh.item) shieldLoad(us, unit);
     mapPartDraw(us, unit, us.sh);
@@ -1132,6 +1182,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     if (!gOn) return;
     auto it = gUnits.find((uint32_t)(uintptr_t)unit);
     if (it == gUnits.end() || !it->second.model) return;
+    readPose(unit);
     if (!gUi) {   /* a menu: done by fe9_bm_ui_begin, before the model was drawn */
         riderScale(it->second, unit);
         hideParts(it->second, unit);
@@ -1176,7 +1227,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 3; c++) m[r * 4 + c] *= ws;
     holdOverride(us.model, m);
-    if (const float* D = w.type == 2 ? gripFrame(us) : nullptr) {
+    if (const float* D = w.type == 2 && !gBattlePose ? gripFrame(us) : nullptr) {
         /* the hand frame of the map part actors (mapPartDraw): rotation without scale, over
            the battle model's size; then the grip frame; the weapon keeps its own scale */
         float h[12], g[12];
@@ -1252,6 +1303,7 @@ extern "C" void fe9_bm_ui_begin(void* actor) {
     for (int r = 0; r < 3; r++)
         for (int c = 0; c < 3; c++) m[r * 4 + c] *= k;
     gUi = (uint8_t*)actor;
+    readPose(unit);
     riderScale(it->second, unit);
     hideParts(it->second, unit);
 }
@@ -1284,11 +1336,15 @@ bool gGalLoaded;
 int gGalPage = -1;
 float gGalYaw;
 bool gGalWalk;
+float gGalPace;        /* bmslide: tiles a frame along the page's facing ... */
+int gGalPath, gGalStep;   /* ... for this many frames, then from the start again */
 float gGalSpace = 1.6f, gGalShift[2], gGalScale = 1.f;
 std::unordered_map<uint32_t, int> gGalUnit;   /* unit -> index in the page (-1: hidden) */
 std::unordered_map<uint32_t, void*> gGalItem; /* unit -> the page's item (nullptr: none) */
 std::vector<uint8_t*> gGalPtrs;               /* the page's units */
 
+float gGalFrom[2];     /* bmslide's start */
+float gGalPos[3];      /* where the page's unit was drawn last */
 extern "C" void fn_8004E9D8(void* unit, int32_t arg);
 extern "C" void* fn_800951D0(void* unit, int32_t arg);
 extern "C" void fn_80050C90(void* unit);
@@ -1391,6 +1447,8 @@ void galPage(int n) {
         u[3] &= (uint8_t)~4;
         wr32(u, 0x1A0, rd32(u, 0x1A0) & ~1u);   /* not greyed out (moved) */
         for (int s = 0; s < 4; s++) u[0x1CC + s * 8 + 5] &= 0x7F;
+        /* only the page's item: the save unit's next weapon was equipped on the unarmed pages */
+        for (int s = 0; s < 4; s++) wr32(u, 0x1CC + s * 8, 0);
         if (it) {
             wr32(u, 0x1CC, fe9_c32(it));
             u[0x1CC + 5] |= 0x80;
@@ -1423,11 +1481,32 @@ bool fe9_bm_gallery_unarmed(void* unit) {
 
 /* fn_8004E040: the gallery's place and facing of a unit (1 = changed) */
 extern "C" int fe9_bm_gallery_xform(void* unit, float* pos, float* yaw) {
+    if (static const bool log = getenv("FE9_BM_POS") != nullptr; log) {
+        /* walking pace: every unit that moved since its last draw */
+        static std::unordered_map<uint32_t, std::array<float, 3>> last;
+        auto& l = last[(uint32_t)(uintptr_t)unit];
+        if (l[0] != pos[0] || l[1] != pos[1]) {
+            void* an = fe9_p32(rd32(unit, 0x1C + 0x44));
+            fprintf(stderr, "fe9: bm pos %08x %.4f %.4f d %.4f z %.3f scale %d anim %d..%d at %.2f\n", (uint32_t)(uintptr_t)unit, pos[0], pos[1],
+                    hypotf(pos[0] - l[0], pos[1] - l[1]), pos[2], *(int16_t*)((uint8_t*)unit + 0x15E),
+                    an ? (int)rd32(an, 0x14) : -1, an ? (int)rd32(an, 0x18) : -1, *(float*)((uint8_t*)unit + 0x1C + 0x58));
+        }
+        l = {pos[0], pos[1], 0.f};
+    }
     if (gGalPage < 0) return 0;
     auto it = gGalUnit.find((uint32_t)(uintptr_t)unit);
     if (it == gGalUnit.end()) return 0;
     if (it->second < 0) { pos[0] += 1000.f; pos[1] += 1000.f; return 1; }
     *yaw = gGalYaw * 0.017453292f;
+    if (gGalPace != 0.f && gGalPath > 0) {
+        float c = cosf(*yaw), s = sinf(*yaw), t = gGalPace * (float)(gGalStep % gGalPath);
+        gGalStep++;
+        /* yaw 0 faces the camera (+y), 90 the right; the unit's own place, so that its ring
+           and shadow come along */
+        fn_80050C50(unit, gGalFrom[0] + s * t, gGalFrom[1] + c * t);
+        memcpy(pos, (uint8_t*)unit + 4, 12);
+    }
+    memcpy(gGalPos, pos, sizeof gGalPos);
     return 1;
 }
 
@@ -1440,8 +1519,36 @@ float fe9_bm_gallery_scale(void* unit) {
 /* gallery: walk in place (wait -> move), for battle and map models alike (fn_8004AFD4) */
 extern "C" int32_t fe9_bm_gallery_motion(int32_t motion) { return (motion == 0 && gGalPage >= 0 && gGalWalk) ? 1 : motion; }
 
-/* FE9_PAD_CTL: bmpage / bmyaw / bmwalk / bmspace / bmshift */
+/* bmshot W H FOOT PATH: W x H pixels of the frame round the page's unit, its feet FOOT of the
+   way down; a walking unit stays in the middle and the ground runs past */
+static void galShot(const std::string& key, const uint8_t* px, uint32_t w, uint32_t h) {
+    float u, v, foot;
+    int cw, ch, n = 0;
+    if (sscanf(key.c_str(), "%f %f %d %d %f %n", &u, &v, &cw, &ch, &foot, &n) < 5) return;
+    int x0 = (int)lroundf(u * w) - cw / 2, y0 = (int)lroundf(v * h - foot * ch);
+    std::vector<uint8_t> out((size_t)cw * ch * 4, 0);
+    for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++) {
+            int sx = x0 + x, sy = y0 + y;
+            uint8_t* o = &out[((size_t)y * cw + x) * 4];
+            if (sx >= 0 && sy >= 0 && sx < (int)w && sy < (int)h) memcpy(o, px + ((size_t)sy * w + sx) * 4, 4);
+            o[3] = 0xFF;
+        }
+    if (!fe9png::write(key.c_str() + n, out.data(), cw, ch, 4)) fprintf(stderr, "fe9: bm gallery: cannot write %s\n", key.c_str() + n);
+}
+
+/* FE9_PAD_CTL: bmpage / bmyaw / bmwalk / bmspace / bmshift / bmslide / bmhud / bmshot */
+extern "C" int fe9_gfx_hide_2d;
+extern "C" int fe9_mouse_point_uv(float x, float y, float h, float* u, float* v);
 extern "C" int fe9_bm_gallery_cmd(const char* line) {
+    if (!strncmp(line, "bmshot ", 7)) {
+        float u, v;
+        if (gGalPage < 0 || !fe9_mouse_point_uv(gGalPos[0], gGalPos[1], gGalPos[2], &u, &v)) return 0;
+        char at[64];
+        snprintf(at, sizeof at, "%.5f %.5f ", u, v);
+        fe9_gfx_request_picture(at + std::string(line + 7), galShot);
+        return 1;
+    }
     char cmd[32] = {0};
     float a = 0, b = 0;
     int got = sscanf(line, "%31s %f %f", cmd, &a, &b);
@@ -1452,6 +1559,12 @@ extern "C" int fe9_bm_gallery_cmd(const char* line) {
     else if (!strcmp(cmd, "bmspace")) gGalSpace = a;
     else if (!strcmp(cmd, "bmshift")) { gGalShift[0] = a; gGalShift[1] = b; if (gGalPage >= 0) galPlace(); }
     else if (!strcmp(cmd, "bmscale")) gGalScale = a;
+    else if (!strcmp(cmd, "bmslide")) {
+        if (a != 0.f && !gGalPtrs.empty()) memcpy(gGalFrom, gGalPtrs[0] + 4, sizeof gGalFrom);
+        else if (gGalPace != 0.f) gGalPace = 0.f, galPlace();
+        gGalPace = a, gGalPath = (int)b, gGalStep = 0;
+    }
+    else if (!strcmp(cmd, "bmhud")) fe9_gfx_hide_2d = a == 0.f;
     else return 0;
     return 1;
 }
