@@ -4444,6 +4444,9 @@ void fn_8018C9CC(void *arg0) {
     extern f32 lbl_8036ACF8;
     s32 cnt;
 
+#if TARGET_PC /* mods: battle models glide back after a blow (port/dol-extra/battlemodels.cpp) */
+    { void fe9_bm_blend(void *); fe9_bm_blend(arg0); }
+#endif
     cnt = *(s32 *)((u8 *)arg0 + 0x40);
     *(s32 *)((u8 *)arg0 + 0x40) = cnt + 1;
     *(f32 *)((u8 *)*(void **)((u8 *)arg0 + 0x34) + 0x78) = fn_8005A028(2, lbl_8036ACEC, lbl_8036ACF8, (f32)*(s32 *)((u8 *)arg0 + 0x3C), (f32)*(s32 *)((u8 *)arg0 + 0x40));

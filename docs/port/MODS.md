@@ -568,11 +568,18 @@ in his walk: the cape swings out behind like the map model's cape.
 Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle_models_weapons`,
 `map.battle_models_weapon_scale`, `map.battle_models_mount_scale`,
 `map.battle_models_rider_scale`, `map.battle_models_map_motions`,
-`map.battle_models_battle_motions`,
+`map.battle_models_battle_motions`, `map.battle_models_return`,
 `map.battle_models_wyvern_lance`, `map.battle_models_pegasus_lance`,
 `map.battle_models_wyvern_saddle`, `map.battle_models_wyvern_seat`,
 `map.battle_models_wyvern_arm`, `map.battle_models_pegasus_arm`.
 `FE9_TRACE_BM=1` prints the model, motion and weapon choices.
+
+**Way back after a blow**: the battle scene's attacks end up to 2.6 body heights from the guard,
+the map blends back to the guard over only 4 frames, so the figure jumped back after each blow.
+`map.battle_models_return` (default 24, in frames; 0 = as the game does it) makes this one blend
+longer (`fe9_bm_blend`, called from fn_8018C9CC, the process that counts the blend up). Nothing in
+the fight waits for that process, so hits, damage and timing stay the same. Blows with the
+retargeted map motions are not changed.
 
 **Battle motions on the map**: each unit stands and walks with the battle motions themselves or
 with the retargeted map motions, as Enzo chose for every unit on 2026-12-25 (`PICK` in

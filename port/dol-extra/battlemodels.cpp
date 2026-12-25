@@ -809,6 +809,28 @@ static void readPose(void* unit) {
         l = an;
     }
 }
+/* map.battle_models_return: the way back to the guard after a blow. The game blends every motion
+   change on the map (fn_80184C7C makes the process, fn_8018C9CC counts it up), after a blow over
+   only 4 frames: enough for the map motions, which end near the guard. The battle scene's attacks
+   end up to 2.6 body heights away, so the figure jumped back (Enzo, 2026-12-25). Only the length of
+   the blend changes: it is a process of its own (its parent is the root) that nothing waits for,
+   the fight goes on as before. Every step of the process comes through here, the first one counts */
+extern "C" void fe9_bm_blend(void* proc) {
+    if (rd32(proc, 0x40) != 0 || rd32(proc, 0x38) != 8) return;
+    const uint32_t len = rd32(proc, 0x3C), unit = rd32(proc, 0x30);
+    auto it = gUnits.find(unit);
+    if (it == gUnits.end() || !it->second.model || rd32(proc, 0x18) > 0xFF) return;   /* a parent that may wait */
+    /* a blow with the map's own motion (0xB2, as readPose) stays as it is */
+    void* old = fe9_p32(rd32(actorOf(fe9_p32(unit)), 0x74));
+    const uint32_t an = old ? rd32(old, 0x44) : 0;
+    if (!an || ((rd32(fe9_p32(an), 8) >> 16) & 0xFF) == 0xB2) return;
+    const float want = fe9_setting_float("map.battle_models_return", 24.f);
+    const uint32_t n = want < 0.f ? 0 : want > 40.f ? 40 : (uint32_t)want;
+    if (n > len) wr32(proc, 0x3C, n);
+    if (trace()) fprintf(stderr, "fe9: bm return unit %08x over %u frames, was %u\n", unit, std::max(n, len), len);
+}
+
+
 extern "C" void fn_80069F2C(int32_t, void*);
 
 /* a part's actor, posed: queued with the map's units, or drawn at once in a menu (the menu's
