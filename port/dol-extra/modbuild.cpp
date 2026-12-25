@@ -79,9 +79,9 @@ Step gSteps[] = {
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
-/* all three, measured 2026-12-23: 48 s on an M3 Max Mac, 1:43 on a Windows PC, 5:17 on a Linux
+/* all three, measured 2026-12-25: 11 s on an M3 Max Mac, 59 s on a Windows PC, 73 s on a Linux
    laptop; 134 MB (battle models 108 MB, sharp font 25 MB, button icons 1 MB) */
-const char kBuildCost[] = "Usually takes 1 to 5 minutes, once, and about 150 MB of disk space.";
+const char kBuildCost[] = "Usually takes about a minute, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
@@ -644,8 +644,8 @@ bool draw(bool setup) {
     fe9ui::beginPanel(phase == 1 ? "Building your mods" : allOk ? "Your mods are ready"
                       : failed ? "Some mods were not built" : "Building cancelled", setup);
     if (phase == 1)
-        fe9ui::text(setup ? "This takes a few minutes. The game starts as soon as they are ready."
-                          : "This takes a few minutes. The game waits.");
+        fe9ui::text(setup ? "This takes about a minute. The game starts as soon as they are ready."
+                          : "This takes about a minute. The game waits.");
     else if (setup)
         fe9ui::text(allOk ? "Starting the game..." : failed ? "You can start the game anyway and try again later from the mod menu (F1)."
                           : "You can start the game without the mods and build them later from the mod menu (F1).");
@@ -720,7 +720,7 @@ bool fe9_modbuild_outdated_page(void) {
             fe9ui::gap(4);
         }
         fe9ui::text("The rebuild uses your own disc. What you have now keeps working until then.");
-        fe9ui::hint("Usually takes 1 to 5 minutes. You can also do it later on the page Mods of the mod menu (F1).");
+        fe9ui::hint("Usually takes about a minute. You can also do it later on the page Mods of the mod menu (F1).");
         fe9ui::beginFooter();
         if (fe9ui::footerButton("Rebuild Now", fe9ui::Primary) || fe9ui::autoPress("outdated")) {
             for (Step& s : gSteps) {

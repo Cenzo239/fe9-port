@@ -33,7 +33,7 @@ Grab the latest build from the [Releases](../../releases) page:
 | **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
 
 On the first start you pick your disc. Then you can build extras from it (battle models on the
-map, sharper font, controller button icons; usually 1 to 5 minutes, once) and choose a mod folder, for
+map, sharper font, controller button icons; about a minute, once) and choose a mod folder, for
 example with an HD texture pack. After that the game starts in fullscreen.
 
 - **Fullscreen or window:** **F11**

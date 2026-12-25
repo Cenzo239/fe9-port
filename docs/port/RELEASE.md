@@ -72,8 +72,8 @@ fullscreen), on every platform:
    with a choice is shown on the page. Stored as settings.ini `disc`.
 2. "Mods from your disc", when settings.ini `mods.setup` is unset: two choices, battle models on
    the map and HD sharp font with HD button icons (one package), and the mod folder (an HD texture pack
-   read in place). All of it is 134 MB and took 48 seconds on an M3 Max
-   Mac, 1:43 minutes on a Windows PC and 5:17 minutes on a Linux laptop (2026-12-23).
+   read in place). All of it is 134 MB and took 11 seconds on an M3 Max
+   Mac, 59 seconds on a Windows PC and 73 seconds on a Linux laptop (2026-12-25).
    Builds the mods, then the game starts with them, without a restart. Skip starts the game without them. Closing the window
    during a build stops the builder, and the page comes again at the next start.
 
