@@ -453,6 +453,11 @@ in his walk: the cape swings out behind like the map model's cape.
   damage, death, dodge. A missing motion falls back to the "no weapon" set, then to the idle.
   Map-only battles (Animation Off) play these: checked through the whole prologue (Ike and
   Greil against Boyd, his death, level-up).
+* Map battles wait for events of the attack motion: 1 (the foe dodges) and 0 (the hit) of a blow,
+  a shot or a throw, 2 when a spell is cast. The battle motions of bows, javelins and hand axes
+  only have 2 (the arrow flies off in the battle scene), so the map repeated these attacks up to
+  ten times (Ch. 26, 17 s for one arrow). The builder adds what is missing (`map_events`), so
+  every attack motion in the mod has 0, 1 and 2.
 * Size: battle models are smaller than map models; the unit matrix (fn_8004E040) gets the
   model's size from units.txt (foot 1.8, mounted 1.15, wyvern 1.0) times
   `map.battle_models_scale` / 1.8. Mounted units (horse, pegasus, wyvern and rider) are

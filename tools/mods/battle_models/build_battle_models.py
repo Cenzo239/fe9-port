@@ -324,6 +324,54 @@ def turn_motion(ga, node, deg):
     return bytes(ga + b"\0" * (-len(ga) % 32))
 
 
+def map_events(ga):
+    """an attack motion with every event a battle on the map waits for. The map's own motions
+    report a blow, an arrow or a throw as 1 (the foe dodges) and then 0 (the hit), and the
+    casting of a spell or a magic sword as 2. The battle scene has 0 and 1 for a blow only and
+    2 for whatever flies: with 2 alone the map never saw the hit of a bow or a throw and played
+    the attack again and again, and a sword without 2 never let its spell go"""
+    slots, = struct.unpack_from(">I", ga, 0)
+    if ga[8] or not slots:
+        return ga
+    block, = struct.unpack_from(">I", ga, slots)
+    if not block:
+        return ga
+    count, half = struct.unpack_from(">HH", ga, block)
+    keys = []
+    for off in struct.unpack_from(">%dH" % count, ga, block + 8):
+        f, n = struct.unpack_from(">HH", ga, block + off)
+        keys.append((f, list(struct.unpack_from(">%dH" % n, ga, block + off + 4))))
+
+    def at(i):
+        return next((f for f, ids in keys if i in ids), None)
+    hit = at(0) if at(0) is not None else at(2)
+    if hit is None or (at(0) is not None and at(1) is not None and at(2) is not None):
+        return ga
+    want = []
+    if at(0) is None:
+        hit += 1
+        want.append((hit, 0))
+    if at(1) is None:
+        want.append((max(hit - 2, 1), 1))
+    if at(2) is None:
+        want.append((max(min(hit, at(1) if at(1) is not None else hit) - 1, 1), 2))
+    for f, i in want:
+        same = next((ids for g, ids in keys if g == f), None)
+        if same is None:
+            keys.append((f, [i]))
+        else:
+            same.insert(0, i)
+    keys.sort(key=lambda k: k[0])
+    table, data = bytearray(), bytearray()
+    for f, ids in keys:
+        table += struct.pack(">H", 8 + 2 * len(keys) + len(data))
+        data += struct.pack(">HH%dH" % len(ids), f, len(ids), *ids)
+    out = bytearray(ga) + b"\0" * (-len(ga) % 32)
+    struct.pack_into(">I", out, slots, len(out))   # the old block stays, unused
+    out += struct.pack(">HHI", len(keys), half, 0) + table + data
+    return bytes(out + b"\0" * (-len(out) % 32))
+
+
 def build_model(job):
     """one model's folder without the map motions: (its units.txt lines, log)"""
     files, out, m, im = job
@@ -343,6 +391,8 @@ def build_model(job):
     for n, d in motions.items():
         if re.search(r"_(poi|mov)_[a-z]+$", n):   # battle idles and runs: marked for the port (readPose)
             d = d[:9] + b"\xb1" + d[10:]
+        elif re.search(r"_(at1|at2|cr1|cr2|lda|ldc)_[a-z]+$", n):
+            d = map_events(d)
         with open(os.path.join(dst, n + ".ga"), "wb") as f:
             f.write(d)
     lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
