@@ -307,6 +307,9 @@ def map_world(scene, pose=None):
     translation 0 and place each joint at its rotate pivot (channels 12..14, Maya style), so
     the joint sits at W * pivot, not at W's origin (all at the origin = no bone directions:
     the retargeted arms stayed in the battle T-pose, Enzo). Rotations are unchanged."""
+    last = scene.__dict__.get("_map_world")
+    if last and pose is not None and last[0] is pose:   # asked for several times a frame
+        return last[1]
     W = scene.world_matrices(pose)
     out = []
     for n, m in zip(scene.nodes, W):
@@ -316,6 +319,7 @@ def map_world(scene, pose=None):
             for k in range(3):
                 m[k][3] = sum(m[k][j] * rp[j] for j in range(3)) + W[n.index][k][3]
         out.append(m)
+    scene._map_world = (pose, out)
     return out
 
 
@@ -686,6 +690,9 @@ class Retarget:
         # battle world rotations along the hierarchy
         bw = {}
         local = {}
+        rest = getattr(self, "_rest", None)
+        if rest is None:
+            rest = self._rest = [rot(n.local_matrix()) for n in self.b.nodes]
         for i in self.order:
             n = self.b.nodes[i]
             pr = bw[n.parent] if n.parent >= 0 else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
@@ -694,7 +701,7 @@ class Retarget:
                 local[i] = lr
                 bw[i] = want[i]
             else:
-                bw[i] = mul(pr, rot(n.local_matrix()))
+                bw[i] = mul(pr, rest[i])
         trans = {}
         for mi, bi, base_t in self.roots:
             dp = [a - b for a, b in zip(pos(mw[mi]), pos(self.mrest[mi]))]
@@ -1024,9 +1031,9 @@ def unwrap(seq):
 
 
 # ---------------------------------------------------------------- .ga writer (s16 keys)
-def write_ga(src, tracks, start, end):
+def write_ga(src, tracks, start, end, frames=None):
     """src: original GAnim (header values, event blocks); tracks: [(node, flags, {ch: [v per frame]})]"""
-    frames = list(range(start, end + 1))
+    frames = frames or list(range(start, end + 1))
     tbuf, cbuf, kbuf = bytearray(), bytearray(), bytearray()
     ncurve = nkey = 0
     for node, flags, chans in tracks:
@@ -1085,10 +1092,12 @@ def write_ga(src, tracks, start, end):
     return bytes(body)
 
 
-def retarget_anim(rt, anim, ik=False):
+def retarget_anim(rt, anim, ik=False, step=1):
+    """step: a key every step frames (the last frame always), the game goes straight between them"""
     start, end = anim.start_frame, anim.end_frame
     per, trans, scl = {}, {}, {}
-    for f in range(start, end + 1):
+    frames = rt.frames = [f for f in range(start, end) if (f - start) % step == 0] + [end]
+    for f in frames:
         out, tr_ = rt.frame(anim.sample(f), ik)
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
@@ -1112,18 +1121,18 @@ def retarget_anim(rt, anim, ik=False):
             chans.update({6 + k: trans[i][k] for k in range(3)})
         flags = (0x10 if i in per else 0) | (0x20 if i in trans else 0)
         if i in getattr(rt, "scaled", {}):
-            chans.update({k: [rt.scaled[i]] * (end - start + 1) for k in range(3)})
+            chans.update({k: [rt.scaled[i]] * len(frames) for k in range(3)})
             flags |= 0x8
         elif i in scl:
             chans.update({k: scl[i] for k in range(3)})
             flags |= 0x8
         tracks.append((i, flags, chans))
-    n = end - start + 1
+    n = len(frames)
     for i, t in sorted(rt.held.items()):
         if i in beat:
             continue
         tracks.append((i, t["flags"], {ch: [v] * n for ch, v in t["values"].items()}))
-    return write_ga(anim, tracks, start, end)
+    return write_ga(anim, tracks, start, end, frames)
 
 
 def motions(files, mid):

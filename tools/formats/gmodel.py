@@ -206,27 +206,36 @@ class GScene:
         return None
 
     def world_matrices(self, pose=None):
-        """pose: {node_index: {channel: value}} (from GAnim.sample) or None for rest pose."""
+        """pose: {node_index: {channel: value}} (from GAnim.sample) or None for rest pose.
+        The matrices are shared between calls: copy one before changing it."""
         out = [None] * len(self.nodes)
+        # each node's last matrices are kept: most joints stand still from call to call
+        last = self.__dict__.setdefault("_locals", [(None, None, None)] * len(self.nodes))
 
-        def rec(i, parent_m):
+        def rec(i, parent_m, moved):
             while i >= 0:
                 n = self.nodes[i]
-                vals = n.values
-                extra = 0
-                if pose and i in pose:
-                    vals = list(n.values)
-                    for ch, v in pose[i]["values"].items():
-                        vals[ch] = v
-                    extra = pose[i]["flags"]
-                m = mat_mul(parent_m, n.local_matrix(vals, extra))
+                p = pose.get(i) if pose else None
+                key = (p["flags"], tuple(p["values"].items())) if p else ()
+                k0, loc, m = last[i]
+                new = moved or k0 != key
+                if k0 != key:
+                    vals = n.values
+                    if p:
+                        vals = list(vals)
+                        for ch, v in p["values"].items():
+                            vals[ch] = v
+                    loc = n.local_matrix(vals, p["flags"] if p else 0)
+                if new:
+                    m = mat_mul(parent_m, loc)
+                    last[i] = (key, loc, m)
                 out[i] = m
                 if n.child >= 0:
-                    rec(n.child, m)
+                    rec(n.child, m, new)
                 i = n.next
         for i, n in enumerate(self.nodes):
             if n.parent < 0 and out[i] is None:
-                rec(i, mat_identity())
+                rec(i, mat_identity(), False)
         return out
 
     def skin_matrices(self, world):
@@ -732,11 +741,16 @@ class GAnim:
                 elif frame >= keys[-1][0]:
                     v = keys[-1][1]
                 else:
-                    for a, b in zip(keys, keys[1:]):
-                        if a[0] <= frame <= b[0]:
-                            t_ = (frame - a[0]) / float(b[0] - a[0]) if b[0] != a[0] else 0.0
-                            v = a[1] + (b[1] - a[1]) * t_
-                            break
+                    lo, hi = 1, len(keys) - 1   # the first key at or after the frame
+                    while lo < hi:
+                        mid = (lo + hi) // 2
+                        if keys[mid][0] < frame:
+                            lo = mid + 1
+                        else:
+                            hi = mid
+                    a, b = keys[lo - 1], keys[lo]
+                    t_ = (frame - a[0]) / float(b[0] - a[0]) if b[0] != a[0] else 0.0
+                    v = a[1] + (b[1] - a[1]) * t_
                 vals[c["channel"]] = v
             pose[t["node"]] = {"flags": t["flags"], "values": vals}
         return pose

@@ -343,7 +343,7 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
 static std::string battleMotion(const Model* m, const std::string& pick, int motion, unsigned suf) {
     int mode = (int)fe9_setting_float("map.battle_models_battle_motions", 1.f);
     if (mode <= 0) return "";
-    bool stand = motion == 0 || motion == 8 || motion == 16, walk = motion == 1 || motion == 15;
+    bool stand = motion == 0 || motion == 16, walk = motion == 1 || motion == 15;
     if (!stand && !walk) return "";
     static const char* const kWp[] = {"no", "sw", "ax", "ax", "sp", "sp", "ar", "no"};
     if (mode == 1 && pick[walk ? 2 : suf >= 1 && suf <= 6 ? 0 : 1] != 'b') return "";
@@ -377,7 +377,7 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
         return buf;
     }
     static const char* const kMapName[17] = {"wait", "move", "atk1", "atk2", "crit", "rod", "tackle", "escape", "ready",
-        "damage", 0, "dead", "magic1", "magic2", "crit2", "move2", "event"};   /* the fighting ones: transformed laguz only */
+        "damage", 0, "dead", "magic1", "magic2", "crit2", "move2", "event"};   /* a fight on the map ("ready": the guard between the blows) is always the map model's */
     static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
     auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
     if (kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {
@@ -669,13 +669,15 @@ bool holdAxes(const Model* md, int k, float* x, float* y, float* z);
    3 = the map arm turned about the shoulder the same way. With 2 and 3 the fist stays round
    the shaft, the arm aims the lance instead of the lance turning in the hand. */
 bool gBattlePose;   /* the unit being drawn plays a battle idle / run (map.battle_models_battle_motions) */
+bool gFightPose;    /* it plays a fighting motion of the map */
+bool gThrown;       /* ... and the hand axe / javelin has left the hand */
 void armSettings(const Model* md, int* mode, int* k) {
     const char* n = md->name.c_str();
     bool wyv = !strncmp(n, "drk", 3) || !strncmp(n, "drm", 3);
     bool peg = !strncmp(n, "pek", 3) || !strncmp(n, "fak", 3);
     *mode = 0;
     *k = 0;
-    if ((!wyv && !peg) || gBattlePose) return;   /* the battle motion's own arm and hold */
+    if ((!wyv && !peg) || gBattlePose || gFightPose) return;   /* the motion's own arm and hold */
     *mode = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_arm" : "map.battle_models_pegasus_arm", 2.f);
     *k = (int)fe9_setting_float(wyv ? "map.battle_models_wyvern_lance" : "map.battle_models_pegasus_lance", 3.f);
     if (*mode < 0 || *mode > 3) *mode = 0;
@@ -772,17 +774,33 @@ void armPose(UnitState& us, const Model* md, uint8_t* ua, float* mats, float* en
    its own matrix and pose (status screen fn_80137F14 / fn_80138808, shops, base menus). */
 static uint8_t* gUi;
 static uint8_t* actorOf(void* unit) { return gUi ? gUi : (uint8_t*)unit + 0x1C; }
-/* the motion the unit plays is a battle idle or run: the builder marks those files (byte 9) */
+/* the motion the unit plays is a battle idle or run (0xB1), or a fight's (0xB2): the builder marks
+   those files (byte 9) */
 static void readPose(void* unit) {
     uint32_t an = 0;
     for (void* a = actorOf(unit); a && !an; a = fe9_p32(rd32(a, 4))) an = rd32(a, 0x44);
-    gBattlePose = an && ((rd32(fe9_p32(an), 8) >> 16) & 0xFF) == 0xB1;   /* the loader turned the word round */
+    uint32_t mark = an ? (rd32(fe9_p32(an), 8) >> 16) & 0xFF : 0;   /* the loader turned the word round */
+    gBattlePose = mark == 0xB1;
+    gFightPose = mark == 0xB2;
+    /* the map model's part is scaled to 0 while it flies: the frames are in the 16 bytes before the
+       event slots (retarget_map.py with_events), as in the file */
+    gThrown = false;
+    if (gFightPose && ((rd32(fe9_p32(an), 8) >> 8) & 0xFF) == 1 && rd32(fe9_p32(an), 0)) {
+        const uint8_t* r = (const uint8_t*)fe9_p32(rd32(fe9_p32(an), 0)) - 16;
+        uint32_t fb = rd32(actorOf(unit), 0x58);
+        float f;
+        memcpy(&f, &fb, 4);
+        for (int k = 0; k < 2; k++) {
+            int a = (int16_t)(r[k * 4] << 8 | r[k * 4 + 1]), b = (int16_t)(r[k * 4 + 2] << 8 | r[k * 4 + 3]);
+            if (a >= 0 && f > a - 0.5f && f < b + 0.5f) gThrown = true;
+        }
+    }
     if (trace()) {
         static std::map<uint32_t, uint32_t> seen;
         uint32_t& l = seen[(uint32_t)(uintptr_t)unit];
         if (an && l != an) {
             const uint8_t* h = (const uint8_t*)fe9_p32(an);
-            fprintf(stderr, "fe9: bm pose unit %08x battle %d (%02x %02x %02x %02x)\n", (uint32_t)(uintptr_t)unit, gBattlePose, h[8], h[9], h[10], h[11]);
+            fprintf(stderr, "fe9: bm pose unit %08x battle %d fight %d (%02x %02x %02x %02x)\n", (uint32_t)(uintptr_t)unit, gBattlePose, gFightPose, h[8], h[9], h[10], h[11]);
         }
         l = an;
     }
@@ -1230,7 +1248,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     shieldDraw(it->second, unit);
     static int on = -1;
     if (on < 0) on = fe9_setting_bool("map.battle_models_weapons", 1);
-    if (!on) return;
+    if (!on || gThrown) return;
     UnitState& us = it->second;
     const void* item = equipped(unit);
     if (mapAxeDraw(us, unit, item)) return;

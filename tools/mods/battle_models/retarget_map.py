@@ -37,10 +37,11 @@ HAND = re.compile(r"^(arml3|hidarite\d*|[lr]_hand|hand|[lr]_arm3(_[lr])?)$", re.
 WEAPON = re.compile(r"^_(sw|ax|ha|sp|ja|bw|kn|ex)1_$")
 FACE = re.compile(r"^(face|head)", re.I)
 # map motions played from the retarget; the others stay battle motions (fn_8004AFD4 hook)
-RETARGET = ("wait", "move", "move2", "ready", "event")
-# transformed laguz also fight on the map as their map models do (Enzo 2026-12-25: the battle
-# scene's leaps are far too wild there)
-FIGHT = ("atk1", "atk2", "crit", "crit2", "rod", "tackle", "escape", "damage", "dead", "magic1", "magic2")
+RETARGET = ("wait", "move", "move2", "event")
+# units also fight on the map as their map models do (Enzo 2026-12-25: the battle scene's motions
+# are too wild there). "ready", the guard between the blows, is only seen in a fight. These copy the whole map pose: what keeps a standing or walking unit's arms,
+# head or weapon in a chosen pose (HOLD_IDLE, ARM_*, WEAPON_UP, ..) would freeze a blow
+FIGHT = ("ready", "atk1", "atk2", "crit", "crit2", "rod", "tackle", "escape", "damage", "dead", "magic1", "magic2")
 
 
 def leaf(name):
@@ -355,10 +356,11 @@ def wing_beat(rt, bscene, base, anim, trans):
     if root is not None:
         idle = [at(k / N).get(root, {"values": {}})["values"].get(7, 0.0) for k in range(N)]
         ys = trans[root][1]
-        body = [ys[int(round(k / N * n))] for k in range(N)]
+        body = [ys[int(round(k / N * (len(ys) - 1)))] for k in range(N)]
         ib, bb = sum(idle) / N, sum(body) / N
         phase = max(range(N), key=lambda p: sum((idle[(k + p) % N] - ib) * (body[k] - bb) for k in range(N))) / N
-    poses = [at(phase + k / n) for k in range(n + 1)]
+    beats = max(1, int(round(n / m))) if rt.fight else 1   # a whole number of beats, as fast as the idle's
+    poses = [at(phase + beats * (f - anim.start_frame) / n) for f in rt.frames]
     out = {}
     for j in joints:
         if j not in poses[0]:
@@ -725,32 +727,39 @@ class _JointOrient:
 
     def frame(self, pose, ik=False):
         out, trans = super().frame(pose, ik)
+        model = None if getattr(self, "fight", False) else getattr(self, "model", None)
+        if getattr(self, "travel", None):
+            k, rest = self.travel
+            mw = br.map_world(self.m, pose)
+            for mi, bi, t in self.roots:
+                d = [p - q for p, q in zip(br.pos(mw[mi]), br.pos(self.mrest[mi]))]
+                trans[bi] = [t[c] + self.hscale * rest[mi][c] + k * (d[c] - rest[mi][c]) for c in range(3)]
         for i, e in list(out.items()):
             out[i] = self._strip(i, e)
-        if ARM_OUT.get(getattr(self, "model", None)):
-            self._arm_out(out, trans, ARM_OUT[self.model])
-        if ARM_FWD.get(getattr(self, "model", None)):
-            self._arm_fwd(out, trans, ARM_FWD[self.model])
+        if ARM_OUT.get(model):
+            self._arm_out(out, trans, ARM_OUT[model])
+        if ARM_FWD.get(model):
+            self._arm_fwd(out, trans, ARM_FWD[model])
         if getattr(self, "aim", None):
             self._aim(pose, out, trans)
         if getattr(self, "hang", None):
             self._hang(out, trans)
-        if ARM_FWD.get(getattr(self, "model", None)) and getattr(self, "hang", None):
+        if ARM_FWD.get(model) and getattr(self, "hang", None):
             # the free arm again after _hang laid it down (the weapon arm went before the aim)
             hs = {("LeftArm" if str(h[0]).lower().startswith("l") else "RightArm") for h in self.hang}
-            self._arm_fwd(out, trans, ARM_FWD[self.model], hs)
-        if getattr(self, "model", None) in ARM_MIRROR:
+            self._arm_fwd(out, trans, ARM_FWD[model], hs)
+        if model in ARM_MIRROR:
             bp = self._bpose(out, trans)
-            mp = mirror_arm(self.b, bp, ARM_MIRROR[self.model])
+            mp = mirror_arm(self.b, bp, ARM_MIRROR[model])
             ix = {n.name: n.index for n in self.b.nodes}
             for k in ("Arm", "ForeArm"):
-                j = ix.get(ARM_MIRROR[self.model] + k)
+                j = ix.get(ARM_MIRROR[model] + k)
                 if j is not None and j in mp:
                     v = mp[j]["values"]
                     out[j] = self._strip(j, [v[3], v[4], v[5]])
-        if ARM_TUCK.get(getattr(self, "model", None)):
-            self._arm_tuck(out, trans, *ARM_TUCK[self.model])
-        if getattr(self, "stride", None) and (getattr(self, "walk", False) or getattr(self, "model", None) in STRIDE_STAND):
+        if ARM_TUCK.get(model):
+            self._arm_tuck(out, trans, *ARM_TUCK[model])
+        if getattr(self, "stride", None) and (getattr(self, "walk", False) or model in STRIDE_STAND):
             f, ref = self.stride
             for i, r in ref.items():
                 if i in out:
@@ -1043,13 +1052,15 @@ class _JointOrient:
             tip = sub(P[u["tip"]], p)
             ln = math.sqrt(dot(tip, tip))
             need = -1e9
-            for q, th in self._leg_points(P, u, W):
+            for q, th in self._leg_points(P, u):
                 d = [q[x] + th * h[x] - p[x] for x in range(3)]
                 if dot(d, down) < 0.25 * ln or dot(d, d) > (1.2 * ln) ** 2:
                     continue
                 if abs(dot(d, k) - dot(tip, k)) > u["width"]:
                     continue
                 need = max(need, ang([p[x] + d[x] for x in range(3)]))
+            if u.get("skin"):
+                need = max(need, self._skin_angle(u, W, p, h, k, tip, ln))
             need = min(need + u.get("margin", CLOTH_MARGIN) - ang(P[u["tip"]]), u.get("max", CLOTH_MAX))
             if u.get("tuck"):
                 need = -u["tuck"]
@@ -1063,16 +1074,32 @@ class _JointOrient:
             if any(6 + i in hd for i in range(3)):
                 trans[c] = [hd.get(6 + i, self.b.nodes[c].values[6 + i]) for i in range(3)]
 
-    def _leg_points(self, P, u, W=None):
+    def _skin_angle(self, u, W, p, h, k, tip, ln):
+        """_cloth's largest angle over the mount's skin (its rump came through, Enzo): thousands
+        of points in every frame, so with numpy"""
+        import numpy as np
+        if "skin_np" not in u:
+            bones = sorted({b for b, _ in u["skin"]})
+            at = {b: n for n, b in enumerate(bones)}
+            u["skin_np"] = (bones, np.array([at[b] for b, _ in u["skin"]]), np.array([v for _, v in u["skin"]]))
+        bones, ix, v = u["skin_np"]
+        R = np.array([br.rot(W[b]) for b in bones])
+        o = np.array([br.pos(W[b]) for b in bones]) - p
+        d = o[ix] + (R[ix] * v[:, None, :]).sum(2) + MOUNT_SKIN_CLEAR * np.array(h)
+        below = -d[:, 1]
+        ok = (below >= 0.25 * ln) & ((d * d).sum(1) <= (1.2 * ln) ** 2)
+        ok &= abs(d @ np.array(k) - sum(x * y for x, y in zip(tip, k))) <= u["width"]
+        if not ok.any():
+            return -1e9
+        return math.degrees(np.arctan2(d[ok] @ np.array(h), below[ok]).max())
+
+    def _leg_points(self, P, u):
         for i, j in u["legs"]:
             yield P[i], u.get("thick", 0.0)
             if j is not None:
                 yield [(x + y) / 2 for x, y in zip(P[i], P[j])], u.get("thick", 0.0)
         for j in u.get("obst") or ():
             yield P[j], u.get("obst_th", 0.0)
-        for b, v in u.get("skin") or ():   # the mount's skin (its rump came through, Enzo)
-            R, o = br.rot(W[b]), br.pos(W[b])
-            yield [o[r] + sum(R[r][k] * v[k] for k in range(3)) for r in range(3)], MOUNT_SKIN_CLEAR
 
     def _aim(self, pose, out, trans):
         """weapon direction: the hand (holder) is turned by the shortest arc that puts the
@@ -1099,6 +1126,13 @@ class _JointOrient:
                 t = [-x for x in t]
             R = br.rot(mw[mi])
             nw = [sum(R[k][j] * nl[j] for j in range(3)) for k in range(3)]
+        elif isinstance(ax, tuple) and ax[0] == "bow":
+            # from the lower limb to the upper one, the limbs bent back to the archer (a battle
+            # bow's limbs lie on its z, bent to -x)
+            mw = self.m.world_matrices(pose)
+            grip, up, low = (gmodel.mat_apply(mw[i], c) for i, c in ax[1:])
+            t = [a - b for a, b in zip(up, low)]
+            nw = [g - (a + b) / 2 for g, a, b in zip(grip, up, low)]
         else:
             mw = br.map_world(self.m, pose)
             R = br.rot(mw[mi])
@@ -1189,16 +1223,24 @@ class MountSurface:
         self.cells = {}
 
     def add(self, pose):
+        """(thousands of vertices in hundreds of poses: with numpy)"""
+        import numpy as np
+        env = self.gm.envelope
+        if not hasattr(self, "pts"):
+            v = [env.vertices[sl] for sl in sorted(self.slots)]
+            self.batches = sorted({x["batch"] for x in v})
+            at = {b: n for n, b in enumerate(self.batches)}
+            self.batch = np.array([at[x["batch"]] for x in v], int)
+            self.pts = np.array([x["pos"] for x in v]).reshape(-1, 3)
         W = self.bs.world_matrices(pose)
-        M, o = br.rot(W[self.anchor]), br.pos(W[self.anchor])
-        for sl, (p, _) in self.gm.envelope.skinned(self.bs, pose).items():
-            if sl not in self.slots:
-                continue
-            d = [p[k] - o[k] for k in range(3)]
-            v = [sum(M[r][k] * d[r] for r in range(3)) for k in range(3)]   # M^T d
-            key = (round(v[0] / self.CELL), round(v[2] / self.CELL))
-            if v[1] > self.cells.get(key, -1e9):
-                self.cells[key] = v[1]
+        mats = {n: gmodel.mat_mul(W[n], self.bs.nodes[n].inv_bind) for n in env.bone_nodes()}
+        B = np.array([env.blend_matrix(env.batches[b]["influences"], mats) for b in self.batches])[self.batch]
+        M, o = np.array(br.rot(W[self.anchor])), np.array(br.pos(W[self.anchor]))
+        v = ((B[:, :, :3] * self.pts[:, None, :]).sum(2) + B[:, :, 3] - o) @ M   # M^T d
+        for x, y, z in zip(np.rint(v[:, 0] / self.CELL).astype(int).tolist(), v[:, 1].tolist(),
+                           np.rint(v[:, 2] / self.CELL).astype(int).tolist()):
+            if y > self.cells.get((x, z), -1e9):
+                self.cells[x, z] = y
 
     def __call__(self, x, z):
         r = int(math.ceil(0.5 / self.CELL))
@@ -1993,18 +2035,63 @@ def map_axe_head(mbody, ms, part, shaft=False):
     return ("head", c, nrm, grip, gc)
 
 
-def weapon_aim(ms, bs, motion, mbody=None, model=None, folder=None):
+def along_haft(ms, mk, head, anim):
+    """a hand axe's head (map_axe_head) with the grip moved so that the axe points along its haft,
+    from the marker _ha2_ (the grip) to _ha1_ (the edge): from the hand the blade of the short axe
+    lies to the side"""
+    k2 = next((n.index for n in ms.nodes if n.name == "_ha2_"), None)
+    if k2 is None:
+        return head
+    part = mk.parent
+    W = br.map_world(ms, anim.sample(anim.start_frame))
+    d = br.norm([p - q for p, q in zip(br.pos(W[mk.index]), br.pos(W[k2]))])
+    R = br.rot(W[part])
+    u = [sum(R[k][j] * d[k] for k in range(3)) for j in range(3)]
+    return head[:3] + (part, [x - 10.0 * y for x, y in zip(head[1], u)]) + head[5:]
+
+
+# a map bow's grip, upper and lower limb
+MAP_BOWS = (("Bow", "Bow_up", "Bow_down"), (None, "bow1", "bow2"), ("pCube3", "pCube4", "pCube5"))
+
+
+def map_bow(mbody, ms):
+    """((node, centre of its mesh) of a map bow's grip, upper and lower limb) or None"""
+    ix = {}
+    for n in ms.nodes:
+        ix.setdefault(n.name, n.index)
+        ix.setdefault(n.name.split("|")[-1], n.index)
+    for names in MAP_BOWS:
+        if names[1] in ix and names[2] in ix and (
+                names[0] is None or ix.get(names[0]) == ms.nodes[ix[names[1]]].parent):
+            low, up = ix[names[2]], ix[names[1]]
+            gm = gmodel.GModel(mbody)
+            out = []
+            for i in (ms.nodes[up].parent, up, low):
+                pts = [gmodel.mat_apply(ms.nodes[i].inv_bind, gm.positions[v["pos"]]) for me in gm.meshes
+                       for _, vs in me.primitives for v in vs if "pos" in v
+                       and (me.palette[v["pnmtx"] // 3] if me.palette and "pnmtx" in v else me.node) == i]
+                if not pts:
+                    return None
+                out.append((i, [sum(p[k] for p in pts) / len(pts) for k in range(3)]))
+            return tuple(out)
+    return None
+
+
+def weapon_aim(ms, bs, motion, mbody=None, model=None, folder=None, fight=None):
     """(map weapon part, battle holder, _r_hand_, J) for Retarget.aim, or None. The port puts
     the weapon model on _r_hand_ (unit matrix x hand matrix x J^-1, J = the joint orients from
     the hand up to the root, fn_800656C8 as the class change scene); xwp weapons and the map's
     weapon parts (parent of _sw1_, _ax1_, ...) both point along +z. Copying the arm alone left
-    the weapon in the battle grip's direction (Mia's sword up, Enzo)"""
+    the weapon in the battle grip's direction (Mia's sword up, Enzo). fight: a fighting motion
+    (GAnim): the weapon points exactly where the map weapon does"""
     suf = os.path.splitext(motion)[0].split("_")[-1]
-    if suf not in ("sw", "ax", "sp", "ha", "ja") + (("bw",) if model in BOW_AIM else ()):
+    if suf not in ("sw", "ax", "sp", "ha", "ja") + (("bw",) if model in BOW_AIM or fight else ()):
         return None
     mk = next((n for n in ms.nodes if n.name == "_%s1_" % suf), None)
     # bows on the left hand (battlemodels.cpp: item type 3 on _l_hand_)
     hand = next((n for n in bs.nodes if n.name == ("_l_hand_" if suf == "bw" else "_r_hand_")), None)
+    if hand is None and suf == "bw":
+        hand = next((n for n in bs.nodes if n.name == "lhand"), None)
     if mk is None or hand is None or mk.parent < 0 or hand.parent < 0:
         return None
     holder = hand.parent
@@ -2017,12 +2104,17 @@ def weapon_aim(ms, bs, motion, mbody=None, model=None, folder=None):
         if n.flags & 0x40:
             J = br.mul(J, br.rot(gmodel.mat_euler(*n.values[9:12], n.rot_order)))
         i = n.parent
-    if suf in WEAPON_UP.get(model, ()):
+    if fight and suf == "bw":   # (the map's _bw1_ marks the arrow)
+        parts = map_bow(mbody, ms)
+        return (mk.parent, holder, hand.index, J, ("bow",) + parts) if parts else None
+    if not fight and suf in WEAPON_UP.get(model, ()):
         return (mk.parent, holder, hand.index, J, "up")
-    if model in LANCE_UP and suf in ("sp", "ja"):
+    if not fight and model in LANCE_UP and suf in ("sp", "ja"):
         return (mk.parent, holder, hand.index, J, "up")
-    if suf == "ax" and mbody and (model in AXE_HEAD or model in AXE_SHAFT):
-        head = map_axe_head(mbody, ms, mk.parent, model in AXE_SHAFT)
+    if (suf == "ax" and (model in AXE_HEAD or model in AXE_SHAFT) or fight and suf in ("ax", "ha")) and mbody:
+        head = map_axe_head(mbody, ms, mk.parent, suf == "ax" and model in AXE_SHAFT)
+        if head and fight and suf == "ha":
+            head = along_haft(ms, mk, head, fight)
         if head and ((model, suf) in WEAPON_FLIP or (folder, suf) in WEAPON_FLIP):
             head = head + ("flip",)
         if head:
@@ -2030,6 +2122,16 @@ def weapon_aim(ms, bs, motion, mbody=None, model=None, folder=None):
     ax = map_weapon_axis(mbody, ms, mk.parent, suf in ("sp", "ja")) if mbody else [0.0, 0.0, 1.0]
     if (model, suf) in WEAPON_FLIP or (folder, suf) in WEAPON_FLIP:
         ax = [-x for x in ax]
+    if fight:
+        # _sw1_ is the tip, _sw2_ near the grip (the trail of the blow hangs on them): some lances'
+        # mesh reads the wrong way round (falcon knights, wyvern lords)
+        k2 = next((n.index for n in ms.nodes if n.name == "_%s2_" % suf), None)
+        W = br.map_world(ms, fight.sample(fight.start_frame))
+        if k2 is not None:
+            R = br.rot(W[mk.parent])
+            t = [sum(R[k][c] * ax[c] for c in range(3)) for k in range(3)]
+            if sum(x * (p - q) for x, p, q in zip(t, br.pos(W[mk.index]), br.pos(W[k2]))) < 0:
+                ax = [-x for x in ax]
     return (mk.parent, holder, hand.index, J, ax)
 
 
@@ -2309,9 +2411,28 @@ def map_shield(ms, mpk, bscene, anims, mdir, model=None, mounted=False, part=Non
     return packs
 
 
-def with_events(src, ga):
+def thrown(ms, anim, name):
+    """the frame ranges (at most two) in which the map model's hand axe / javelin is out of the
+    hand: the map motions scale its part to 0 there"""
+    suf = os.path.splitext(name)[0].split("_")[-1]
+    mk = next((n for n in ms.nodes if n.name == "_%s1_" % suf), None) if suf in ("ha", "ja") else None
+    if mk is None or mk.parent < 0:
+        return []
+    out = []
+    for f in range(anim.start_frame, anim.end_frame + 1):
+        R = br.rot(br.map_world(ms, anim.sample(f))[mk.parent])
+        if sum(abs(x) for row in R for x in row) < 0.05:
+            if out and out[-1][1] == f - 1:
+                out[-1][1] = f
+            else:
+                out.append([f, f])
+    return out[:2]
+
+
+def with_events(src, ga, away=()):
     """ga with the event block (hits, sounds) of the map motion src. Only that one: the other
-    slots name nodes and materials of the map model"""
+    slots name nodes and materials of the map model. away: thrown()'s ranges, four s16 in the
+    16 bytes before the slots, byte 10 set (battlemodels.cpp readPose)"""
     slots, = struct.unpack_from(">I", src, 0)
     block = struct.unpack_from(">I", src, slots)[0] if slots and not src[8] else 0
     if not block:
@@ -2321,14 +2442,20 @@ def with_events(src, ga):
     for off in struct.unpack_from(">%dH" % count, src, block + 8):
         end = max(end, off + 4 + 2 * struct.unpack_from(">H", src, block + off + 2)[0])
     out = bytearray(ga) + b"\0" * (-len(ga) % 32)
+    if away:
+        r = [x for a in away for x in a] + [-1, -1]
+        out += struct.pack(">4h24x", *r[:4])
+        out = out[:-32] + bytes(16) + out[-32:-16]
+        out[10] = 1
     at = len(out)
     struct.pack_into(">I", out, 0, at)
     out += struct.pack(">I", at + 0x28) + bytes(0x24) + src[block:block + end]
     return bytes(out + b"\0" * (-len(out) % 32))
 
 
-def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body=None, model=None, want=None):
-    """{motion file name: .ga bytes} of the map folder's stand / walk motions for this battle
+def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body=None, model=None, want=None, fight=False, travel=None):
+    """{motion file name: .ga bytes} of the map folder's stand / walk motions (fight: the fighting
+    ones) for this battle
     skeleton, or ({}, reason). laguz: "beast" / "bird" / "dragon" for a transformed laguz battle
     model (only a map skeleton of that form is used). want(name): only these motions (None = all).
     retarget_folder.hscale: the hip scale, 0 = this folder does not fit the model"""
@@ -2363,9 +2490,9 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
         kind = "mounted"
     else:
         bow = any("_bw" in n for n in map_motions(files, folder))
-        hold = HOLD_IDLE.get((folder, model or bscene.nodes[0].name.split("_")[0]))
+        hold = None if fight else HOLD_IDLE.get((folder, model or bscene.nodes[0].name.split("_")[0]))
         rt = PorRetarget(ms, bscene, base, bow=bow, hold=hold, model=model)
-        arms, src = ARM_IDLE.get(model, (None, None))
+        arms, src = ARM_IDLE.get(None if fight else model, (None, None))
         mirror = src == "mirror"
         src = battle_motion(files, model, src) if src and not mirror else base
         if arms and src is not None:
@@ -2386,13 +2513,14 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             min_joints -= 2 if hold.get("lhand") else 1   # head (and left hand) held from the battle idle
     if len(rt.pairs) < min_joints:
         return {}, "%d joints mapped" % len(rt.pairs)
-    motions = {n: raw for n, raw in map_motions(files, folder).items() if n.split("_")[0] in RETARGET + (FIGHT if laguz else ())}
+    rt.fight = fight
+    motions = {n: raw for n, raw in map_motions(files, folder).items() if n.split("_")[0] in (FIGHT if fight else RETARGET)}
     if not motions:
         return {}, "no map motions"
     keep = set(motions) if want is None else {n for n in motions if want(n)}
     # the map model's shield / axe is placed by a wait motion, written or not
     grips = []
-    if not kind or kind == "mounted":
+    if not fight and (not kind or kind == "mounted"):
         if model in SHIELD_FROM_MAP:
             grips.append((shield_node(ms), None))
         if model in MAP_AXE and not kind:
@@ -2402,6 +2530,12 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
         retarget_folder.hscale = rt.hscale
         return {}, "%d joints, hip scale %.2f, no motion needed" % (len(rt.pairs), rt.hscale)
     out = {}
+    if fight and travel and rt.hscale > 0:
+        # a flyer moves as far as the map model does (the hip heights say nothing about that)
+        first = next((motions[n] for n in sorted(motions) if n.startswith("ready")), None) or next(iter(motions.values()))
+        a = gmodel.GAnim(first)
+        W = br.map_world(ms, a.sample(a.start_frame))
+        rt.travel = (travel, {mi: [p - q for p, q in zip(br.pos(W[mi]), br.pos(rt.mrest[mi]))] for mi, _, _ in rt.roots})
     if model in CAPE_FROM:
         borrow_cape(rt, bscene, files, CAPE_FROM[model])
     if model in STRIDE and kind is None:
@@ -2471,25 +2605,31 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             rt.walk = name.startswith("move")
             suf = os.path.splitext(name)[0].split("_")[-1]
             rt.aim_roll = float(os.environ.get("BM_ROLL_%s_%s" % (model, suf), WEAPON_ROLL.get((model, suf), 0.0)))
-            rt.aim = weapon_aim(ms, bscene, name, mbody, model, folder) if not kind or kind == "mounted" else None
+            rt.aim = weapon_aim(ms, bscene, name, mbody, model, folder, anim if fight else None) if not kind or kind == "mounted" else None
             # a hand held from the battle idle (not mapped) is turned by the aim now
             rt.held = {i: t for i, t in held.items() if not rt.aim or i != rt.aim[1]}
             rt.aim_held = held.get(rt.aim[1]) if rt.aim else None
             rt.beat = None
-            if name.split("_")[0].rstrip("2") in WING_BEAT.get(model, ()):
+            if name.split("_")[0].rstrip("2") in WING_BEAT.get(model, ()) or \
+                    fight and "wait" in WING_BEAT.get(model, ()) and not name.startswith("dead"):
                 rt.beat = lambda tr, _, a=anim: wing_beat(rt, bscene, base, a, tr)
             elif model in HAND_PROP:
                 rt.beat = lambda tr, per: hand_prop(rt, bscene, base, model, tr, per)
-            data = br.retarget_anim(rt, anim, name.startswith("move"))
-            if name.split("_")[0] in FIGHT:
-                data = with_events(raw, data)
+            # fighting: every second frame is enough, and half the work (they are long)
+            step = 2 if fight and not laguz else 1
+            if step == 2 and drapes and keep and not rnd:   # only the frames the surface is taken from
+                step = max(1, (anim.end_frame - anim.start_frame) // 8)
+            data = br.retarget_anim(rt, anim, name.startswith("move"), step)
+            if fight and (rnd or not (drapes and keep)):
+                data = with_events(raw, data, thrown(ms, anim, name))
+                data = data[:9] + b"\xb2" + data[10:]   # marked for the port (readPose)
             gmodel.GAnim(data)
             out[name] = data
-    if model in SHIELD_FROM_MAP and not kind or model in SHIELD_FROM_MAP and kind == "mounted":
+    if not fight and model in SHIELD_FROM_MAP and (not kind or kind == "mounted"):
         sh = map_shield(ms, mpk, bscene, out, os.path.join(files, "ymu", folder), model, kind == "mounted")
         if sh:
             out.update(sh)
-    if model in MAP_AXE and not kind:
+    if not fight and model in MAP_AXE and not kind:
         haft = map_axe_node(ms)
         ax = map_shield(ms, mpk, bscene, out, os.path.join(files, "ymu", folder), model, part=haft.index,
                         hand="_r_hand_", waits=["wait_ax.ga"], name="mapaxe", texpre="axt_") if haft else None

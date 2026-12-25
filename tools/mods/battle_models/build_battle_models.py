@@ -289,6 +289,9 @@ def kind_of(graw, jids, cats):
 # only the order the work starts in, the longest first; never the result
 SLOW = {"fak1": 17, "fak2": 17, "pek1": 13, "elin": 11, "geb1": 10, "pal3": 8, "timt": 8, "drk2": 8,
         "drm2": 7, "drk1": 7, "drm1": 7, "asn2": 7, "asnd": 7, "lear": 6, "gen1": 6, "gen2": 6}
+# ... and of its fighting motions: the riders whose skirt is laid on the horse in every frame
+SLOW_FIGHT = {"timt": 30, "pal1": 24, "pal3": 21, "pal2": 19, "asnd": 16, "asn2": 16, "kni1": 12, "kni2": 12, "drk1": 13,
+              "drk2": 8, "drm1": 8, "drm2": 8, "fak1": 6, "fak2": 6, "geb1": 6, "pek1": 5, "elin": 4, "misv": 4}
 
 
 # battle idles that stand turned to the side, turned back to the front on the map (degrees about
@@ -425,7 +428,7 @@ def build_model(job):
 
 def build_folder(job):
     """the motions of one map folder on a model's battle skeleton: (motions built?, hip scale, log)"""
-    files, out, m, f, graw, gs, kind, want = job
+    files, out, m, f, graw, gs, kind, want, fight = job
     retarget_map = import_retarget()
     if not retarget_map:
         return False, 0.0, []
@@ -434,7 +437,8 @@ def build_folder(job):
         got, why = retarget_map.retarget_folder(
             files, f, retarget_map.gmodel.GScene(graw), retarget_map.battle_base(files, m),
             laguz=kind if kind in ("beast", "bird", "dragon") else None, body=gs, model=m,
-            want=None if want is None else lambda n: n.split("_")[0] in retarget_map.FIGHT or motion_key(n) in want)
+            want=None if want is None or fight else lambda n: motion_key(n) in want, fight=fight,
+            travel=1.0 / SIZE[kind] if kind in ("pegasus", "wyvern") else None)
     except Exception as e:  # noqa: BLE001
         got, why = {}, "failed: %s" % e
         retarget_map.retarget_folder.hscale = 0.0
@@ -489,10 +493,11 @@ def build_models(jobs):
     for j in jobs:
         files, out, m, im, folders, want = j
         work.append((0, (m, None), build_model, (files, out, m, im)))
-        work += [(SLOW.get(m, 1), (m, f), build_folder, (files, out, m, f, im["graw"], im["gs"], im["kind"], want))
-                 for f in folders]
+        for fight in (False, True):
+            work += [((SLOW_FIGHT.get(m, 3) if fight else SLOW.get(m, 1) / 5), (m, f, fight), build_folder,
+                      (files, out, m, f, im["graw"], im["gs"], im["kind"], want, fight)) for f in folders]
     work.sort(key=lambda w: -w[0])
-    left = {j[2]: 1 + len(j[4]) for j in jobs}
+    left = {j[2]: 1 + 2 * len(j[4]) for j in jobs}
     byname = {j[2]: j for j in jobs}
     got, done = {}, {}
 
@@ -501,7 +506,10 @@ def build_models(jobs):
         m = key[0]
         left[m] -= 1
         if not left[m]:
-            done[m] = finish_model(byname[m], got[m, None], [got[m, f] for f in byname[m][4]])
+            done[m] = finish_model(byname[m], got[m, None], [got[m, f, False] for f in byname[m][4]])
+            for f in byname[m][4]:
+                if got[m, f, False][0] and not got[m, f, True][0]:
+                    print("    %s: %s fights with battle motions" % (m, f))
             print("\n".join(done[m][3]))
         print("PROGRESS battle %d %d" % (len(got), len(work)), flush=True)
 

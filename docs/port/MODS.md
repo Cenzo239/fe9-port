@@ -107,7 +107,8 @@ three mods with the Linux release package (no HD texture folder) and run
 
 It compares them with the digests in the table. For a changed mod raise the version, write in its
 note what is new (the player reads it), and store the new digests with `--write`. Sharp font 2 =
-with the Ancient Language script; battle models 2 = Sephiran keeps his map model.
+with the Ancient Language script; battle models 2 = Sephiran keeps his map model,
+5 = fights on the map with the motions of the map models.
 
 ## Checks
 
@@ -332,7 +333,7 @@ Classes that never walk in a battle (archers, mages, clerics, ...) get the run o
 battle model of the same kind (foot, horse, ...), copied over by joint name.
 
 **Standing and walking.** The battle idle is a combat stance (weapon raised), so for standing
-and walking the builder retargets the map's own motions (wait, move, ready, move2, event)
+and walking the builder retargets the map's own motions (wait, move, move2, event; the fighting ones below)
 onto the battle skeleton (`tools/mods/battle_models/retarget_map.py`, which uses the FE10
 port's `battle_retarget.Retarget`, copied as `tools/mods/battle_models/battle_retarget.py`). PoR's map skeletons are mostly rigid parts with
 unhelpful names, so their joints are found from the structure: the sole markers `_s1_` /
@@ -461,11 +462,22 @@ in his walk: the cape swings out behind like the map model's cape.
 * 29 of the 90 models are siblings whose motion files carry the shared skeleton's name (Mia is
   `smf2`, her files `smf1_at1_sw`). The port looks for the model's own name first, then for the
   sibling's; up to 0.4.0 it took the first file of the folder for attack, hit, dodge and death.
-* Transformed laguz (cats, tigers, lions, hawks, ravens, herons, dragons) fight on the map with
-  the motions of their map models: attack, critical, hit, dodge, death, magic, staff and shove
-  are carried over to the battle skeleton like the walk (`FIGHT` in retarget_map.py), with the
-  map's own events and sounds (`with_events`). The leaps of the battle scene are too wild for
-  the map (Enzo 2026-12-25). Without these files the port plays the battle motions.
+* Every unit fights on the map with the motions of its map model, played on the battle model:
+  attack, critical, hit, dodge, death, magic, staff, shove and the guard between the blows
+  ("ready"). Standing and walking stay as chosen (below). The motions of the battle scene do not
+  look good enough on the map yet, and the leaps of the laguz were too wild (Enzo 2026-12-25).
+  The builder carries them over like the walk, in a pass of their own (`FIGHT` and `fight=True` in
+  retarget_map.py), with the map's length, events and sounds (`with_events`):
+  - none of the corrections for standing (arms, stance, cape) and no shield or axe parts;
+  - the weapon points where the map weapon does, in every frame: lances and swords from the grip
+    marker `_sp2_` to the tip `_sp1_`, hand axes the same way (`along_haft`), bows by their two
+    limbs (`map_bow`; the map's `_bw1_` marks the arrow);
+  - a flyer moves as far as the map model (`travel`), pegasi keep beating their wings;
+  - a hand axe or javelin leaves the hand while it flies: the map model scales it to 0 then, the
+    builder stores those frames before the event slots (`thrown`), `readPose` reads them;
+  - a key every second frame (laguz: every frame), the game goes straight between them.
+  These files carry the marker byte 0xB2 (`readPose`): the lance arm of the flyers is not turned.
+  Without them the port plays the battle motions. The arrow on the string is not drawn.
 * Size: battle models are smaller than map models; the unit matrix (fn_8004E040) gets the
   model's size from units.txt (foot 1.8, mounted 1.15, wyvern 1.0) times
   `map.battle_models_scale` / 1.8. Mounted units (horse, pegasus, wyvern and rider) are
