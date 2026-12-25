@@ -481,7 +481,11 @@ u8 fn_8003D13C(u8 *unit)
 #pragma optimization_level 3
 void fn_8003D2C4(void *arg0) {
     void *fn_8000D354(void *);
+#if TARGET_PC
+    void fn_800381EC(void *, s32);
+#else
     void fn_800381EC(void *, s8);
+#endif
     void fn_8003868C(void *, s32);
     u8 fn_80105BC0(void *, s32);
     s32 fn_8003B2D0(void *);

@@ -84,16 +84,14 @@ MSL_FORWARDS = {
     'fn_80234524': 'atof',
     'fn_802355BC': 'atoi',
     'fn_80235B4C': 'acos',
-    # MSL math kernels called by the game's MSL wrappers (pow, sqrt, fmod): host libm
-    # (to the long double versions: the game defines its own pow/fmod wrappers, which call these)
-    '__ieee754_pow': 'powl',
-    '__ieee754_sqrt': 'sqrtl',
-    '__ieee754_fmod': 'fmodl',
+    # MSL math kernels called by the game's MSL wrappers (pow, sqrt, fmod): double wrappers of the
+    # host libm in port/dol-extra/msl_host.cpp. Not straight to powl / sqrtl / fmodl: only on the
+    # Mac is a long double passed like a double (Linux x64: on the stack, result in st(0), so the
+    # game got its first argument back; Win64: by reference)
+    '__ieee754_pow': 'fe9_msl_pow',
+    '__ieee754_sqrt': 'fe9_msl_sqrt',
+    '__ieee754_fmod': 'fe9_msl_fmod',
 }
-if sys.platform == 'win32':
-    # Win64: long double is 80-bit and passed by reference, so the double arguments cannot go
-    # straight to powl / fmodl: double wrappers in port/dol-extra/win_posix.cpp
-    MSL_FORWARDS.update({'__ieee754_pow': 'fe9_win_pow', '__ieee754_sqrt': 'fe9_win_sqrt', '__ieee754_fmod': 'fe9_win_fmod'})
 
 
 def asm_dir(root=ROOT):

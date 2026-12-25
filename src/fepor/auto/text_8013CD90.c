@@ -542,11 +542,20 @@ extern "C" void fn_8013692C(s32, s32, s32, s32, s32, s32);
 #pragma dont_inline off
 #pragma use_lmw_stmw off
 typedef struct { u8 pad[0x20]; void *p; } S_8013CD90;
+#if TARGET_PC /* by value is a pointer on the console; Linux x64 would take the struct from the stack */
+void *fn_8013CD90(void *self) {
+    void *fn_8000E0E4(void *);
+    extern char lbl_80276908[];
+    void *p = fe9_p32(*(u32 *)((u8 *)self + 0x20));
+    return p ? fn_8000E0E4(p) : lbl_80276908 + 0x72;
+}
+#else
 void *fn_8013CD90(S_8013CD90 s) {
     void *fn_8000E0E4(void *);
     extern char lbl_80276908[];
     return s.p ? fn_8000E0E4(s.p) : lbl_80276908 + 0x72;
 }
+#endif
 #pragma use_lmw_stmw reset
 #pragma dont_inline reset
 #pragma opt_lifetimes reset

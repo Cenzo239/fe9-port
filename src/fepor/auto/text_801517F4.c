@@ -106,7 +106,11 @@ void fn_801517C8(void *arg0);
 void fn_801517F4(void *arg0) {
     extern f32 lbl_8036A860;
     void PSVECNormalize(f32 *, f32 *);
+#if TARGET_PC /* the host function returns f32; read as f64 the angle was always 90 degrees */
+    f32 PSVECDotProduct(f32 *, f32 *);
+#else
     f64 PSVECDotProduct(f32 *, f32 *);
+#endif
     f64 fn_80238788(f64);
     f32 vec1[3];
     f32 vec2[3];

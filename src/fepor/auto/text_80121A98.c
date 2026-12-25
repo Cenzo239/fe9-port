@@ -161,7 +161,11 @@ fn_80007124(text); fn_80007884();
 }
 } else {
 adjust=0;
+#if TARGET_PC /* "#F01" */
+if(fe9_ld32(line)==0x23463031) adjust=-4;
+#else
 if(*(u32 *)line==0x23463031) adjust=-4;
+#endif
 fn_80007898(7); fn_80007858(lbl_8036A298,(f32)(y+adjust));
 fn_80007124(line); fn_80007884();
 }

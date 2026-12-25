@@ -470,7 +470,11 @@ void fn_8003EAE8(void *arg0, void *arg1) {
     void fn_800951D0(void *, s32);
     void fn_80095070(void *, s32);
     s32 fn_8003B2D0(void *);
+#if TARGET_PC
+    void fn_800381EC(void *, s32);
+#else
     void fn_800381EC(void *, s8);
+#endif
     u8 fn_80091D74(void *);
     void fn_8003BE50(void *);
     void fn_8004FE58(void *);

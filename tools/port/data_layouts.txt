@@ -289,7 +289,7 @@ lbl_80277888  1
 # fn_80054C14 / fn_8018BAC8 / text_80198CA4)
 lbl_802695E0  2
 lbl_8026ABF0  2
-lbl_80278DE0  2
+lbl_80278DE0  14*2,10*4
 #
 # f32 vector tables copied as structs (lwz / stw) and then read with lfs (P4_DOLPHIN.md round
 # 8, RAM oracle): the 3D camera's default eye / target / up (fn_8006826C); the view-bounds
@@ -371,3 +371,34 @@ lbl_8036A614  2
 lbl_80288FE8  4,4,12*1
 # AI skill table {skill id, handler} pairs, read as words (fn_8010B30C)
 lbl_80273B30  4
+#
+# Second comparison with the decompiled code (docs/port/EXACT_COMPARE.md): colours of the stroke
+# lines on the world map (fn_801D0480 reads r, g, b as bytes)
+lbl_8036B520  1
+lbl_8036B524  1
+lbl_8036B528  1
+lbl_8036B52C  1
+lbl_8036B530  1
+lbl_8036B534  1
+lbl_8036B538  1
+lbl_8036B53C  1
+#
+# World map routes (fn_801D0480): 0x16-byte strokes {u16 flags, s16 x0, y0 .. x3, y3, u8 count, dur,
+# type, width}, ended by flags 0x8000. Big-endian every coordinate was far off the screen: no
+# route was drawn on any chapter's world map
+lbl_80298768  9*2,4*1
+lbl_8029889C  9*2,4*1
+lbl_8029899C  9*2,4*1
+lbl_80298D90  9*2,4*1
+lbl_80298E64  9*2,4*1
+lbl_80299194  9*2,4*1
+lbl_80299344  9*2,4*1
+lbl_802993B4  9*2,4*1
+lbl_802993F8  9*2,4*1
+lbl_80299468  9*2,4*1
+lbl_80299518  9*2,4*1
+lbl_80299588  9*2,4*1
+lbl_80299624  9*2,4*1
+lbl_80299694  9*2,4*1
+lbl_80299704  9*2,4*1
+lbl_80299788  9*2,4*1

@@ -815,7 +815,7 @@ void fn_8004CACC(u8 *arg0, s32 arg1) {
     f32 PSVECDotProduct(ShadowVec *, ShadowVec *);
     void GXSetTexCoordGen2(s32, s32, s32, s32, s32, s32);
     void GXLoadTexMtxImm(void *, s32, s32);
-    f64 fn_80238788(f32);
+    f64 fn_80238788(f64); /* acos */
     extern u8 lbl_802CA518[];
     extern ShadowColor lbl_80368FA8;
     extern ShadowColor lbl_80368FAC;

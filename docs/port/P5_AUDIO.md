@@ -322,11 +322,11 @@ the run then stops at ~33 s in `fn_8005D690` / `fn_8006EDA0` (graphics, chapter 
 ### Open (in-game audio)
 
 1. The aux sends: nothing reaches aux A/B in the title scenes. The menu sounds do send to aux A
-   (reverb), found in the second comparison. Aux B stays unused: Dolby Pro
+   (reverb), found in the second comparison (EXACT_COMPARE.md). Aux B stays unused: Dolby Pro
    Logic II is always on.
 2. The original ReverbHI pre-delay updates a wrong word (`preDelayLine + 0x1B8` instead of
    `preDelayPtr`), so on the console the pre-delay is one sample and that word of the buffer is
-   overwritten. Reproduced in `musyx_fx.cpp` since the second comparison; before,
+   overwritten. Reproduced in `musyx_fx.cpp` since the second comparison (EXACT_COMPARE.md); before,
    the reverb came 0.1 s late.
 3. Bitfield / mixed-width fields in the stream and sequencer structures are only fixed where
    a crash or a wrong result showed them; other MusyX drafts (< 100 % match) are unverified.

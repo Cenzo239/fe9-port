@@ -6,6 +6,8 @@
  * __files entry in the window, so the text always goes to the host's stderr. Arguments are
  * formatted by os_dol.cpp's fe9_vformat (32-bit %s window addresses).
  */
+#include <math.h>
+
 #include <cstdarg>
 #include <cstdio>
 
@@ -37,3 +39,14 @@ extern "C" char* fn_8023108C(int value, char* buf, unsigned base) {
     buf[n] = 0;
     return buf;
 }
+
+/* MSL math kernels (__ieee754_pow / sqrt / fmod, tools/port/gen_data.py MSL_FORWARDS): the game
+   defines its own pow / sqrt / fmod, which call these, so they use the host's long double versions.
+   Called through a variable: where long double is double the compiler turns a direct powl() into
+   pow(), which would be the game's own function again. */
+static long double (*volatile sPow)(long double, long double) = powl;
+static long double (*volatile sSqrt)(long double) = sqrtl;
+static long double (*volatile sFmod)(long double, long double) = fmodl;
+extern "C" double fe9_msl_pow(double x, double y) { return (double)sPow(x, y); }
+extern "C" double fe9_msl_sqrt(double x) { return (double)sSqrt(x); }
+extern "C" double fe9_msl_fmod(double x, double y) { return (double)sFmod(x, y); }

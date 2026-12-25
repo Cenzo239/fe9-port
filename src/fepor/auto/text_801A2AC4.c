@@ -156,7 +156,11 @@ s32 fn_801A2F54(s32 arg0) {
 void fn_801A2FE0(void) {
     void fn_80015320(s32, void *);
     s32 fn_8003B2D0(void *);
+#if TARGET_PC
+    void fn_800381EC(void *, s32);
+#else
     void fn_800381EC(void *, s8);
+#endif
     void fn_80104480(void *);
     extern u8 lbl_802B14E4[];
     extern u8 lbl_80330EAC[];

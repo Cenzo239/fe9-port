@@ -635,7 +635,7 @@ Patch 0013 is a precaution: merged draws no longer grow past 65535 vertices (16-
 
 `FE9_CACHE_DIR=DIR` puts the pipeline and shader caches there: an empty folder is a first start.
 
-### Note (2026-12-24): brightness, depth readback, rewritten textures
+### Note (2026-12-24): brightness, depth readback, rewritten textures (EXACT_COMPARE.md, second pass)
 
 * `GXSetCopyFilter`: the game changes the seven filter weights for Options, Screen, Bright. Their sum / 64 is
   a gain on the presented picture (`port/aurora/patches/0014-display-brightness.patch`; every system has to

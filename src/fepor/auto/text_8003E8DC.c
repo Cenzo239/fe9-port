@@ -439,7 +439,11 @@ void fn_8003DFB8(void *arg0);
 #pragma global_optimizer off
 void fn_8003E8DC(void *unit) {
     u8 fn_80105BC0(void *, s32);
+#if TARGET_PC
+    void fn_800381EC(void *, s32);
+#else
     void fn_800381EC(void *, s8);
+#endif
     void fn_8004EA60(void *, s32);
     void fn_800156A0(void *, void *);
     void fn_800157DC(void *, void *);
