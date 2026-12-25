@@ -220,7 +220,10 @@ struct UnitState {
     std::vector<int> rider;       /* rider node indices (Hips first), for riderPack */
     std::vector<int> clothOf;     /* per rider node: index into cloth roots or -1 */
     std::vector<int> clothRoot;   /* cloth chain roots (node indices) */
-    uint32_t riderPack = 0;
+    uint32_t riderPack = 0;       /* unit +0x164 the joint lists below belong to, 0 = none: a pack of
+                                     another model can get the same address (the next map), so a
+                                     released unit and a new map heap clear it */
+    const Model* riderModel = nullptr;
     float riderHips[12];          /* the rider hips matrix as last scaled (not scaled twice) */
     float riderHipsUi[12] = {};   /* the same for the menus' copy of the unit model */
     float riderS = 1.f;           /* the scale the rider's matrices carry now */
@@ -428,6 +431,11 @@ extern "C" uint32_t fe9_mod_arena_extra(void) {
 
 extern "C" int32_t fe9_bm_map_heap(int32_t size) {
     load();
+    /* a new map: nothing loaded for a unit of the old one is left (its heaps are gone) */
+    for (auto& u : gUnits) {
+        u.second.w = u.second.sh = u.second.ax = Weapon();
+        u.second.riderPack = 0;
+    }
     /* x10: the late base (Enzo's save, a full army on the base map) filled 4x = 6 MB and 6x
        with the mod: about 40 units with two battle-model blocks of 0x20000..0x2B000 each (out
        of memory in fn_8006140C, Linux test 2026-12-17) */
@@ -634,6 +642,11 @@ extern "C" void fe9_bm_unit_release(void* unit) {
     weaponFree(it->second.w);
     weaponFree(it->second.sh);
     weaponFree(it->second.ax);
+    /* the joint lists too: the next model in this unit slot can lie at the same address. With the
+       old one's joints riderScale wrote past the end of a smaller model's matrices, over the
+       headers of the next heap blocks (crash in fn_800C53B0 at the end of the map, after a
+       checkpoint of another chapter; test 2026-12-25) */
+    it->second.riderPack = 0;
 }
 
 bool holdAxes(const Model* md, int k, float* x, float* y, float* z);
@@ -803,8 +816,9 @@ void riderScale(UnitState& us, void* unit) {
     uint8_t* ua = actorOf(unit);
     uint32_t buf = rd32(ua, 0x60);
     if (!buf) return;
-    if (us.riderPack != rd32(unit, 0x164)) {
+    if (us.riderPack != rd32(unit, 0x164) || us.riderModel != md) {
         us.riderPack = rd32(unit, 0x164);
+        us.riderModel = md;
         us.rider.clear();
         us.clothOf.clear();
         us.clothRoot.clear();
