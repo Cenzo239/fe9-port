@@ -43,13 +43,20 @@ def mat_identity():
     return [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
 
 
+_IDENTITY = mat_identity()
+
+
 def mat_mul(a, b):
     """3x4 affine a*b (row-major, column vectors, like PSMTXConcat)."""
-    # written out: the mod builder calls this about a million times per model
+    # written out: the mod builder calls this millions of times
     (b00, b01, b02, b03), (b10, b11, b12, b13), (b20, b21, b22, b23) = b[0], b[1], b[2]
+    (a0, a1, a2, a3), (c0, c1, c2, c3), (d0, d1, d2, d3) = a[0], a[1], a[2]
     return [[a0 * b00 + a1 * b10 + a2 * b20, a0 * b01 + a1 * b11 + a2 * b21,
-             a0 * b02 + a1 * b12 + a2 * b22, a0 * b03 + a1 * b13 + a2 * b23 + a3]
-            for a0, a1, a2, a3 in (a[0], a[1], a[2])]
+             a0 * b02 + a1 * b12 + a2 * b22, a0 * b03 + a1 * b13 + a2 * b23 + a3],
+            [c0 * b00 + c1 * b10 + c2 * b20, c0 * b01 + c1 * b11 + c2 * b21,
+             c0 * b02 + c1 * b12 + c2 * b22, c0 * b03 + c1 * b13 + c2 * b23 + c3],
+            [d0 * b00 + d1 * b10 + d2 * b20, d0 * b01 + d1 * b11 + d2 * b21,
+             d0 * b02 + d1 * b12 + d2 * b22, d0 * b03 + d1 * b13 + d2 * b23 + d3]]
 
 
 def mat_trans(x, y, z):
@@ -77,11 +84,30 @@ ROT_ORDERS = {1: "xyz", 2: "yzx", 3: "zxy", 4: "xzy", 5: "yxz", 6: "zyx",
 
 
 def mat_euler(rx, ry, rz, order=1):
+    if order == 1 and rx != 0.0 and ry != 0.0 and rz != 0.0:   # nearly all: Rz * Ry * Rx written out
+        x, y, z = math.radians(rx), math.radians(ry), math.radians(rz)
+        cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
+        a, b = sy * sx, sy * cx
+        return [[cz * cy, cz * a - sz * cx, cz * b + sz * sx, 0.0],
+                [sz * cy, sz * a + cz * cx, sz * b - cz * sx, 0.0],
+                [-sy, cy * sx, cy * cx, 0.0]]
     vals = {"x": rx, "y": ry, "z": rz}
     m = mat_identity()
     for ax in ROT_ORDERS.get(order, "xyz"):
         if vals[ax] != 0.0:
             m = mat_mul(mat_rot_axis(ax, vals[ax]), m)
+    return m
+
+
+_EULER = {}
+
+
+def mat_euler_const(rx, ry, rz, order=1):
+    """mat_euler of a node's fixed angles (joint orient, rotate axis), kept: do not change it"""
+    k = rx, ry, rz, order
+    m = _EULER.get(k)
+    if m is None:
+        m = _EULER[k] = mat_euler(rx, ry, rz, order)
     return m
 
 
@@ -155,9 +181,9 @@ class GNode:
         if f & 0x10:
             m = mat_euler(v[3], v[4], v[5], self.rot_order)
             if f & 0x40:
-                m = mat_mul(mat_euler(v[9], v[10], v[11], self.rot_order), m)
+                m = mat_mul(mat_euler_const(v[9], v[10], v[11], self.rot_order), m)
             if f & 0x800:
-                m = mat_mul(m, mat_euler(v[24], v[25], v[26], self.rot_order))
+                m = mat_mul(m, mat_euler_const(v[24], v[25], v[26], self.rot_order))
             if f & 0x80:
                 m = mat_mul(m, mat_trans(-v[12], -v[13], -v[14]))
                 m = mat_mul(mat_trans(v[12], v[13], v[14]), m)
@@ -172,8 +198,68 @@ class GNode:
                     s = mat_mul(mat_trans(v[21], v[22], v[23]), s)
             m = mat_mul(m, s)
         if f & 0x20:
-            m = mat_mul(mat_trans(v[6], v[7], v[8]), m)
+            r0, r1, r2 = m[0], m[1], m[2]
+            m = [[r0[0], r0[1], r0[2], r0[3] + v[6]], [r1[0], r1[1], r1[2], r1[3] + v[7]],
+                 [r2[0], r2[1], r2[2], r2[3] + v[8]]]
         return m
+
+
+class World:
+    """a posed scene's world matrices, see GScene.world"""
+    __slots__ = "scene", "nodes", "pose", "last", "out"
+
+    def __init__(self, scene, pose):
+        self.scene, self.nodes, self.pose = scene, scene.nodes, {} if pose is None else pose
+        # each node's last matrices are kept: most joints stand still from call to call
+        self.last = scene.__dict__.setdefault("_locals", [(None, None, None, None)] * len(scene.nodes))
+        self.out = [None] * len(scene.nodes)
+
+    def __getitem__(self, i):
+        m = self.out[i]
+        if m is not None:
+            return m
+        n = self.nodes[i]
+        up = self[n.parent] if n.parent >= 0 else _IDENTITY
+        p = self.pose.get(i)
+        key = (p["flags"], tuple(p["values"].items())) if p else ()
+        k0, loc, up0, m = self.last[i]
+        if k0 != key:
+            vals = n.values
+            if p:
+                vals = list(vals)
+                for ch, v in p["values"].items():
+                    vals[ch] = v
+            loc = n.local_matrix(vals, p["flags"] if p else 0)
+        if k0 != key or up0 is not up:
+            m = mat_mul(up, loc)
+            self.last[i] = (key, loc, up, m)
+        self.out[i] = m
+        return m
+
+    def changed(self, i):
+        """the pose's entry of joint i was changed: what hangs on it is worked out again"""
+        below = self.scene.__dict__.setdefault("_below", {})
+        if i not in below:
+            sub = {i}
+            grew = True
+            while grew:
+                new = {n.index for n in self.nodes if n.parent in sub} - sub
+                sub |= new
+                grew = bool(new)
+            below[i] = sorted(sub)
+        for k in below[i]:
+            self.out[k] = None
+
+    def __len__(self):
+        return len(self.out)
+
+    def __iter__(self):
+        return iter(self.all())
+
+    def all(self):
+        for i in range(len(self.out)):
+            self[i]
+        return self.out
 
 
 class GScene:
@@ -208,35 +294,12 @@ class GScene:
     def world_matrices(self, pose=None):
         """pose: {node_index: {channel: value}} (from GAnim.sample) or None for rest pose.
         The matrices are shared between calls: copy one before changing it."""
-        out = [None] * len(self.nodes)
-        # each node's last matrices are kept: most joints stand still from call to call
-        last = self.__dict__.setdefault("_locals", [(None, None, None)] * len(self.nodes))
+        return self.world(pose).all()
 
-        def rec(i, parent_m, moved):
-            while i >= 0:
-                n = self.nodes[i]
-                p = pose.get(i) if pose else None
-                key = (p["flags"], tuple(p["values"].items())) if p else ()
-                k0, loc, m = last[i]
-                new = moved or k0 != key
-                if k0 != key:
-                    vals = n.values
-                    if p:
-                        vals = list(vals)
-                        for ch, v in p["values"].items():
-                            vals[ch] = v
-                    loc = n.local_matrix(vals, p["flags"] if p else 0)
-                if new:
-                    m = mat_mul(parent_m, loc)
-                    last[i] = (key, loc, m)
-                out[i] = m
-                if n.child >= 0:
-                    rec(n.child, m, new)
-                i = n.next
-        for i, n in enumerate(self.nodes):
-            if n.parent < 0 and out[i] is None:
-                rec(i, mat_identity(), False)
-        return out
+    def world(self, pose=None):
+        """world_matrices worked out joint by joint as they are asked for ([index]): most callers
+        look at a few of a hundred joints. pose must not be changed while it is used"""
+        return World(self, pose)
 
     def skin_matrices(self, world):
         """Matrix that maps bind-pose model-space vertices to posed space

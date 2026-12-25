@@ -199,7 +199,9 @@ def base_aid(n):
 def unit_folders(files, data, rules):
     """(battle model, map folder) pairs the port will meet: the model is chosen as
     battlemodels.cpp does (animation set > class + person > class), the map folder is the one
-    of the FE8Anim record the unit resolves (person or class animation set)"""
+    of the FE8Anim record the unit resolves as the game does (src/fepor/auto/text_80042558.c
+    get_4F128_resource): the person's set for the class's tier (SID_HIGHER), without one the
+    class's. A knight never meets the paladin's folder: building those took a third of the time"""
     ac = fe8data.load(os.path.join(files, "FE8Anim.bin"))
     n, p = ac.table("AnimData")
     folders = {}
@@ -209,12 +211,15 @@ def unit_folders(files, data, rules):
             folders.setdefault(base_aid(name), set()).add(folder.rstrip("/"))
     rd = dict(rules)
     classes = {c["jid"]: c for c in fe8data.parse_classes(data)}
-    units = [(j, None, c["anim"]) for j, c in classes.items()]
+    units = [(j, None, c["anim"]) for j, c in classes.items() if j not in ONE_PERSON]
     for pr in fe8data.parse_persons(data):
         j = pr["job"]
         for jj in (j, (classes.get(j) or {}).get("counterpart")):
             if jj in classes:
-                for a in pr["anims"] + [classes[jj]["anim"]]:
+                c = classes[jj]
+                own = [pr["anims"][c["runtime"]["1c_skill_bits"][0] >> 2 & 1] or c["anim"]]
+                # laguz: another bit when transformed, so both of theirs
+                for a in own if "human" in c["categories"] else pr["anims"] + [c["anim"]]:
                     units.append((jj, pr["pid"], a))
     pairs = set()
     for j, pid, a in units:
@@ -225,7 +230,12 @@ def unit_folders(files, data, rules):
         if m:
             for f in folders.get(a, ()):
                 pairs.add((m, f))
+    # a folder that lends its shield (finish_model)
+    pairs |= {(m, src) for m, b in SHIELD_BORROW.items() for f, src in b.items() if (m, f) in pairs}
     return pairs
+
+
+ONE_PERSON = {"JID_TIAMAT/F"}   # a class only its person has, with an animation set of her own
 
 
 def motion_key(name):
@@ -285,13 +295,13 @@ def kind_of(graw, jids, cats):
     return "foot"
 
 
-# seconds of one map folder's motions, for the models where it takes long (M3 Max, 2026-12-25):
-# only the order the work starts in, the longest first; never the result
-SLOW = {"fak1": 17, "fak2": 17, "pek1": 13, "elin": 11, "geb1": 10, "pal3": 8, "timt": 8, "drk2": 8,
-        "drm2": 7, "drk1": 7, "drm1": 7, "asn2": 7, "asnd": 7, "lear": 6, "gen1": 6, "gen2": 6}
+# tenths of a second of one map folder's motions, for the models where it takes long (M3 Max,
+# 2026-12-25): only the order the work starts in, the longest first; never the result
+SLOW = {"pal3": 30, "lear": 11, "geb1": 10, "fak1": 8, "fak2": 8, "drm1": 7, "drm2": 7}
 # ... and of its fighting motions: the riders whose skirt is laid on the horse in every frame
-SLOW_FIGHT = {"timt": 30, "pal1": 24, "pal3": 21, "pal2": 19, "asnd": 16, "asn2": 16, "kni1": 12, "kni2": 12, "drk1": 13,
-              "drk2": 8, "drm1": 8, "drm2": 8, "fak1": 6, "fak2": 6, "geb1": 6, "pek1": 5, "elin": 4, "misv": 4}
+SLOW_FIGHT = {"pal1": 82, "timt": 67, "pal3": 63, "pal2": 63, "asnd": 39, "asn2": 39, "geb1": 28, "drm1": 27,
+              "drm2": 27, "kni1": 23, "kni2": 23, "fak1": 20, "fak2": 20, "heri": 17, "drk1": 15, "drk2": 15,
+              "pek1": 15, "misv": 15, "elin": 14, "war1": 13, "gen1": 13, "gen2": 13, "helg": 12}
 
 
 # battle idles that stand turned to the side, turned back to the front on the map (degrees about
@@ -489,12 +499,12 @@ def build_models(jobs):
     """every model on all cores: {model: finish_model's result}. A model and each of its map
     folders are work of their own, so that a big model does not end up alone on one core"""
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")   # one thread per process
-    work = []   # (seconds, key, function, its job)
+    work = []   # (tenths of a second, key, function, its job)
     for j in jobs:
         files, out, m, im, folders, want = j
         work.append((0, (m, None), build_model, (files, out, m, im)))
         for fight in (False, True):
-            work += [((SLOW_FIGHT.get(m, 3) if fight else SLOW.get(m, 1) / 5), (m, f, fight), build_folder,
+            work += [((SLOW_FIGHT.get(m, 6) if fight else SLOW.get(m, 2)), (m, f, fight), build_folder,
                       (files, out, m, f, im["graw"], im["gs"], im["kind"], want, fight)) for f in folders]
     work.sort(key=lambda w: -w[0])
     left = {j[2]: 1 + 2 * len(j[4]) for j in jobs}

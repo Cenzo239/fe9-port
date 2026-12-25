@@ -79,13 +79,21 @@ def rot(m):
 def mul(a, b):
     # written out (speed); 0.0 + keeps the sign of zeros as sum() had it
     b0, b1, b2 = b[0], b[1], b[2]
-    return [[0.0 + r[0] * b0[0] + r[1] * b1[0] + r[2] * b2[0],
-             0.0 + r[0] * b0[1] + r[1] * b1[1] + r[2] * b2[1],
-             0.0 + r[0] * b0[2] + r[1] * b1[2] + r[2] * b2[2]] for r in (a[0], a[1], a[2])]
+    d, e, f, g, h, i, j, k, m = b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], b2[0], b2[1], b2[2]
+    r = a[0]
+    x, y, z = r[0], r[1], r[2]
+    r = a[1]
+    u, v, w = r[0], r[1], r[2]
+    r = a[2]
+    p, q, r = r[0], r[1], r[2]
+    return [[0.0 + x * d + y * g + z * j, 0.0 + x * e + y * h + z * k, 0.0 + x * f + y * i + z * m],
+            [0.0 + u * d + v * g + w * j, 0.0 + u * e + v * h + w * k, 0.0 + u * f + v * i + w * m],
+            [0.0 + p * d + q * g + r * j, 0.0 + p * e + q * h + r * k, 0.0 + p * f + q * i + r * m]]
 
 
 def tr(a):
-    return [[a[j][i] for j in range(3)] for i in range(3)]
+    x, y, z = a[0], a[1], a[2]
+    return [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]]
 
 
 def norm(v):
@@ -310,17 +318,34 @@ def map_world(scene, pose=None):
     last = scene.__dict__.get("_map_world")
     if last and pose is not None and last[0] is pose:   # asked for several times a frame
         return last[1]
-    W = scene.world_matrices(pose)
-    out = []
-    for n, m in zip(scene.nodes, W):
-        if n.flags & 0x80:
-            rp = n.values[12:15]
-            m = [list(r) for r in m]
-            for k in range(3):
-                m[k][3] = sum(m[k][j] * rp[j] for j in range(3)) + W[n.index][k][3]
-        out.append(m)
+    out = MapWorld(scene, pose)
     scene._map_world = (pose, out)
     return out
+
+
+class MapWorld:
+    """map_world's matrices, each worked out when it is asked for (gmodel.World)"""
+    __slots__ = "W", "nodes", "out"
+
+    def __init__(self, scene, pose):
+        self.W, self.nodes, self.out = scene.world(pose), scene.nodes, [None] * len(scene.nodes)
+
+    def __getitem__(self, i):
+        m = self.out[i]
+        if m is None:
+            m, n = self.W[i], self.nodes[i]
+            if n.flags & 0x80:
+                a, b, c = n.values[12:15]
+                m = [[r[0], r[1], r[2], sum((r[0] * a, r[1] * b, r[2] * c)) + r[3]] for r in m]
+            self.out[i] = m
+        return m
+
+    def __len__(self):
+        return len(self.out)
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self.out)))
+
 
 
 def structural_names(scene, W, have):
@@ -681,19 +706,33 @@ class Retarget:
         mw = map_world(self.m, pose)
         want = {}
         pairs = self.pairs
+        kept = self.__dict__.setdefault("_kept", {})   # the rest poses' rotations
         jp = getattr(self, "ja_pair", None)
         if jp is not None and getattr(self, "javelin_clip", False):
             pairs = [jp if b_ == jp[1] else (m_, b_, c_) for m_, b_, c_ in pairs]
         for mi, bi, c in pairs:
-            d = mul(rot(mw[mi]), tr(rot(self.mrest[mi])))
-            want[bi] = mul(mul(d, c), rot(self.brest[bi]))
+            k = kept.get((mi, bi))
+            if k is None:
+                k = kept[mi, bi] = tr(rot(self.mrest[mi])), rot(self.brest[bi])
+            want[bi] = mul(mul(mul(rot(mw[mi]), k[0]), c), k[1])
         # battle world rotations along the hierarchy
         bw = {}
         local = {}
         rest = getattr(self, "_rest", None)
         if rest is None:
             rest = self._rest = [rot(n.local_matrix()) for n in self.b.nodes]
-        for i in self.order:
+        order = self.order
+        if not ik:   # only the joints that carry a mapped one
+            key = frozenset(want)
+            order = kept.get(key)
+            if order is None:
+                up = set()
+                for i in want:
+                    while i >= 0:
+                        up.add(i)
+                        i = self.b.nodes[i].parent
+                order = kept[key] = [i for i in self.order if i in up]
+        for i in order:
             n = self.b.nodes[i]
             pr = bw[n.parent] if n.parent >= 0 else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
             if i in want:

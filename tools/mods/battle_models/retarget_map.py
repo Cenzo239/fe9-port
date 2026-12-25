@@ -706,6 +706,17 @@ def joints_for(bscene):
     return [(mj, name(bj), mc, name(bc)) for mj, bj, mc, bc in br.JOINTS]
 
 
+class Places:
+    """the joints' positions in a gmodel.World, each when it is asked for"""
+    __slots__ = "W",
+
+    def __init__(self, W):
+        self.W = W
+
+    def __getitem__(self, i):
+        return br.pos(self.W[i])
+
+
 class _JointOrient:
     """Retarget.frame writes the whole local rotation of a battle joint as its rotate channels;
     the game (fn_8000E510, gmodel local_matrix) puts the joint orient (flag 0x40, channels
@@ -713,16 +724,22 @@ class _JointOrient:
     joints (hawk wings crossed over, Enzo-style check sheet), so it is taken out again"""
 
     def _strip(self, i, e):
-        n = self.b.nodes[i]
-        jo = n.flags & 0x40 and any(abs(v) > 1e-6 for v in n.values[9:12])
-        ra = n.flags & 0x800 and any(abs(v) > 1e-6 for v in n.values[24:27])
-        if not (jo or ra):
+        kept = self.__dict__.setdefault("_strips", {})
+        if i not in kept:
+            n = self.b.nodes[i]
+            jo = n.flags & 0x40 and any(abs(v) > 1e-6 for v in n.values[9:12])
+            ra = n.flags & 0x800 and any(abs(v) > 1e-6 for v in n.values[24:27])
+            back = lambda k: br.tr(br.rot(gmodel.mat_euler(*n.values[k:k + 3], n.rot_order)))
+            # rotate axis (flag 0x800, wyvern hips / neck): local = JO * R * Ra
+            kept[i] = (back(9) if jo else None, back(24) if ra else None, n.rot_order) if jo or ra else None
+        if kept[i] is None:
             return e
-        loc = br.rot(gmodel.mat_euler(e[0], e[1], e[2], n.rot_order))
+        jo, ra, order = kept[i]
+        loc = br.rot(gmodel.mat_euler(e[0], e[1], e[2], order))
         if jo:
-            loc = br.mul(br.tr(br.rot(gmodel.mat_euler(*n.values[9:12], n.rot_order))), loc)
-        if ra:   # rotate axis (flag 0x800, wyvern hips / neck): local = JO * R * Ra
-            loc = br.mul(loc, br.tr(br.rot(gmodel.mat_euler(*n.values[24:27], n.rot_order))))
+            loc = br.mul(jo, loc)
+        if ra:
+            loc = br.mul(loc, ra)
         return br.euler_xyz(loc)
 
     def frame(self, pose, ik=False):
@@ -783,7 +800,7 @@ class _JointOrient:
         nrm = lambda v: [x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v]
         for j, c, k in self.cape_hang:
             bp = self._bpose(out, trans)
-            W = self.b.world_matrices(bp)
+            W = self.b.world(bp)
             p, q = br.pos(W[j]), br.pos(W[c])
             d = nrm([x - y for x, y in zip(q, p)])
             t = nrm([d[0] * (1 - k), -max(0.3, abs(d[1])), d[2] * (1 - k)])
@@ -805,8 +822,8 @@ class _JointOrient:
         bp = self._bpose(out, trans)
         for b in self.braid:
             bp.setdefault(b["root"], b["held"])
-        W = self.b.world_matrices(bp)
-        P = [br.pos(m) for m in W]
+        W = self.b.world(bp)
+        P = Places(W)
         segs = []
         for u in self.cloth:
             ch = [j for j, _, _ in u.get("chain") or ()]
@@ -862,7 +879,7 @@ class _JointOrient:
         ix = {n.name: n.index for n in self.b.nodes}
         if "RightArm" not in ix or ix["RightArm"] not in out:
             return
-        W = self.b.world_matrices(self._bpose(out, trans))
+        W = self.b.world(self._bpose(out, trans))
         P = lambda k: br.pos(W[ix[k]])
         lat = [x - y for x, y in zip(P("RightArm"), P("LeftArm"))]
         lat[1] = 0.0
@@ -881,7 +898,7 @@ class _JointOrient:
         ix = {n.name: n.index for n in self.b.nodes}
         if "LeftArm" not in ix or "RightArm" not in ix:
             return
-        W = self.b.world_matrices(self._bpose(out, trans))
+        W = self.b.world(self._bpose(out, trans))
         P = lambda k: br.pos(W[ix[k]])
         lat = [x - y for x, y in zip(P("RightArm"), P("LeftArm"))]
         lat[1] = 0.0
@@ -909,7 +926,7 @@ class _JointOrient:
                 continue
             Rw = br.mul(best, br.rot(W[j]))
             out[j] = self._strip(j, br.euler_xyz(br.mul(br.tr(br.rot(W[self.b.nodes[j].parent])), Rw)))
-            W = self.b.world_matrices(self._bpose(out, trans))
+            W = self.b.world(self._bpose(out, trans))
 
     def _arm_tuck(self, out, trans, side, back, inward):
         """the <side> upper arm swung back (deg, about the shoulders' axis) and in toward the
@@ -923,7 +940,7 @@ class _JointOrient:
         for deg, kind in ((back, "back"), (inward, "in")):
             if not deg:
                 continue
-            W = self.b.world_matrices(self._bpose(out, trans))
+            W = self.b.world(self._bpose(out, trans))
             P = lambda k: br.pos(W[ix[k]])
             lat = [x - y for x, y in zip(P("RightArm"), P("LeftArm"))]
             lat[1] = 0.0
@@ -966,7 +983,7 @@ class _JointOrient:
                 bp = self._bpose(out, trans)
                 for j in self.hang_nodes:
                     bp.setdefault(j, self.hang_held[j])
-                W = self.b.world_matrices(bp)
+                W = self.b.world(bp)
                 P = lambda i: br.pos(W[i])
                 lat = nrm([x - y for x, y in zip(P(ix[side + "Arm"]), P(ix[other + "Arm"]))])
                 lat[1] = 0.0
@@ -1005,19 +1022,25 @@ class _JointOrient:
         its root, away from the body in the direction it hangs in the battle idle, until its
         tip is CLOTH_MARGIN degrees beyond the legs (seen from the side of the chain)"""
         bp = self._bpose(out, trans)
-        W = self.b.world_matrices(bp)
-        P = [br.pos(m) for m in W]
+        W = self.b.world(bp)
+        P = Places(W)
         down = [0.0, -1.0, 0.0]
-        dot = lambda a, b: sum(x * y for x, y in zip(a, b))
-        sub = lambda a, b: [x - y for x, y in zip(a, b)]
+        dot = lambda a, b: sum((a[0] * b[0], a[1] * b[1], a[2] * b[2]))
+        sub = lambda a, b: [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
         cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        moved, kept = set(), {}
         for u in self.cloth:
             c = u["node"]
             hd = u["held"]["values"]
             if u.get("obst"):   # the flaps laid before: positions as they are now
-                bp = self._bpose(out, trans)
-                W = self.b.world_matrices(bp)
-                P = [br.pos(m) for m in W]
+                for j in moved:
+                    bp[j] = {"flags": 0x10, "values": dict(zip((3, 4, 5), out[j]))}
+                    if j in trans:
+                        bp[j]["flags"] |= 0x20
+                        bp[j]["values"].update(zip((6, 7, 8), trans[j]))
+                    W.changed(j)
+                moved = set()
+                kept.clear()
             if "mount" in u:
                 Rm = br.rot(W[u["mount"]])
                 Rp = br.rot(W[self.b.nodes[c].parent])
@@ -1034,6 +1057,7 @@ class _JointOrient:
                                 o = [x / ol for x in o]
                                 Rw = br.mul(gmodel_axis_angle(cross(down, o), math.radians(spread[1])), Rw)
                     out[j] = self._strip(j, br.euler_xyz(br.mul(br.tr(Rp), Rw)))
+                    moved.add(j)
                     hv = held["values"]
                     if any(6 + i in hv for i in range(3)):
                         trans[j] = [hv.get(6 + i, self.b.nodes[j].values[6 + i]) for i in range(3)]
@@ -1052,15 +1076,17 @@ class _JointOrient:
             tip = sub(P[u["tip"]], p)
             ln = math.sqrt(dot(tip, tip))
             need = -1e9
-            for q, th in self._leg_points(P, u):
-                d = [q[x] + th * h[x] - p[x] for x in range(3)]
-                if dot(d, down) < 0.25 * ln or dot(d, d) > (1.2 * ln) ** 2:
+            near, far, side, wide = 0.25 * ln, (1.2 * ln) ** 2, dot(tip, k), u["width"]
+            (px, py, pz), (hx, hy, hz), (kx, ky, kz) = p, h, k
+            for (qx, qy, qz), th in self._leg_points(P, u, kept):
+                x, y, z = d = [qx + th * hx - px, qy + th * hy - py, qz + th * hz - pz]
+                if -y < near or x * x + y * y + z * z > far:
                     continue
-                if abs(dot(d, k) - dot(tip, k)) > u["width"]:
+                if abs(x * kx + y * ky + z * kz - side) > wide:
                     continue
                 need = max(need, ang([p[x] + d[x] for x in range(3)]))
             if u.get("skin"):
-                need = max(need, self._skin_angle(u, W, p, h, k, tip, ln))
+                need = max(need, self._skin_angle(u, W, p, h, k, tip, ln, kept))
             need = min(need + u.get("margin", CLOTH_MARGIN) - ang(P[u["tip"]]), u.get("max", CLOTH_MAX))
             if u.get("tuck"):
                 need = -u["tuck"]
@@ -1071,35 +1097,50 @@ class _JointOrient:
                 out[c] = self._strip(c, br.euler_xyz(br.mul(br.tr(br.rot(W[par])), Rw)))
             elif c not in out:   # (a hung cape keeps its frame pose)
                 out[c] = [hd.get(3 + i, self.b.nodes[c].values[3 + i]) for i in range(3)]
+            moved.add(c)
             if any(6 + i in hd for i in range(3)):
                 trans[c] = [hd.get(6 + i, self.b.nodes[c].values[6 + i]) for i in range(3)]
 
-    def _skin_angle(self, u, W, p, h, k, tip, ln):
+    def _skin_angle(self, u, W, p, h, k, tip, ln, kept):
         """_cloth's largest angle over the mount's skin (its rump came through, Enzo): thousands
-        of points in every frame, so with numpy"""
+        of points in every frame, so with numpy. The mount's chains share the skin: its points
+        are kept in kept for the frame"""
         import numpy as np
-        if "skin_np" not in u:
-            bones = sorted({b for b, _ in u["skin"]})
-            at = {b: n for n, b in enumerate(bones)}
-            u["skin_np"] = (bones, np.array([at[b] for b, _ in u["skin"]]), np.array([v for _, v in u["skin"]]))
-        bones, ix, v = u["skin_np"]
-        R = np.array([br.rot(W[b]) for b in bones])
-        o = np.array([br.pos(W[b]) for b in bones]) - p
-        d = o[ix] + (R[ix] * v[:, None, :]).sum(2) + MOUNT_SKIN_CLEAR * np.array(h)
-        below = -d[:, 1]
-        ok = (below >= 0.25 * ln) & ((d * d).sum(1) <= (1.2 * ln) ** 2)
-        ok &= abs(d @ np.array(k) - sum(x * y for x, y in zip(tip, k))) <= u["width"]
+        at = kept.get(id(u["skin"]))
+        if at is None:
+            if "skin_np" not in u:
+                bones = sorted({b for b, _ in u["skin"]})
+                nr = {b: n for n, b in enumerate(bones)}
+                u["skin_np"] = (bones, np.array([nr[b] for b, _ in u["skin"]]), np.array([v for _, v in u["skin"]]).T)
+            bones, ix, v = u["skin_np"]
+            M = np.array([W[b] for b in bones]).transpose(1, 2, 0)[:, :, ix]
+            at = kept[id(u["skin"])] = [(r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3]) for r in M]
+        x, y, z = ((o - p[i]) + r + MOUNT_SKIN_CLEAR * h[i] for i, (r, o) in enumerate(at))
+        below = -y
+        ok = (below >= 0.25 * ln) & (x * x + y * y + z * z <= (1.2 * ln) ** 2)
+        ok &= abs((x * k[0] + y * k[1] + z * k[2]) - (tip[0] * k[0] + tip[1] * k[1] + tip[2] * k[2])) <= u["width"]
         if not ok.any():
             return -1e9
-        return math.degrees(np.arctan2(d[ok] @ np.array(h), below[ok]).max())
+        return math.degrees(np.arctan2((x * h[0] + y * h[1] + z * h[2])[ok], below[ok]).max())
 
-    def _leg_points(self, P, u):
-        for i, j in u["legs"]:
-            yield P[i], u.get("thick", 0.0)
-            if j is not None:
-                yield [(x + y) / 2 for x, y in zip(P[i], P[j])], u.get("thick", 0.0)
-        for j in u.get("obst") or ():
-            yield P[j], u.get("obst_th", 0.0)
+    def _leg_points(self, P, u, kept):
+        """the points a chain has to stay clear of, with their thickness; the chains share the
+        legs, so their joints are kept in kept for the frame"""
+        legs = kept.get(id(u["legs"]))
+        if legs is None:
+            legs = kept[id(u["legs"])] = []
+            for i, j in u["legs"]:
+                a = P[i]
+                legs.append(a)
+                if j is not None:
+                    b = P[j]
+                    legs.append([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2])
+        th = u.get("thick", 0.0)
+        pts = [(q, th) for q in legs]
+        if u.get("obst"):
+            th = u.get("obst_th", 0.0)
+            pts += [(P[j], th) for j in u["obst"]]
+        return pts
 
     def _aim(self, pose, out, trans):
         """weapon direction: the hand (holder) is turned by the shortest arc that puts the
@@ -1112,7 +1153,7 @@ class _JointOrient:
             t = [0.0, 1.0, 0.0]
             tilt = UP_TILT.get(getattr(self, "model", None))
             if tilt:   # leaned forward / out to the right, in the model root's frame
-                R0 = br.rot(self.b.world_matrices(self._bpose(out, trans))[0])
+                R0 = br.rot(self.b.world(self._bpose(out, trans))[0])
                 f = [R0[k][2] for k in range(3)]
                 r = [-R0[k][0] for k in range(3)]
                 t = [t[k] + tilt[0] * f[k] + tilt[1] * r[k] for k in range(3)]
@@ -1129,7 +1170,7 @@ class _JointOrient:
         elif isinstance(ax, tuple) and ax[0] == "bow":
             # from the lower limb to the upper one, the limbs bent back to the archer (a battle
             # bow's limbs lie on its z, bent to -x)
-            mw = self.m.world_matrices(pose)
+            mw = self.m.world(pose)
             grip, up, low = (gmodel.mat_apply(mw[i], c) for i, c in ax[1:])
             t = [a - b for a, b in zip(up, low)]
             nw = [g - (a + b) / 2 for g, a, b in zip(grip, up, low)]
@@ -1142,7 +1183,7 @@ class _JointOrient:
         bp = self._bpose(out, trans)
         if holder not in bp and getattr(self, "aim_held", None):
             bp[holder] = self.aim_held   # the battle idle's grip
-        W = self.b.world_matrices(bp)
+        W = self.b.world(bp)
         B = br.mul(br.rot(W[hand]), br.tr(J))
         v = [B[k][2] for k in range(3)]
         if nw is not None:   # the blade in the map blade's plane: weapon x onto its normal
@@ -1778,7 +1819,7 @@ class PorRetarget(_JointOrient, br.Retarget):
 
     def _shield(self, out, trans):
         import numpy as np
-        W = self.b.world_matrices(self._bpose(out, trans))
+        W = self.b.world(self._bpose(out, trans))
         for s, lh, rel in self.shield:
             M = self._m4(W[lh]) @ rel
             par = self.b.nodes[s].parent
@@ -1796,8 +1837,8 @@ class PorRetarget(_JointOrient, br.Retarget):
         bp = self._bpose(out, trans)
         if self.neck_idle:
             bp.setdefault(neck, self.neck_idle)
-        W = self.b.world_matrices(bp)
-        P = [br.pos(m) for m in W]
+        W = self.b.world(bp)
+        P = Places(W)
         f = [P[lt][k] - P[lf][k] + P[rt_][k] - P[rf][k] for k in range(3)]
         f[1] = 0.0
         n = math.sqrt(f[0] ** 2 + f[2] ** 2)
@@ -1826,7 +1867,7 @@ class PorRetarget(_JointOrient, br.Retarget):
         bp = self._bpose(out, trans)
         if self.neck_idle:   # the neck's track is written here, not as a held one
             bp[neck] = self.neck_idle
-        W = self.b.world_matrices(bp)
+        W = self.b.world(bp)
         M = br.mul(br.rot(W[head]), br.tr(br.rot(self.bind[head])))
         f = [M[k][2] for k in range(3)]
         h = math.sqrt(f[0] ** 2 + f[2] ** 2)
@@ -1837,7 +1878,7 @@ class PorRetarget(_JointOrient, br.Retarget):
         if self.face and None not in self.trunk:
             # the body's forward: from the heels to the toes of both feet
             _, _, _, lf, lt, rf, rt_ = self.trunk
-            P = [br.pos(m) for m in W]
+            P = Places(W)
             g = [P[lt][0] - P[lf][0] + P[rt_][0] - P[rf][0], P[lt][2] - P[lf][2] + P[rt_][2] - P[rf][2]]
             if self.face == "ltoe" and not self.walk:
                 # standing: towards the left toe, from between the heels (Enzo, round 2:
@@ -1855,7 +1896,7 @@ class PorRetarget(_JointOrient, br.Retarget):
             # standing: the face straight at the left toe tip, down from the head (Enzo,
             # round 3: Ike looks down, not ahead)
             lt = self.trunk[4]
-            P = [br.pos(m) for m in W]
+            P = Places(W)
             d = [P[lt][k] - P[head][k] for k in range(3)]
             dl = math.sqrt(sum(c * c for c in d))
             if dl > 1e-6:
@@ -2916,7 +2957,7 @@ class MountRetarget(_JointOrient, br.Retarget):
             want = [br.pos(w[anchor])[r] + sum(D[r][k] * off[k] for k in range(3)) for r in range(3)]
             par = self.b.nodes[rh].parent
             if par >= 0:   # the parent's matrix itself (map_world gives a rigid node's pivot)
-                Wp = self.b.world_matrices(bp)[par]
+                Wp = self.b.world(bp)[par]
                 Rp, pp = br.rot(Wp), [Wp[k][3] for k in range(3)]
                 d = [want[k] - pp[k] for k in range(3)]
                 want = [sum(Rp[k][r] * d[k] for k in range(3)) for r in range(3)]
