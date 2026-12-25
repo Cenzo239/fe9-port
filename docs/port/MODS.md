@@ -589,7 +589,8 @@ priests and bishops, Mist as a cleric, all untransformed laguz, birds, dragons, 
 wyvern riders and Elincia, whose battle "run" is a single take-off. While a battle motion plays
 (marker byte 0xB1 in the header of the .ga file, `readPose`), the corrections made for the map
 pose are left out: lance arm, axe and lance grip turn, and the map model's shield, which would
-sit wrongly on the arm.
+sit wrongly on the arm. A unit that stands in the battle idle also walks and fights without that
+shield, though the fight's motions are the map's (`UnitState::battleStand`).
 
 What the builder changes in the motions for this: battle idles that stand turned away from the
 map model's stance are turned (`POI_TURN`: Volke), pegasi and wyverns beat their wings as in

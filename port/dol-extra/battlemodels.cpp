@@ -237,6 +237,7 @@ struct UnitState {
     Weapon sh;                    /* the map model's shield on the left hand (shield.cmp) */
     Weapon ax;                    /* the map model's axe on the right hand (mapaxe.cmp) */
     uint8_t mapTex[4] = {0, 0, 0, 0};   /* the map model's texture per army (record +0xC) */
+    bool battleStand = false;     /* stands in the battle idle, so without the map model's shield */
 };
 std::unordered_map<uint32_t, UnitState> gUnits;   /* unit (low 32 bits) -> state */
 
@@ -283,6 +284,8 @@ const Model* modelOf(void* unit, const std::string& aid, std::string* pidOut) {
 }
 }  // namespace
 
+static std::string battleMotion(const Model* m, const std::string& pick, int motion, unsigned suf);
+
 /* the unit's FE8Anim record -> the copy with the battle model folder (or rec unchanged) */
 extern "C" void* fe9_bm_record(void* unit, void* rec) {
     load();
@@ -311,6 +314,7 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     auto u = m->pick.find(pid);
     if (u == m->pick.end()) u = m->pick.find("*");
     const std::string pick = u != m->pick.end() ? u->second : "mmm";
+    us.battleStand = !battleMotion(m, pick, 0, ((const uint8_t*)rec)[8]).empty();
     char key[160];
     snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d|%s", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3], pick.c_str());
     auto c = gCopies.find(key);
@@ -1086,8 +1090,10 @@ void shieldDraw(UnitState& us, void* unit) {
     static int on = -1;
     if (on < 0) on = fe9_setting_bool("map.battle_models_shields", 1);
     /* the map model's shield belongs to the map's arm: in the battle pose it stood across the
-       horse's head (Titania); the battle scene shows these models without one */
-    if (!on || gBattlePose) return;
+       horse's head (Titania); the battle scene shows these models without one. A unit that
+       stands without it fights without it too, though the fight's motions are the map's (it
+       popped up for the blow, Enzo) */
+    if (!on || gBattlePose || us.battleStand) return;
     if (us.sh.item && us.sh.unitPack != rd32(unit, 0x164)) us.sh = Weapon();
     if (!us.sh.item) shieldLoad(us, unit);
     mapPartDraw(us, unit, us.sh);
