@@ -376,7 +376,8 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
         if (trace()) fprintf(stderr, "fe9: bm motion %d%s -> %s (battle)\n", motion, kSuffix[suf < 8 ? suf : 0], buf);
         return buf;
     }
-    static const char* const kMapName[17] = {"wait", "move", 0, 0, 0, 0, 0, 0, "ready", 0, 0, 0, 0, 0, 0, "move2", "event"};
+    static const char* const kMapName[17] = {"wait", "move", "atk1", "atk2", "crit", "rod", "tackle", "escape", "ready",
+        "damage", 0, "dead", "magic1", "magic2", "crit2", "move2", "event"};   /* the fighting ones: transformed laguz only */
     static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
     auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
     if (kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {

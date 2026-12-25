@@ -22,6 +22,7 @@ copied into this repository (battle_retarget.py here, the formats in tools/forma
 import math
 import os
 import re
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,9 @@ WEAPON = re.compile(r"^_(sw|ax|ha|sp|ja|bw|kn|ex)1_$")
 FACE = re.compile(r"^(face|head)", re.I)
 # map motions played from the retarget; the others stay battle motions (fn_8004AFD4 hook)
 RETARGET = ("wait", "move", "move2", "ready", "event")
+# transformed laguz also fight on the map as their map models do (Enzo 2026-12-25: the battle
+# scene's leaps are far too wild there)
+FIGHT = ("atk1", "atk2", "crit", "crit2", "rod", "tackle", "escape", "damage", "dead", "magic1", "magic2")
 
 
 def leaf(name):
@@ -2305,6 +2309,24 @@ def map_shield(ms, mpk, bscene, anims, mdir, model=None, mounted=False, part=Non
     return packs
 
 
+def with_events(src, ga):
+    """ga with the event block (hits, sounds) of the map motion src. Only that one: the other
+    slots name nodes and materials of the map model"""
+    slots, = struct.unpack_from(">I", src, 0)
+    block = struct.unpack_from(">I", src, slots)[0] if slots and not src[8] else 0
+    if not block:
+        return ga
+    count, = struct.unpack_from(">H", src, block)
+    end = 8 + 2 * count
+    for off in struct.unpack_from(">%dH" % count, src, block + 8):
+        end = max(end, off + 4 + 2 * struct.unpack_from(">H", src, block + off + 2)[0])
+    out = bytearray(ga) + b"\0" * (-len(ga) % 32)
+    at = len(out)
+    struct.pack_into(">I", out, 0, at)
+    out += struct.pack(">I", at + 0x28) + bytes(0x24) + src[block:block + end]
+    return bytes(out + b"\0" * (-len(out) % 32))
+
+
 def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body=None, model=None, want=None):
     """{motion file name: .ga bytes} of the map folder's stand / walk motions for this battle
     skeleton, or ({}, reason). laguz: "beast" / "bird" / "dragon" for a transformed laguz battle
@@ -2364,7 +2386,7 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             min_joints -= 2 if hold.get("lhand") else 1   # head (and left hand) held from the battle idle
     if len(rt.pairs) < min_joints:
         return {}, "%d joints mapped" % len(rt.pairs)
-    motions = {n: raw for n, raw in map_motions(files, folder).items() if n.split("_")[0] in RETARGET}
+    motions = {n: raw for n, raw in map_motions(files, folder).items() if n.split("_")[0] in RETARGET + (FIGHT if laguz else ())}
     if not motions:
         return {}, "no map motions"
     keep = set(motions) if want is None else {n for n in motions if want(n)}
@@ -2459,6 +2481,8 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             elif model in HAND_PROP:
                 rt.beat = lambda tr, per: hand_prop(rt, bscene, base, model, tr, per)
             data = br.retarget_anim(rt, anim, name.startswith("move"))
+            if name.split("_")[0] in FIGHT:
+                data = with_events(raw, data)
             gmodel.GAnim(data)
             out[name] = data
     if model in SHIELD_FROM_MAP and not kind or model in SHIELD_FROM_MAP and kind == "mounted":

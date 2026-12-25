@@ -434,7 +434,7 @@ def build_folder(job):
         got, why = retarget_map.retarget_folder(
             files, f, retarget_map.gmodel.GScene(graw), retarget_map.battle_base(files, m),
             laguz=kind if kind in ("beast", "bird", "dragon") else None, body=gs, model=m,
-            want=None if want is None else lambda n: motion_key(n) in want)
+            want=None if want is None else lambda n: n.split("_")[0] in retarget_map.FIGHT or motion_key(n) in want)
     except Exception as e:  # noqa: BLE001
         got, why = {}, "failed: %s" % e
         retarget_map.retarget_folder.hscale = 0.0
