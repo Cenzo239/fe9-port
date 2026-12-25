@@ -329,10 +329,10 @@ ARM_IDLE = {"thm1": (("Left",), "mirror"), "thm2": (("Left",), "mirror"),
 # seine arme nicht"): how far, 1 = as far as the opposite foot
 ARM_SWING = {"mgse": float(os.environ.get("BM_SWING_MGSE", "0.9"))}
 # wings beat as in the battle idle, one beat per cycle of the map motion (Enzo 2026-12-25: the
-# pegasi's and the human bird laguz's wings stood still, the wyverns' folded through their body
+# pegasi's wings stood still, the wyverns' folded through their body
 # in the walk). model: motions whose wings are replaced
 WING_BEAT = {**{m: ("wait", "move") for m in ("pek1", "fak1", "fak2", "elin")},
-             **{m: ("move",) for m in ("haw2", "haw3", "naes", "drk1", "drk2", "drm1", "drm2")}}
+             **{m: ("move",) for m in ("drk1", "drk2", "drm1", "drm2")}}
 
 
 def wing_beat(rt, bscene, base, anim, trans):
@@ -403,37 +403,76 @@ def hand_prop(rt, bscene, base, model, trans, per):
     return {part: (0x30, ch)}
 
 
-# parts of the battle run's cloth that hang down more (Enzo 2026-12-25: Soren's right sleeve
-# stood out behind him while he ran): joints, how much of the lean is cut
-RUN_HANG = {"sase": (r"^r_cloth_0", float(os.environ.get("BM_SLEEVE", "0.7")))}
+# arms of the battle run (Enzo 2026-12-25). In the casters' runs only the left arm swings, the
+# right one holds the book still. "mirror": the right arm and sleeve swing like the left ones
+# half a cycle later (Soren's right sleeve stood out stiffly). A number: the left arm swings
+# only that much around the right arm's (mirrored) pose, because its elbow and hand came
+# through the back of the cape (the sages)
+RUN_ARMS = {"sase": "mirror",
+            **{m: float(os.environ.get("BM_SAGE_ARM", "0.1")) for m in ("sam1", "sam2", "sam3")}}
+
+SAGE_FORE = 0.6
 
 
-def hang_run(ga, bscene, model):
-    """a battle run with the RUN_HANG joints turned toward straight down in every frame"""
-    pat, k = RUN_HANG[model]
+def run_arms(ga, bscene, model):
+    """a battle run with the arms changed as RUN_ARMS says"""
+    import numpy as np
+    how = RUN_ARMS[model]
     anim = gmodel.GAnim(ga)
     if anim.events:
         raise ValueError("a run with events")
-    kids = {n.parent: n.index for n in reversed(bscene.nodes)}
-    todo = [(n.index, kids[n.index]) for n in bscene.nodes if re.search(pat, n.name) and n.index in kids]
-    nrm = lambda v: [x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v]
-    poses = []
-    for f in range(anim.start_frame, anim.end_frame + 1):
-        p = anim.sample(f)
-        for j, c in todo:
-            W = bscene.world_matrices(p)
-            d = nrm([x - y for x, y in zip(br.pos(W[c]), br.pos(W[j]))])
-            t = nrm([d[0] * (1 - k), min(d[1], -0.6), d[2] * (1 - k)])
-            ax = [d[1] * t[2] - d[2] * t[1], d[2] * t[0] - d[0] * t[2], d[0] * t[1] - d[1] * t[0]]
-            sn = math.sqrt(sum(x * x for x in ax))
-            if sn < 1e-6:
-                continue
-            Q = gmodel_axis_angle([x / sn for x in ax], math.atan2(sn, sum(x * y for x, y in zip(d, t))))
-            e = br.euler_xyz(br.mul(br.tr(br.rot(W[bscene.nodes[j].parent])), br.mul(Q, br.rot(W[j]))))
+    ix = {n.name: n.index for n in bscene.nodes}
+    arm = ["%sShoulder", "%sArm", "%sForeArm", "%sHand"]
+    pairs = [(ix[k % "Left"], ix[k % "Right"]) for k in arm]
+    if how == "mirror":   # the sleeve: l_cloth_01.., r_cloth_01..
+        pairs += [(ix[n], ix["r" + n[1:]]) for n in sorted(ix) if re.match(r"l_cloth_\d", n)]
+    chest = bscene.nodes[pairs[0][0]].parent
+    rot = lambda m: np.array(br.rot(m), float)
+    def ortho(m):
+        u, _, v = np.linalg.svd(m)
+        return u @ v
+    S = np.diag([-1.0, 1.0, 1.0])
+    bind = [ortho(rot(m)) for m in bscene.world_matrices()]
+    n = anim.end_frame - anim.start_frame
+    poses = [anim.sample(f) for f in range(anim.start_frame, anim.end_frame + 1)]
+    worlds = [bscene.world_matrices(p) for p in poses]
+    # a joint's own orientation (the sleeve's have one), which its rotation comes on top of
+    orient = {}
+    for j in {j for pr in pairs for j in pr}:
+        v = list(bscene.nodes[j].values)
+        v[3:6] = [0.0, 0.0, 0.0]
+        orient[j] = ortho(rot(bscene.nodes[j].local_matrix(v, 0x10)))
+    # turn of a joint away from the bind pose, seen from the chest
+    def turn(f, j):
+        C = ortho(rot(worlds[f][chest])) @ bind[chest].T
+        return C.T @ ortho(rot(worlds[f][j])) @ bind[j].T
+    def part(A, B, k):   # from A to B
+        D = A.T @ B
+        c = max(-1.0, min(1.0, (np.trace(D) - 1) / 2))
+        w = math.acos(c)
+        if w < 1e-6:
+            return B
+        K = (D - D.T) / (2 * math.sin(w))
+        return A @ (np.eye(3) + math.sin(k * w) * K + (1 - math.cos(k * w)) * (K @ K))
+    new = []
+    for f in range(n + 1):
+        C = ortho(rot(worlds[f][chest])) @ bind[chest].T
+        out = {}
+        for l, r in pairs:
+            if how == "mirror":
+                out[r] = C @ S @ turn((f + n // 2) % n, l) @ S @ bind[r]
+            else:   # back: hardly, forward: more
+                k = how + SAGE_FORE * max(0.0, min(1.0, (worlds[f][pairs[3][0]][2][3] - worlds[f][chest][2][3]) * 0.5 + 0.5))
+                out[l] = C @ part(S @ turn(f, r) @ S, turn(f, l), k) @ bind[l]
+        new.append(out)
+    for f, (p, out) in enumerate(zip(poses, new)):
+        for j, R in out.items():
+            par = bscene.nodes[j].parent
+            Rp = out[par] if par in out else ortho(rot(worlds[f][par]))
+            e = br.euler_xyz((orient[j].T @ Rp.T @ R).tolist())
             q = p.setdefault(j, {"flags": 0, "values": {}})
             q["flags"] |= 0x10
             q["values"].update({3: e[0], 4: e[1], 5: e[2]})
-        poses.append(p)
     tracks = []
     for j in sorted(poses[0]):
         ch = {c: [p[j]["values"][c] for p in poses] for c in poses[0][j]["values"]}
@@ -1510,28 +1549,35 @@ LHAND_ROLL = {"neps": float(_lr) if _lr else 0.0}
 SHIELDS = re.compile(r"^(tate|shield|sheld|bw\d|BW\d)", re.I)
 
 
-# winged laguz in human form (Reyson, Leanne, Tibarn): the battle model's wings take the map
+# winged laguz in human form (Reyson, Leanne, Tibarn; Ulki, Janaff, Naesala since 2026-12-25: their
+# wings stood still in the walk, and the battle idle's beat was swept forward on the lying body): the battle model's wings take the map
 # model's wing chain (round 6, Enzo: "Flügel fixen": held in the battle idle they wrapped round
 # the body, the map model spreads them)
-HUMAN_WINGS = {"rieu", "lear", "tiba"}
+HUMAN_WINGS = {"rieu", "lear", "tiba", "haw2", "haw3", "naes"}
+# map wing chains (left, right) with names of their own, three joints for the battle wing's outer
+# bones: bird_fath (Tibarn), bird_crne (Naesala), bird_share (Ulki, Janaff)
+WING_CHAINS = ((("joint12", "joint13", "joint14"), ("joint15", "joint16", "joint17"), "joint11", "bird_fath"),
+               (("joint21", "joint22", "joint23"), ("joint25", "joint26", "joint27"), "joint20", "bird_crne"),
+               (("Wing_L_J1", "Wing_L_J3", "Wing_L_J4"), ("Wing_R_J1", "Wing_R_J3", "Wing_R_J4"), "Wing_J0", "bird_share"))
 
 
-def human_wing_joints(mscene, bscene):
+def human_wing_joints(mscene, bscene, model):
     mn = {n.name for n in mscene.nodes}
     bn = {n.name for n in bscene.nodes}
+    by = {n.index: n.name for n in mscene.nodes}
+    parent = {n.name: by.get(n.parent) for n in mscene.nodes}
     js = []
     for S, s in (("L", "l"), ("R", "r")):
-        chain = next((c for c in (["%s_wing%d" % (S, k) for k in (1, 2, 3, 4)],
-                                  ["Wing_%s_J%d" % (S, k) for k in (1, 2, 3, 4)]) if all(x in mn for x in c)), None)
-        bc = ["%s_wing_bone_01" % s, "%s_wing_bone_02" % s, "%s_wing_bone_03" % s, "%s_feather_04" % s]
-        if not chain and all(x in mn for x in ("joint11", "joint12", "joint15")):
-            # Tibarn's map model (bird_fath): unnamed wing chains joint12-14 (left, +x) and
-            # joint15-17 below joint11; three joints for the battle wing's outer bones
-            m3 = ["joint%d" % k for k in ((12, 13, 14) if S == "L" else (15, 16, 17))]
+        own = next((c for c in WING_CHAINS if (c[3] != "bird_share" or model in ("haw2", "haw3", "naes")) and all(parent.get(c[i][0]) == c[2] and set(c[i]) <= mn for i in (0, 1))), None)
+        if own:
+            m3 = own[0 if S == "L" else 1]
             b3 = ["%s_wing_bone_03" % s, "%s_feather_04" % s, "%s_feather_04_tip" % s]
             if all(x in bn for x in b3):
                 js += [(m3[0], b3[0], m3[1], b3[1]), (m3[1], b3[1], m3[2], b3[2]), (m3[2], b3[2], "@" + m3[1], None)]
             continue
+        chain = next((c for c in (["%s_wing%d" % (S, k) for k in (1, 2, 3, 4)],
+                                  ["Wing_%s_J%d" % (S, k) for k in (1, 2, 3, 4)]) if all(x in mn for x in c)), None)
+        bc = ["%s_wing_bone_01" % s, "%s_wing_bone_02" % s, "%s_wing_bone_03" % s, "%s_feather_04" % s]
         if not chain or not all(x in bn for x in bc):
             continue
         for k in range(3):
@@ -1546,7 +1592,7 @@ class PorRetarget(_JointOrient, br.Retarget):
         br.canonical_names = por_names
         joints = joints_for(bscene)
         if model in HUMAN_WINGS:
-            wj = human_wing_joints(mscene, bscene)
+            wj = human_wing_joints(mscene, bscene, model)
             if wj:
                 raw = {x for j in wj for x in (j[0], j[2]) if x}
                 br.canonical_names = lambda sc: dict(por_names(sc), **{n.name: n.index for n in sc.nodes if n.name in raw})

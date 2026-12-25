@@ -74,7 +74,7 @@ SIZE_FIX = {"kni1": 1.05, "pal1": 1.14, "amr1": 1.07, "gen1": 1.22, "bet1": 1.40
 # one person's size on top of the model's (Z lines; gallery round 5, Enzo: Brom and Muarim
 # smaller than their map models; amr2 / gen2 are Brom's own, bet1 is shared with enemy tigers)
 # a model's weapon size (W lines; round 5: Alondite down to the ground, Titania's axe)
-WEAPON_SIZE = {"geb1": 1.4, "timt": 1.3, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant bigger (round 10: not smaller again)
+WEAPON_SIZE = {"geb1": 1.6, "timt": 1.3, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant bigger (round 10: not smaller again)
                "war1": 1.0, "brm1": 1.0}   # round 17: 1.4 for the axe at the map grip; the battle run went into the ground with it (Enzo 2026-12-25)
 # per item type (0 sword, 1 lance, 2 axe, 3 bow): Kieran's axe as big as Titania's (round 10),
 # the other paladins of his model keep their lances
@@ -268,7 +268,7 @@ SLOW = {"timt": 50, "pal1": 49, "pal3": 30, "pal2": 28, "kni2": 13, "fak1": 13, 
 
 # battle idles that stand turned to the side, turned back to the front on the map (degrees about
 # the vertical axis; Enzo 2026-12-25)
-POI_TURN = {m: -45.0 for m in ("asm1", "sam1", "sam2", "sam3", "saf1", "saf2", "nasr", "mgm1")}
+POI_TURN = {m: -45.0 for m in ("asm1", "sam1", "sam2", "sam3")}   # not saf1 saf2 nasr mgm1: they stand like the map model as they are
 
 
 def turn_motion(ga, node, deg):
@@ -308,9 +308,9 @@ def build_model(job):
     gname = im["gname"]
     dst = os.path.join(out, "files", "ymu", "bm_" + m)
     os.makedirs(dst, exist_ok=True)
-    if retarget_map and m in retarget_map.RUN_HANG:
+    if retarget_map and m in retarget_map.RUN_ARMS:
         sc = retarget_map.gmodel.GScene(graw)
-        motions = {n: retarget_map.hang_run(d, sc, m) if n in im["runs"] else d for n, d in motions.items()}
+        motions = {n: retarget_map.run_arms(d, sc, m) if n in im["runs"] else d for n, d in motions.items()}
     if retarget_map and m in POI_TURN:
         sc = retarget_map.gmodel.GScene(graw)
         root = next(n.index for n in sc.nodes if n.name == "Reference")

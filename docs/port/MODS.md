@@ -564,12 +564,15 @@ wyvern riders and Elincia, whose battle "run" is a single take-off. While a batt
 pose are left out: lance arm, axe and lance grip turn, and the map model's shield, which would
 sit wrongly on the arm.
 
-What the builder changes in the motions for this: battle idles that stand turned to the side are
-turned to the front (`POI_TURN`: Volke, sages, mages, Nasir), pegasi, wyverns and the hawk and
-raven laguz in human form beat their wings as in the battle idle (`WING_BEAT`), Soren's arms swing
-in the walk (`ARM_SWING`) and his right sleeve hangs in the run (`RUN_HANG`), Rhys' staff stays in
-his hand (`HAND_PROP`), Oliver takes shorter steps and his cape is not lifted (`STRIDE`,
-`CAPE_TUNE`, `SKIRT_TUNE`).
+What the builder changes in the motions for this: battle idles that stand turned away from the
+map model's stance are turned (`POI_TURN`: Volke and the sages; not Ilyana, Calill, Nasir and the
+mages, whose idle already stands like their map model), pegasi and wyverns beat their wings as in
+the battle idle (`WING_BEAT`), the hawk and raven laguz in human form take the map model's wing
+beat like Tibarn (`HUMAN_WINGS`, `WING_CHAINS`), Soren's arms swing in the mage's walk
+(`ARM_SWING`), in his run as a sage the right arm and sleeve swing like the left ones half a cycle
+later, and the other sages' left arm swings back less, because it came through the cape
+(`RUN_ARMS`), Rhys' staff stays in his hand (`HAND_PROP`), Oliver takes shorter steps and his cape
+is not lifted (`STRIDE`, `CAPE_TUNE`, `SKIRT_TUNE`).
 
 **Model gallery** (test aid, 2026-12-18): every playable unit in all its versions (join
 class, promotion, transformed laguz) with a standard weapon, from 8 sides, standing and
