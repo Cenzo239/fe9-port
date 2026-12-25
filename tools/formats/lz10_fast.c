@@ -39,3 +39,35 @@ long lz10c(const unsigned char* d, size_t n, unsigned char* out){
     }
     out[fo]=f; }
   free(head); free(prev); return (long)o; }
+
+/* font_trace.py blur(): the same sums in the same order as its numpy version, so the same bits.
+   No fused multiply-add: numpy rounds after the multiplication. a: h x w floats; k: r + 1 weights,
+   the centre last; tmp: w + 2r floats; mid, out: h x w. */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#elif defined(__GNUC__)
+#pragma GCC optimize("fp-contract=off")
+#endif
+/* o[x] = c[x] * k[r] + sum over i of k[i] * (P(i)[x] + Q(i)[x]); BLK sums at a time stay in registers */
+#define BLK 32
+#define WSUM(o, c, P, Q) do{ long x=0; \
+    for(;x+BLK<=w;x+=BLK){ float t[BLK]; const float* e=(c)+x; \
+      for(int j=0;j<BLK;j++) t[j]=k[r]*e[j]; \
+      for(long i=0;i<r;i++){ const float *p=(P)+x, *q=(Q)+x; float g=k[i]; \
+        for(int j=0;j<BLK;j++){ float u=p[j]+q[j]; float m=g*u; t[j]=t[j]+m; } } \
+      memcpy((o)+x,t,sizeof t); } \
+    for(;x<w;x++){ float t=k[r]*(c)[x]; \
+      for(long i=0;i<r;i++){ float u=(P)[x]+(Q)[x]; float m=k[i]*u; t=t+m; } \
+      (o)[x]=t; } }while(0)
+void fe9_blur(const float* a, long h, long w, const float* k, long r, float* tmp, float* mid, float* out){
+  #define ROW(j) (a+w*((j)<0?0:(j)>=h?h-1:(j)))
+  for(long y=0;y<h;y++)                                /* down the columns, edge rows repeated */
+    WSUM(mid+w*y, ROW(y), ROW(y-r+i), ROW(y+r-i));
+  #undef ROW
+  for(long y=0;y<h;y++){                               /* along the rows */
+    const float* b=mid+w*y;
+    for(long x=0;x<r;x++){ tmp[x]=b[0]; tmp[r+w+x]=b[w-1]; }
+    memcpy(tmp+r,b,(size_t)w*sizeof(float));
+    WSUM(out+w*y, tmp+r, tmp+i, tmp+2*r-i);
+  }
+}

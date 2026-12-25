@@ -36,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "formats"))
 sys.path.insert(0, HERE)
 from font import Font  # noqa: E402
-from lz10 import load  # noqa: E402
+from lz10 import _fast_lib, load  # noqa: E402
 from texkeys import xxh64  # noqa: E402
 
 S = 16         # sub-pixels per pixel, both axes
@@ -51,6 +51,13 @@ def blur(a, sigma):
     r = max(1, int(np.ceil(2.6 * sigma)))
     k = np.exp(-np.arange(-r, r + 1) ** 2 / (2.0 * sigma * sigma))
     k = (k / k.sum()).astype("f4")
+    lib = _fast_lib()
+    if lib and hasattr(lib, "fe9_blur") and a.dtype == np.float32 and a.flags.c_contiguous:
+        # the C helper: the same bits as below, about ten times as fast
+        h, w = a.shape
+        half, tmp, mid, out = k[:r + 1].copy(), np.empty(w + 2 * r, "f4"), np.empty((h, w), "f4"), np.empty((h, w), "f4")
+        lib.fe9_blur(a.ctypes.data, h, w, half.ctypes.data, r, tmp.ctypes.data, mid.ctypes.data, out.ctypes.data)
+        return out
     for ax in (0, 1):
         n = a.shape[ax]
         p = np.pad(a, [(r, r) if i == ax else (0, 0) for i in (0, 1)], mode="edge")

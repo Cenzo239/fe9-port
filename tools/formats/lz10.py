@@ -36,6 +36,10 @@ def _fast_lib():
             lib.lz10.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t]
             lib.lz10c.restype = ctypes.c_long
             lib.lz10c.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p]
+            if hasattr(lib, "fe9_blur"):   # font_trace.py
+                lib.fe9_blur.restype = None
+                lib.fe9_blur.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_void_p,
+                                         ctypes.c_long] + [ctypes.c_void_p] * 3
             _fast = lib
         except Exception:  # noqa: BLE001
             _fast = False

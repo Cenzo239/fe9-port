@@ -53,6 +53,14 @@ build_all.py runs the three steps at the same time, each in its own folder below
 and moves a mod in place when it is complete. build_battle_models.py treats every map folder of a
 model as work of its own, the slow ones first (`SLOW`, only the order), and puts the parts together
 in a fixed order: the mods do not depend on the number of cores or on which part is ready first.
+The fonts of the sharp font are made side by side too. The blur in font_trace.py runs in the C helper
+(`fe9_blur` in lz10_fast.c, the same bits as its numpy version, which is used when the helper is
+missing). Only the disc files a step names in `STEPS` are read: a step that needs another one has to
+add it there.
+
+The button glyphs in the package are ready-made and free (CC0). The finished icon sheet is not: it is
+the game's own `window/icon.tpl` with its weapons and items, so it is put together on the player's
+computer.
 
 ## First start
 

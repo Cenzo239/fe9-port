@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -44,10 +45,12 @@ import lz10  # noqa: E402
 import texkeys  # noqa: E402
 
 PY = sys.executable
+# step: (mod folder, title, the disc files it reads)
 STEPS = {
     'font': ('sharp-font', 'Sharp font', ['Fonts/', 'system.cmp']),
-    'icons': ('button-icons', 'Controller button icons', ['window/']),
-    'battle': ('battle-models', 'Battle models on the map', None),   # None: the whole disc
+    'icons': ('button-icons', 'Controller button icons', ['window/icon.tpl', 'window/ctrlinfo.tpl']),
+    'battle': ('battle-models', 'Battle models on the map',
+               ['zu/', 'ymu/', 'zdbx.cmp', 'FE8Data.bin', 'FE8Anim.bin']),
 }
 FONT_DEFAULTS = {
     'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc'),
@@ -151,12 +154,14 @@ def build_font(files, out, a):
         raise RuntimeError('no vector fonts for the sharp font (--latin / --jp)')
     fb = os.path.join(HERE, 'font_build.py')
     jobs = [('Fonts/talk.gcf', [])] + [('Fonts/' + f, ['--keep-advance']) for f in ('alpha.gcf', 'bigkana.gcf', 'system.cms')]
-    for k, (f, extra) in enumerate(jobs):
-        say('PROGRESS font %d %d' % (k, len(jobs) + 2))
-        run('font', [fb, os.path.join(files, f), out, jp, '--latin', latin, '--scale', '4'] + extra)
-    say('PROGRESS font %d %d' % (len(jobs), len(jobs) + 2))
-    run('font', [os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts', 'fe_font.gcf'), out])
-    say('PROGRESS font %d %d' % (len(jobs) + 1, len(jobs) + 2))
+    scripts = [[fb, os.path.join(files, f), out, jp, '--latin', latin, '--scale', '4'] + extra for f, extra in jobs]
+    scripts.append([os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts', 'fe_font.gcf'), out])
+    # the fonts at the same time, each writes its own files; then the pack that holds some of them
+    say('PROGRESS font 0 %d' % (len(scripts) + 1))
+    with ThreadPoolExecutor(len(scripts)) as ex:
+        for k, r in enumerate(as_completed([ex.submit(run, 'font', x) for x in scripts])):
+            r.result()
+            say('PROGRESS font %d %d' % (k + 1, len(scripts) + 1))
     run('font', [os.path.join(HERE, 'pack_replace.py'), os.path.join(files, 'system.cmp'),
                  os.path.join(out, 'files', 'system.cmp')] +
         ['Fonts/%s=%s' % (f, os.path.join(out, 'files', 'Fonts', f)) for f in ('talk.gcf', 'alpha.gcf', 'bigkana.gcf')])
@@ -170,11 +175,11 @@ def build_icons(files, out, a, work):
         raise RuntimeError('no button glyphs (--glyphs)')
     keys = os.path.join(work, 'texkeys.tsv')
     say('PROGRESS icons 0 3')
-    run('icons', [os.path.join(HERE, 'texkeys.py'), '--files', files, keys, 'window/'])
+    run('icons', [os.path.join(HERE, 'texkeys.py'), '--files', files, keys] + STEPS['icons'][2])
     # the two sheets the builder reads, decoded
     say('PROGRESS icons 1 3')
     src = os.path.join(work, 'src')
-    run('icons', [os.path.join(HERE, 'decode_tpls.py'), files, src, 'window/icon.tpl', 'window/ctrlinfo.tpl'])
+    run('icons', [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2])
     say('PROGRESS icons 2 3')
     run('icons', [os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,
                   '--keys', keys, '--src', src, '--out', out] +
@@ -247,13 +252,8 @@ def main():
     try:
         # the disc files the steps need, once
         files = os.path.join(work, 'files')
-        prefixes = []
-        whole = any(STEPS[s][2] is None for s in steps)
-        if not whole:
-            for s in steps:
-                prefixes += STEPS[s][2]
         say('STEP disc Reading your disc')
-        gcdisc.extract(a.disc, files, [] if whole else prefixes,
+        gcdisc.extract(a.disc, files, [p for s in steps for p in STEPS[s][2]],
                        lambda k, n: say('PROGRESS disc %d %d' % (k, n)))
         say('OK disc')
         # the C helpers once before the steps share them (a checkout compiles them on first use)
