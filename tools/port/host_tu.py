@@ -932,7 +932,8 @@ def process(src, raw, early_vconv=None):
         _sp = _ilu.spec_from_file_location("retthis", os.path.join(os.path.dirname(os.path.abspath(__file__)), "retthis.py"))
         retthis = _ilu.module_from_spec(_sp)
         _sp.loader.exec_module(retthis)
-        lines[:] = retthis.apply(lines, src, lang, fixes, report, compile_tu, raw)
+        lines[:] = retthis.apply(lines, src, lang, fixes, report, compile_tu, raw,
+                              pc_view("\n".join(lines)).split("\n"))
     if not raw and ok and not os.environ.get("HTU_NO_PTRSUB"):
         # monkey: `((void **)p)[i]` on game memory: 32-bit slots (tools/port/ptrsub.py)
         import importlib.util as _ilu

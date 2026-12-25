@@ -160,14 +160,18 @@ def params_of(ps):
     return names
 
 
-def apply(lines, src, lang, fixes, report, compile_tu, raw=False):
+def apply(lines, src, lang, fixes, report, compile_tu, raw=False, view=None):
     if lang != 'c++' or os.environ.get('HTU_NO_RETTHIS'):
         return lines
     S = the_set()
     if not S:
         return lines
+    # view: the lines with the dead branch of `#if TARGET_PC` blanked (host_tu.pc_view); a definition
+    # with two heads (`#if TARGET_PC` s32, `#else` s8: fn_800381EC) otherwise got a wrapper for each,
+    # and the extern "C" one was the dead s8 one
+    view = view if view and len(view) == len(lines) else lines
     edits = []
-    for i, l in enumerate(lines):
+    for i, l in enumerate(view):
         m = DEF_RX.match(l)
         if not m or m.group(3) not in S:
             continue
@@ -176,8 +180,8 @@ def apply(lines, src, lang, fixes, report, compile_tu, raw=False):
             continue
         # the closing brace of the definition
         d, end = 0, None
-        for k in range(i, len(lines)):
-            s = lines[k]
+        for k in range(i, len(view)):
+            s = view[k]
             st = s.find('{') if k == i else 0
             for c in s[st:] if k == i else s:
                 if c == '{':
