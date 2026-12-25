@@ -576,7 +576,8 @@ facing (tiles per frame, then from the start again), `bmhud 0` hides the 2D wind
 PATH` writes a cut-out that follows the unit, `bmscale` draws them bigger
 (the sheets: 2, mounted 1.6, birds / tigers / wyverns 1.5, dragons 1). Each page gets its own
 background shot (the empty page) and the sheet cuts the model out by the difference to it.
-The real unit records are changed: never save after `bmpage`. Run: Ch.2 suspend (natural
+A fourth value on an `E` line sets the army (0 player, 1 enemy, 2 neutral, 3 ally): textures and
+ring as that side has them. The real unit records are changed: never save after `bmpage`. Run: Ch.2 suspend (natural
 ch02_t6_suspend), Resume, `cursor 14 22`, `bmshift 2.5 0.6`, 1920x1440 offscreen; 78
 versions in two parallel instances take about 6 minutes. Screenshots and sheets are game
 graphics: keep them out of the repository.

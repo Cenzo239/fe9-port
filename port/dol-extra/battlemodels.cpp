@@ -1318,8 +1318,9 @@ extern "C" void fe9_bm_ui_end(void* actor) {
 /* ---- model gallery (test aid; docs/port/MODS.md "Model gallery") ----
    FE9_BM_GALLERY=<file> lists pages of unit versions:
      P <name>                          a new page
-     E <PID> <JID> <IID|-> [label]     a version: person, class (a transformed laguz: the
-                                       transformed class), equipped item
+     E <PID> <JID> <IID|-> [army]      a version: person, class (a transformed laguz: the
+                                       transformed class), equipped item; army 0 player (default),
+                                       1 enemy, 2 neutral, 3 ally: its textures and ring
    FE9_PAD_CTL commands (on a map, player phase):
      bmpage N     the first player units on the map become page N's versions (person, class,
                   item in slot 1 equipped; the unit model is reloaded) and stand in a row at
@@ -1330,7 +1331,7 @@ extern "C" void fe9_bm_ui_end(void* actor) {
      bmshift DX DY  move the row (tiles from the map cursor)
      bmscale F    the page's models F times their size (to look closer) */
 namespace {
-struct GalEntry { std::string pid, jid, iid; };
+struct GalEntry { std::string pid, jid, iid; int army = 0; };
 std::vector<std::vector<GalEntry>> gGal;
 bool gGalLoaded;
 int gGalPage = -1;
@@ -1365,11 +1366,15 @@ void galLoad() {
         else if (tag == "E" && !gGal.empty()) {
             GalEntry e;
             ss >> e.pid >> e.jid >> e.iid;
+            if (!(ss >> e.army) || e.army < 0 || e.army > 3) e.army = 0;
             gGal.back().push_back(e);
         }
     }
     fprintf(stderr, "fe9: bm gallery: %zu pages from %s\n", gGal.size(), p);
 }
+
+/* the army records (0xC each, the side at +8) that unit +0x190 points at */
+uint32_t galArmy(int army) { return 0x802CA264u + (uint32_t)army * 0xC; }
 
 uint8_t* galUnit(int i) { return (uint8_t*)fe9_win + 0x802B14E4u + (uint32_t)i * 0x280; }
 
@@ -1415,6 +1420,7 @@ void galPage(int n) {
     galLoad();
     if (n < 0 || n >= (int)gGal.size()) { fprintf(stderr, "fe9: bm gallery: no page %d\n", n); return; }
     const auto& pg = gGal[n];
+    for (uint8_t* u : gGalPtrs) wr32(u, 0x190, galArmy(0));   /* player units again */
     gGalUnit.clear();
     gGalItem.clear();
     gGalPtrs.clear();
@@ -1444,6 +1450,7 @@ void galPage(int n) {
         }
         wr32(u, 0x188, fe9_c32(ps));
         wr32(u, 0x18C, fe9_c32(jb));
+        wr32(u, 0x190, galArmy(e.army));
         u[3] &= (uint8_t)~4;
         wr32(u, 0x1A0, rd32(u, 0x1A0) & ~1u);   /* not greyed out (moved) */
         for (int s = 0; s < 4; s++) u[0x1CC + s * 8 + 5] &= 0x7F;
@@ -1456,7 +1463,7 @@ void galPage(int n) {
         gGalUnit[key] = k;
         gGalItem[key] = it;
         gGalPtrs.push_back(u);
-        fprintf(stderr, "fe9: bm gallery: page %d #%d %s %s %s on unit %d\n", n, k, e.pid.c_str(), e.jid.c_str(), e.iid.c_str(), i + 1);
+        fprintf(stderr, "fe9: bm gallery: page %d #%d %s %s %s army %d on unit %d (record %08x)\n", n, k, e.pid.c_str(), e.jid.c_str(), e.iid.c_str(), e.army, i + 1, fac);
         k++;
     }
     if (k < (int)pg.size()) fprintf(stderr, "fe9: bm gallery: only %d of %zu versions placed (too few player units)\n", k, pg.size());
