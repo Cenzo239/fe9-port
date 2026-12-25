@@ -604,7 +604,7 @@ CAPE_HANG["nasr"] = ((r"cloak", float(os.environ.get("BM_NASR_K", "0.6"))),)   #
 # fixen": it spread out like a wide skirt; the legs still push it out, see mount_cloth)
 CAPE_HANG["pal1"] = ((r"^Horse_(LF|RF|LB|RB)_cape_0[12]$", float(os.environ.get("BM_CAPAR_K", "0.5"))),)
 # battle wing roots scaled (round 9, Enzo: Tibarn's wings "bisschen kleiner")
-WING_SCALE = {"tiba": float(os.environ.get("BM_WING_TIBA", "0.75"))}
+WING_SCALE = {}   # Tibarn had 0.75 on his map wing beat, back to the full wing (Enzo 2026-12-25)
 # parts of the battle model held at scale 0 on the map (none now: Soren's staff, which stood
 # out like a lance (round 10), is hidden at runtime, battlemodels.cpp hideParts)
 HIDE_PARTS = {}   # Soren's staff: hidden at runtime instead (battlemodels.cpp hideParts)
@@ -2041,7 +2041,7 @@ GRIP_FLIP = {"war1"} | set(x for x in os.environ.get("BM_GRIP_FLIP", "").split("
 MAP_AXE = set(x for x in os.environ.get("BM_MAP_AXE", "war1,brm1").split(",") if x)
 SHIELD_FROM_MAP = {"pal3", "timt", "neph", "him1", "neps", "som1"}
 # the shield's size against the map model's (Enzo, round 3: Nephenee's a bit smaller)
-SHIELD_SCALE = {"neps": 0.85}
+SHIELD_SCALE = {}   # Nephenee had 0.85, back to the full size (Enzo 2026-12-25)
 # riders: the shield moved out from the horse, map units to the unit's left (round 3: it went
 # through the caparison)
 # round 5 (Enzo): the shield clipped the leg armour / caparison: Oscar, Makalov (pal1), Titania
