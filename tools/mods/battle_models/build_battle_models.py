@@ -59,6 +59,12 @@ import fe8data  # noqa: E402
 ARMY_KEYS = ["自軍", "敵軍", "中立", "味方"]
 # paks written first lose name clashes (mg's <m>_poi_no is the casting stance: no.pak wins)
 PAK_ORDER = ["ms", "ja", "ha", "kn", "mg", "br", "cr", "sw", "sp", "ax", "ar", "no"]
+# motions per model (Enzo's choice for every unit, 2026-12-25): standing with a weapon in hand,
+# standing without, walking; b = the battle motion, m = the map motion on the battle model. All
+# others "bbb". (model, PID) for a person who differs from the rest of the model
+PICK = {"reng": "mbb", "swm1": "mbb", "smm1": "mbb", ("smm1", "PID_SOANVALCKE"): "bbb", "helg": "mbb",
+        "neph": "mbm", "him1": "mbm", ("him1", "PID_DALAHOWE"): "mmm",
+        **{m: "mmm" for m in ("mist", "amr1", "amr2", "gen1", "gen2", "geb1", "som1", "pek1", "fak1", "fak2", "elin")}}
 # per model size corrections after comparing with the map models (gallery.py web, Enzo's review
 # 2026-12-18): measured front height battle / map model -> factor that brings it to about 1
 KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
@@ -68,8 +74,8 @@ SIZE_FIX = {"kni1": 1.05, "pal1": 1.14, "amr1": 1.07, "gen1": 1.22, "bet1": 1.40
 # one person's size on top of the model's (Z lines; gallery round 5, Enzo: Brom and Muarim
 # smaller than their map models; amr2 / gen2 are Brom's own, bet1 is shared with enemy tigers)
 # a model's weapon size (W lines; round 5: Alondite down to the ground, Titania's axe)
-WEAPON_SIZE = {"geb1": 1.6, "timt": 1.3, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant bigger (round 10: not smaller again)
-               "war1": 1.4, "brm1": 1.4}   # round 17: the warriors' and berserkers' axe at the map grip
+WEAPON_SIZE = {"geb1": 1.4, "timt": 1.3, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant bigger (round 10: not smaller again)
+               "war1": 1.0, "brm1": 1.0}   # round 17: 1.4 for the axe at the map grip; the battle run went into the ground with it (Enzo 2026-12-25)
 # per item type (0 sword, 1 lance, 2 axe, 3 bow): Kieran's axe as big as Titania's (round 10),
 # the other paladins of his model keep their lances
 WEAPON_SIZE_T = {("pal1", 2): 1.3}   # round 12: smaller again (Enzo: 1,3)
@@ -260,6 +266,39 @@ SLOW = {"timt": 50, "pal1": 49, "pal3": 30, "pal2": 28, "kni2": 13, "fak1": 13, 
         "drm1": 12, "asn2": 11, "pek1": 11, "drk1": 7}
 
 
+# battle idles that stand turned to the side, turned back to the front on the map (degrees about
+# the vertical axis; Enzo 2026-12-25)
+POI_TURN = {m: -45.0 for m in ("asm1", "sam1", "sam2", "sam3", "saf1", "saf2", "nasr", "mgm1")}
+
+
+def turn_motion(ga, node, deg):
+    """a .ga with one more track: <node> (the skeleton's root, not animated itself) turned"""
+    flags, = struct.unpack_from(">I", ga, 0xC)
+    count, toff, coff, _, koff = struct.unpack_from(">IIIII", ga, 0x1C)
+    if not flags & 0x30:
+        raise ValueError("float keys")
+    end, = struct.unpack_from(">i", ga, 0x18)
+    tracks = bytes(ga[toff:toff + 16 * count])
+    ncurve = max(sum(struct.unpack_from(">II", tracks, 16 * t + 8)) for t in range(count))
+    curves = bytearray(ga[coff:coff + 12 * ncurve])
+    ga = bytearray(ga) + b"\0" * ((koff - len(ga)) % 4)
+    key = (len(ga) - koff) // 4   # keys have 4 bytes each and are counted from the key table
+    for k in range(3):
+        v = int(round(deg * 64)) if k == 1 else 0
+        ga += struct.pack(">hh", 0, v) if flags & 0x10 else struct.pack(">I", v & 0xFFFFF)
+        curves += struct.pack(">HBBHHI", 3 + k, 6, 0, end, 1, key + k)
+    ga += b"\0" * (-len(ga) % 32)
+    # the curve table goes to the end and leaves its place to the grown track table, which has to
+    # stay at 0x30; nothing else in the file moves (event blocks hold offsets)
+    if coff != toff + 16 * count or len(curves) < 16:
+        raise ValueError("unknown .ga layout")
+    struct.pack_into(">I", ga, 0x24, len(ga))
+    struct.pack_into(">I", ga, 0x1C, count + 1)
+    ga[toff:toff + 16 * count + 16] = struct.pack(">IIII", node, 0x10, ncurve, 3) + tracks
+    ga += curves
+    return bytes(ga + b"\0" * (-len(ga) % 32))
+
+
 def build_model(job):
     """one model's folder without the map motions: (its units.txt lines, log)"""
     files, out, m, im = job
@@ -269,6 +308,13 @@ def build_model(job):
     gname = im["gname"]
     dst = os.path.join(out, "files", "ymu", "bm_" + m)
     os.makedirs(dst, exist_ok=True)
+    if retarget_map and m in retarget_map.RUN_HANG:
+        sc = retarget_map.gmodel.GScene(graw)
+        motions = {n: retarget_map.hang_run(d, sc, m) if n in im["runs"] else d for n, d in motions.items()}
+    if retarget_map and m in POI_TURN:
+        sc = retarget_map.gmodel.GScene(graw)
+        root = next(n.index for n in sc.nodes if n.name == "Reference")
+        motions = {n: turn_motion(d, root, POI_TURN[m]) if "_poi_" in n else d for n, d in motions.items()}
     for n, d in motions.items():
         if re.search(r"_(poi|mov)_[a-z]+$", n):   # battle idles and runs: marked for the port (readPose)
             d = d[:9] + b"\xb1" + d[10:]
@@ -574,6 +620,9 @@ def main(argv):
                 t[2] = "%.2f" % (float(t[2]) * SIZE_FIX[t[1]])
                 lines[i] = "\t".join(t)
         lines += ["Z\t%s\t%s\t%.2f" % z for z in PERSON_SIZE if z[0] in usable]
+        for m in sorted(usable):
+            lines.append("U\t%s\t*\t%s" % (m, PICK.get(m, "bbb")))
+            lines += ["U\t%s\t%s\t%s" % (m, k[1], v) for k, v in sorted(PICK.items(), key=str) if k[0] == m and len(k) == 2]
         lines += ["W\t%s\t%.2f" % w for w in sorted(WEAPON_SIZE.items()) if w[0] in usable]
         lines += ["V\t%s\t%d\t%.2f" % (m, t, z) for (m, t), z in sorted(WEAPON_SIZE_T.items()) if m in usable]
         f.write("\n".join(lines) + "\n")

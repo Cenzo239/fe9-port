@@ -108,6 +108,8 @@ struct Model {
     float wsizeT[8] = {1, 1, 1, 1, 1, 1, 1, 1};   /* per item type (V line: model type size) */
     std::set<std::string> motions;
     std::set<std::string> runs;         /* its own runs in place, fit for the map's walk (N line) */
+    std::map<std::string, std::string> pick;   /* "*" / PID_ -> motions of standing armed, standing
+                                                  unarmed, walking: b battle, m map (U lines) */
     std::vector<std::string> rider;     /* mounted: the rider's joints, "Hips" first (S line) */
     std::vector<std::vector<std::string>> cloth;   /* the rider's cape / skirt chains (C lines) */
     struct Arm { std::string joint, parent; float local[12]; };
@@ -187,6 +189,10 @@ void load() {
             std::string m, g;
             ss >> m;
             while (ss >> g) gModels[m].runs.insert(g);
+        } else if (tag == "U") {
+            std::string m, k, p;
+            ss >> m >> k >> p;
+            if (p.size() == 3) gModels[m].pick[k] = p;
         }
     }
     gOn = !gRules.empty();
@@ -196,6 +202,7 @@ void load() {
 /* copies of FE8Anim records (window memory, never freed): key -> copy */
 std::unordered_map<std::string, uint8_t*> gCopies;
 std::unordered_map<uint32_t, const Model*> gCopyModel;   /* copy (window offset) -> model */
+std::unordered_map<uint32_t, std::string> gCopyPick;     /* copy -> its U line ("bbb": see Model::pick) */
 std::unordered_map<uint32_t, std::string> gCopyFolder;   /* copy -> the original map folder */
 std::unordered_map<std::string, bool> gExists;            /* virtual file -> exists */
 
@@ -298,8 +305,11 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     auto k = m->keyed.find(aid);
     if (k == m->keyed.end()) k = m->keyed.find(pid);
     for (int a = 0; a < 4; a++) tex[a] = (uint8_t)(k != m->keyed.end() ? k->second : m->army[a]);
+    auto u = m->pick.find(pid);
+    if (u == m->pick.end()) u = m->pick.find("*");
+    const std::string pick = u != m->pick.end() ? u->second : "mmm";
     char key[160];
-    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3]);
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d|%s", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3], pick.c_str());
     auto c = gCopies.find(key);
     if (c != gCopies.end()) return c->second;
     uint8_t* cp = (uint8_t*)fe9_alloc(0x20, 8);
@@ -308,6 +318,7 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     memcpy(cp + 0xC, tex, 4);
     gCopies[key] = cp;
     gCopyModel[fe9_c32(cp)] = m;
+    gCopyPick[fe9_c32(cp)] = pick;
     {
         const char* f = str32(rec, 4);   /* the map folder ("lord/"): its retargeted motions */
         std::string fs = f ? f : "";
@@ -319,16 +330,20 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
 }
 
 /* fn_8004AFD4: motion file of a copied record (else NULL: the game's own path) */
-/* map.battle_models_battle_motions: units stand in their battle idle and walk with their
-   own battle run instead of the map's motions. A model without a run of its own that stays in
+/* map.battle_models_battle_motions: 1 (default) = every unit's own choice (U lines, picked by
+   Enzo per unit in the comparison gallery): it stands in its battle idle or the map's idle, with and
+   without a weapon in hand, and walks with its battle run or the map's walk; 0 = the map's
+   motions for all, 2 = the battle motions for all. A model without a run of its own that stays in
    place (archers, mages, laguz birds, pegasi and wyverns: theirs is a take-off) walks with the
    map's motion. The motion names carry the skeleton's model name, not always the model's
    (amr2 has amr1_poi_sp), so only the end counts. "" = none */
-static std::string battleMotion(const Model* m, int motion, unsigned suf) {
-    if (!fe9_setting_bool("map.battle_models_battle_motions", 0)) return "";
+static std::string battleMotion(const Model* m, const std::string& pick, int motion, unsigned suf) {
+    int mode = (int)fe9_setting_float("map.battle_models_battle_motions", 1.f);
+    if (mode <= 0) return "";
     bool stand = motion == 0 || motion == 8 || motion == 16, walk = motion == 1 || motion == 15;
     if (!stand && !walk) return "";
     static const char* const kWp[] = {"no", "sw", "ax", "ax", "sp", "sp", "ar", "no"};
+    if (mode == 1 && pick[walk ? 2 : suf >= 1 && suf <= 6 ? 0 : 1] != 'b') return "";
     const std::set<std::string>& from = walk ? m->runs : m->motions;
     const char* const want[] = {kWp[suf < 8 ? suf : 0], "no"};
     for (const char* wp : want) {
@@ -353,7 +368,7 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
     /* standing and walking: the map folder's own motion retargeted onto the battle skeleton
        (build_battle_models.py -> retarget_map.py), so units stand like map units instead of
        in the battle stance */
-    if (std::string bn = battleMotion(m, motion, suf); !bn.empty()) {
+    if (std::string bn = battleMotion(m, gCopyPick[(uint32_t)(uintptr_t)rec], motion, suf); !bn.empty()) {
         snprintf(buf, 128, "ymu/bm_%s/%s.ga", m->name.c_str(), bn.c_str());
         if (trace()) fprintf(stderr, "fe9: bm motion %d%s -> %s (battle)\n", motion, kSuffix[suf < 8 ? suf : 0], buf);
         return buf;

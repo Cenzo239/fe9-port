@@ -1101,7 +1101,10 @@ def retarget_anim(rt, anim, ik=False):
             for k in range(3):
                 trans[i][k].append(t[k])
     tracks = []
-    for i in sorted(set(per) | set(trans) | set(scl)):
+    beat = rt.beat(trans, per) if getattr(rt, "beat", None) else {}   # joints with a motion of their own
+    for i, (fl, ch) in sorted(beat.items()):
+        tracks.append((i, fl, ch))
+    for i in sorted((set(per) | set(trans) | set(scl)) - set(beat)):
         chans = {}
         if i in per:
             chans.update({3 + k: unwrap(per[i][k]) for k in range(3)})
@@ -1117,6 +1120,8 @@ def retarget_anim(rt, anim, ik=False):
         tracks.append((i, flags, chans))
     n = end - start + 1
     for i, t in sorted(rt.held.items()):
+        if i in beat:
+            continue
         tracks.append((i, t["flags"], {ch: [v] * n for ch, v in t["values"].items()}))
     return write_ga(anim, tracks, start, end)
 

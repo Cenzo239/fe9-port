@@ -549,9 +549,13 @@ Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle
 `map.battle_models_wyvern_arm`, `map.battle_models_pegasus_arm`.
 `FE9_TRACE_BM=1` prints the model, motion and weapon choices.
 
-**Battle motions on the map** (trial, off): `map.battle_models_battle_motions = on` lets units
-stand and walk with the battle motions themselves instead of the retargeted map motions. It can
-be switched while the game runs. Standing plays `*_poi_<weapon|no>`, walking the model's own run
+**Battle motions on the map**: each unit stands and walks with the battle motions themselves or
+with the retargeted map motions, as Enzo chose for every unit on 2026-12-25 (`PICK` in
+build_battle_models.py, the `U` lines of units.txt: three letters for standing with a weapon in
+hand, standing without and walking; `b` battle, `m` map; `*` = the model, a PID = one person).
+`map.battle_models_battle_motions` = 1 (default) plays that choice, 0 the map motions for all, 2
+the battle motions for all; it can be switched while the game runs. Standing plays
+`*_poi_<weapon|no>`, walking the model's own run
 from the `N` lines of units.txt (`own_runs()`: only `*_mov_*` that loop in place at the map's
 pace). Without such a run the unit walks with the map motion: archers, snipers, most mages,
 priests and bishops, Mist as a cleric, all untransformed laguz, birds, dragons, Astrid's first class, and pegasus and
@@ -559,6 +563,13 @@ wyvern riders and Elincia, whose battle "run" is a single take-off. While a batt
 (marker byte 0xB1 in the header of the .ga file, `readPose`), the corrections made for the map
 pose are left out: lance arm, axe and lance grip turn, and the map model's shield, which would
 sit wrongly on the arm.
+
+What the builder changes in the motions for this: battle idles that stand turned to the side are
+turned to the front (`POI_TURN`: Volke, sages, mages, Nasir), pegasi, wyverns and the hawk and
+raven laguz in human form beat their wings as in the battle idle (`WING_BEAT`), Soren's arms swing
+in the walk (`ARM_SWING`) and his right sleeve hangs in the run (`RUN_HANG`), Rhys' staff stays in
+his hand (`HAND_PROP`), Oliver takes shorter steps and his cape is not lifted (`STRIDE`,
+`CAPE_TUNE`, `SKIRT_TUNE`).
 
 **Model gallery** (test aid, 2026-12-18): every playable unit in all its versions (join
 class, promotion, transformed laguz) with a standard weapon, from 8 sides, standing and

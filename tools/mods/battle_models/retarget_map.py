@@ -325,6 +325,125 @@ ARM_IDLE = {"thm1": (("Left",), "mirror"), "thm2": (("Left",), "mirror"),
             "mgse": (("Left", "Right"), "mirror"), "sase": (("Left", "Right"), "mirror")}   # Soren: arms down at his sides like the map model (round 7)
 
 
+# the hanging arms swing against the legs in the walk (Enzo 2026-12-25 on Soren: "bewegen sich
+# seine arme nicht"): how far, 1 = as far as the opposite foot
+ARM_SWING = {"mgse": float(os.environ.get("BM_SWING_MGSE", "0.9"))}
+# wings beat as in the battle idle, one beat per cycle of the map motion (Enzo 2026-12-25: the
+# pegasi's and the human bird laguz's wings stood still, the wyverns' folded through their body
+# in the walk). model: motions whose wings are replaced
+WING_BEAT = {**{m: ("wait", "move") for m in ("pek1", "fak1", "fak2", "elin")},
+             **{m: ("move",) for m in ("haw2", "haw3", "naes", "drk1", "drk2", "drm1", "drm2")}}
+
+
+def wing_beat(rt, bscene, base, anim, trans):
+    """{wing joint: (flags, {channel: a value per frame})}: the battle idle's wing motion over
+    the length of a map motion. The beat starts where the idle's body height fits the map
+    motion's best (the body rises as the wings go down)"""
+    joints = [n.index for n in bscene.nodes if re.search(r"(^|_)[lr]_(wing|feather)", n.name)]
+    n, m = anim.end_frame - anim.start_frame, base.end_frame - base.start_frame
+    root = next((n_.index for n_ in bscene.nodes if n_.name in ("prefix_Hips", "Hips") and n_.index in trans
+                 and (n_.name == "prefix_Hips" or not mount_prefix(bscene))), None)
+    if not joints or n < 2 or m < 2:
+        return {}
+    at = lambda u: base.sample(base.start_frame + (u % 1.0) * m)
+    N = 24
+    phase = 0.0
+    if root is not None:
+        idle = [at(k / N).get(root, {"values": {}})["values"].get(7, 0.0) for k in range(N)]
+        ys = trans[root][1]
+        body = [ys[int(round(k / N * n))] for k in range(N)]
+        ib, bb = sum(idle) / N, sum(body) / N
+        phase = max(range(N), key=lambda p: sum((idle[(k + p) % N] - ib) * (body[k] - bb) for k in range(N))) / N
+    poses = [at(phase + k / n) for k in range(n + 1)]
+    out = {}
+    for j in joints:
+        if j not in poses[0]:
+            continue
+        ch = {c: [p[j]["values"][c] for p in poses] for c in poses[0][j]["values"]}
+        for c in (3, 4, 5):
+            if c in ch:
+                ch[c] = br.unwrap(ch[c])
+        out[j] = (poses[0][j]["flags"], ch)
+    return out
+
+
+# a part with a joint of its own outside the skeleton that belongs in a hand: Rhys' staff stood
+# still beside him in the walk (Enzo 2026-12-25)
+HAND_PROP = {"pri1": ("polySurface1", "_r_hand_")}
+
+
+def hand_prop(rt, bscene, base, model, trans, per):
+    """{part: (flags, {channel: a value per frame})}: the part keeps the battle idle's place in the hand"""
+    ix = {n.name: n.index for n in bscene.nodes}
+    part, hand = (ix[k] for k in HAND_PROP[model])
+    node = bscene.nodes[part]
+    W0 = bscene.world_matrices(base.sample(base.start_frame))
+    rel = gmodel.mat_mul(_inv34(W0[hand]), W0[part])
+    ch = {k: [] for k in range(3, 9)}
+    for f in range(len(next(iter(per.values()))[0])):
+        p = {i: {"flags": 0x10, "values": {3 + k: e[k][f] for k in range(3)}} for i, e in per.items()}
+        for i, t in trans.items():
+            q = p.setdefault(i, {"flags": 0, "values": {}})
+            q["flags"] |= 0x20
+            q["values"].update({6 + k: t[k][f] for k in range(3)})
+        for i, h in rt.held.items():
+            p.setdefault(i, h)
+        W = bscene.world_matrices(p)
+        M = gmodel.mat_mul(_inv34(W[node.parent]), gmodel.mat_mul(W[hand], rel))
+        e = br.euler_xyz(br.rot(M))
+        # the translation that brings the part there (its pivots move it as it turns)
+        v = list(node.values)
+        v[3:9] = [e[0], e[1], e[2], 0.0, 0.0, 0.0]
+        L = node.local_matrix(v, 0x30)
+        for k in range(3):
+            ch[3 + k].append(e[k])
+            ch[6 + k].append(M[k][3] - L[k][3])
+    for c in (3, 4, 5):
+        ch[c] = br.unwrap(ch[c])
+    return {part: (0x30, ch)}
+
+
+# parts of the battle run's cloth that hang down more (Enzo 2026-12-25: Soren's right sleeve
+# stood out behind him while he ran): joints, how much of the lean is cut
+RUN_HANG = {"sase": (r"^r_cloth_0", float(os.environ.get("BM_SLEEVE", "0.7")))}
+
+
+def hang_run(ga, bscene, model):
+    """a battle run with the RUN_HANG joints turned toward straight down in every frame"""
+    pat, k = RUN_HANG[model]
+    anim = gmodel.GAnim(ga)
+    if anim.events:
+        raise ValueError("a run with events")
+    kids = {n.parent: n.index for n in reversed(bscene.nodes)}
+    todo = [(n.index, kids[n.index]) for n in bscene.nodes if re.search(pat, n.name) and n.index in kids]
+    nrm = lambda v: [x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v]
+    poses = []
+    for f in range(anim.start_frame, anim.end_frame + 1):
+        p = anim.sample(f)
+        for j, c in todo:
+            W = bscene.world_matrices(p)
+            d = nrm([x - y for x, y in zip(br.pos(W[c]), br.pos(W[j]))])
+            t = nrm([d[0] * (1 - k), min(d[1], -0.6), d[2] * (1 - k)])
+            ax = [d[1] * t[2] - d[2] * t[1], d[2] * t[0] - d[0] * t[2], d[0] * t[1] - d[1] * t[0]]
+            sn = math.sqrt(sum(x * x for x in ax))
+            if sn < 1e-6:
+                continue
+            Q = gmodel_axis_angle([x / sn for x in ax], math.atan2(sn, sum(x * y for x, y in zip(d, t))))
+            e = br.euler_xyz(br.mul(br.tr(br.rot(W[bscene.nodes[j].parent])), br.mul(Q, br.rot(W[j]))))
+            q = p.setdefault(j, {"flags": 0, "values": {}})
+            q["flags"] |= 0x10
+            q["values"].update({3: e[0], 4: e[1], 5: e[2]})
+        poses.append(p)
+    tracks = []
+    for j in sorted(poses[0]):
+        ch = {c: [p[j]["values"][c] for p in poses] for c in poses[0][j]["values"]}
+        for c in (3, 4, 5):
+            if c in ch:
+                ch[c] = br.unwrap(ch[c])
+        tracks.append((j, poses[0][j]["flags"], ch))
+    return br.write_ga(anim, tracks, anim.start_frame, anim.end_frame)
+
+
 def mirror_arm(bs, idle, side):
     """the battle idle with the <side> arm turned to hang like the other arm (its upper arm and
     forearm directions mirrored across the hips' lateral axis): the thieves' idle raises the
@@ -387,7 +506,7 @@ ARM_OUT = {"smf1": 20.0, "smf2": 20.0}
 
 # a long dress: the walk's legs are eased toward the battle idle's (fraction) so they stay in
 # the dress (round 5, Enzo: Mia, Lucia, Mist "Beine gehen durchs Kleid")
-STRIDE = {"smf1": 0.75, "smf2": 0.75, "mist": 0.4, "misv": 0.0,
+STRIDE = {"bsm2": 0.6, "smf1": 0.75, "smf2": 0.75, "mist": 0.4, "misv": 0.0,
           # the sages: the map walk's long steps swung the robe flaps out through the cloak
           # (round 10, Enzo: Tormod, Bastian, the generic sage, Kayache, Koyujo)
           **{m: float(os.environ.get("BM_STRIDE_SAGE", "0.6")) for m in ("sam1", "sam2", "sam3", "nasr")}}
@@ -801,6 +920,11 @@ class _JointOrient:
                 lat[1] = 0.0
                 lat = nrm(lat)
                 t = nrm([out_k * lat[0], -1.0, out_k * lat[2]])
+                sw = ARM_SWING.get(getattr(self, "model", None)) if getattr(self, "walk", False) else None
+                if sw:   # against the leg of the same side: with the other foot
+                    hp, ft = P(ix0["Hips"]), P(ix0[other + "Foot"])
+                    fz = (ft[2] - hp[2]) / max(1e-3, hp[1])
+                    t = nrm([out_k * lat[0], -1.0, out_k * lat[2] + sw * fz + (0.35 if a == "ForeArm" else 0.0)])
                 c = nrm([x - y for x, y in zip(P(ix[side + b]), P(ix[side + a]))])
                 ax = [c[1] * t[2] - c[2] * t[1], c[2] * t[0] - c[0] * t[2], c[0] * t[1] - c[1] * t[0]]
                 sn = math.sqrt(sum(x * x for x in ax))
@@ -1177,14 +1301,15 @@ CAPE_DIR = {"reng": (-0.114, -1.0)}   # heri's cape (x, z in the hips' frame)
 # out (Enzo, NPC round: "zu groß und weit")
 # skirts / dresses (margin, max): Mist's short skirt was lifted up to her waist, Mia's and Lucia's
 # long dresses opened (round 5, Enzo)
-SKIRT_TUNE = {"nasr": (6.0, 20.0), "sam1": (6.0, 20.0), "sam2": (6.0, 20.0), "sam3": (6.0, 20.0), "mist": (0.0, 0.0), "misv": (4.0, 25.0), "sase": (0.0, 0.0), "smf1": (14.0, 85.0), "smf2": (14.0, 85.0)}
+SKIRT_TUNE = {"bsm2": (0.0, 0.0), "nasr": (6.0, 20.0), "sam1": (6.0, 20.0), "sam2": (6.0, 20.0), "sam3": (6.0, 20.0), "mist": (0.0, 0.0), "misv": (4.0, 25.0), "sase": (0.0, 0.0), "smf1": (14.0, 85.0), "smf2": (14.0, 85.0)}
 # capes turned in toward the body by this many degrees, each chain about its own outward
 # direction: the sages' bell-shaped cloaks (round 5, Enzo: Tormod, Bastian, the generic sage)
 # cloth chains left as in the battle model (held on their parent, not laid on the mount):
 # Mist's scarf as valkyrie (round 7: "Schal so wie im Kampfmodell")
 CLOTH_SKIP = {"misv": r"Mantle"}
 CAPE_TUCK = {}   # round 8: the sages' cloaks hang instead (CAPE_HANG)
-CAPE_TUNE = {"nasr": (10.0, 30.0), "sase": (0.0, 0.0), "sam1": (4.0, 30.0), "sam2": (4.0, 30.0), "sam3": (4.0, 30.0), "heri": (24.0, 85.0), "reng": (24.0, 85.0)}   # Ike: legs came through in the walk (round 5)
+CAPE_TUNE = {"nasr": (10.0, 30.0), "sase": (0.0, 0.0), "sam1": (4.0, 30.0), "sam2": (4.0, 30.0), "sam3": (4.0, 30.0), "bsm2": (0.0, 0.0),   # Oliver: it rose through his collar in the walk (Enzo 2026-12-25)
+             "heri": (24.0, 85.0), "reng": (24.0, 85.0)}   # Ike: legs came through in the walk (round 5)
 
 
 def cloth_units(rt, bs, base, body=None):
@@ -2209,6 +2334,11 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             # a hand held from the battle idle (not mapped) is turned by the aim now
             rt.held = {i: t for i, t in held.items() if not rt.aim or i != rt.aim[1]}
             rt.aim_held = held.get(rt.aim[1]) if rt.aim else None
+            rt.beat = None
+            if name.split("_")[0].rstrip("2") in WING_BEAT.get(model, ()):
+                rt.beat = lambda tr, _, a=anim: wing_beat(rt, bscene, base, a, tr)
+            elif model in HAND_PROP:
+                rt.beat = lambda tr, per: hand_prop(rt, bscene, base, model, tr, per)
             data = br.retarget_anim(rt, anim, name.startswith("move"))
             gmodel.GAnim(data)
             out[name] = data
