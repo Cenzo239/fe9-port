@@ -565,10 +565,10 @@ pose are left out: lance arm, axe and lance grip turn, and the map model's shiel
 sit wrongly on the arm.
 
 What the builder changes in the motions for this: battle idles that stand turned away from the
-map model's stance are turned (`POI_TURN`: Volke and the sages; not Ilyana, Calill, Nasir and the
-mages, whose idle already stands like their map model), pegasi and wyverns beat their wings as in
+map model's stance are turned (`POI_TURN`: Volke, the sages and Nasir), pegasi and wyverns beat their wings as in
 the battle idle (`WING_BEAT`), the hawk and raven laguz in human form take the map model's wing
-beat like Tibarn (`HUMAN_WINGS`, `WING_CHAINS`), Soren's arms swing in the mage's walk
+beat (`HUMAN_WINGS`, `WING_CHAINS`), Ulki, Janaff and Naesala with the whole wing and its flat
+side as on the map model (`WING_FLAT`), Soren's arms swing in the mage's walk
 (`ARM_SWING`), in his run as a sage the right arm and sleeve swing like the left ones half a cycle
 later, and the other sages' left arm swings back less, because it came through the cape
 (`RUN_ARMS`), Rhys' staff stays in his hand (`HAND_PROP`), Oliver takes shorter steps and his cape

@@ -1561,6 +1561,35 @@ WING_CHAINS = ((("joint12", "joint13", "joint14"), ("joint15", "joint16", "joint
                (("Wing_L_J1", "Wing_L_J3", "Wing_L_J4"), ("Wing_R_J1", "Wing_R_J3", "Wing_R_J4"), "Wing_J0", "bird_share"))
 
 
+# battle wings folded up in the bind pose (flat side to the side): the bone direction alone left
+# their roll, so they flew with the flat side forward (Enzo, review 3: Ulki, Janaff, Naesala)
+WING_FLAT = ("haw2", "haw3", "naes")
+
+
+def flat_wings(rt, joints):
+    """the pairs' corrections for the wing bones: span and trailing edge of the battle wing (bind
+    pose: up and back, trailing edge back and down) onto those of the map wing (spread to the
+    side, trailing edge down)"""
+    import numpy as np
+
+    def frame(span, trail):
+        s = np.array(span, float)
+        s /= np.linalg.norm(s)
+        t = np.array(trail, float)
+        t -= s * (t @ s)
+        t /= np.linalg.norm(t)
+        return np.column_stack([s, t, np.cross(s, t)])
+    names = {n.name: n.index for n in rt.b.nodes}
+    mnames = {n.name: n.index for n in rt.m.nodes}
+    mp = lambda n: np.array(br.pos(rt.mrest[mnames[n]]), float)
+    bp = lambda n: np.array(br.pos(rt.brest[names[n]]), float)
+    fix = {}
+    for mj, bj, mc, bc in joints:
+        md = mp(mj) - mp(mc[1:]) if mc[0] == "@" else mp(mc) - mp(mj)
+        fix[names[bj]] = (frame(md, (0, -1, 0)) @ frame(bp(bc) - bp(bj), (0, -1, -1)).T).tolist()
+    rt.pairs = [(m, b, fix.get(b, c)) for m, b, c in rt.pairs]
+
+
 def human_wing_joints(mscene, bscene, model):
     mn = {n.name for n in mscene.nodes}
     bn = {n.name for n in bscene.nodes}
@@ -1568,9 +1597,15 @@ def human_wing_joints(mscene, bscene, model):
     parent = {n.name: by.get(n.parent) for n in mscene.nodes}
     js = []
     for S, s in (("L", "l"), ("R", "r")):
-        own = next((c for c in WING_CHAINS if (c[3] != "bird_share" or model in ("haw2", "haw3", "naes")) and all(parent.get(c[i][0]) == c[2] and set(c[i]) <= mn for i in (0, 1))), None)
+        own = next((c for c in WING_CHAINS if (c[3] != "bird_share" or model in WING_FLAT) and all(parent.get(c[i][0]) == c[2] and set(c[i]) <= mn for i in (0, 1))), None)
         if own:
             m3 = own[0 if S == "L" else 1]
+            if model in WING_FLAT:   # the whole wing spread from the shoulder blade
+                b4 = ["%s_%s" % (s, x) for x in ("wing_bone_01", "wing_bone_02", "wing_bone_03", "feather_04", "feather_04_tip")]
+                if all(x in bn for x in b4):
+                    js += [(m3[0], b4[0], m3[1], b4[1]), (m3[0], b4[1], m3[1], b4[2]),
+                           (m3[1], b4[2], m3[2], b4[3]), (m3[2], b4[3], "@" + m3[1], b4[4])]
+                continue
             b3 = ["%s_wing_bone_03" % s, "%s_feather_04" % s, "%s_feather_04_tip" % s]
             if all(x in bn for x in b3):
                 js += [(m3[0], b3[0], m3[1], b3[1]), (m3[1], b3[1], m3[2], b3[2]), (m3[2], b3[2], "@" + m3[1], None)]
@@ -1607,6 +1642,8 @@ class PorRetarget(_JointOrient, br.Retarget):
             super().__init__(mscene, bscene, base, joints=joints)
         finally:
             br.canonical_names = keep
+        if model in WING_FLAT and model in HUMAN_WINGS and wj:
+            flat_wings(self, wj)
         names = {n.name: n.index for n in bscene.nodes}
         if model in WING_SCALE:
             self.scaled = dict(getattr(self, "scaled", {}) or {})
