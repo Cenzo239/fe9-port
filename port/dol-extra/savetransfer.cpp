@@ -105,7 +105,7 @@ bool readFile(const fs::path& p, std::vector<uint8_t>& out, size_t limit = 64u <
     std::error_code ec;
     uintmax_t n = fs::file_size(p, ec);
     if (ec || n > limit) return false;
-    FILE* f = fopen(p.string().c_str(), "rb");
+    FILE* f = fe9::openFile(p.string().c_str(), "rb");
     if (!f) return false;
     out.resize((size_t)n);
     bool ok = fread(out.data(), 1, out.size(), f) == out.size();
@@ -114,7 +114,7 @@ bool readFile(const fs::path& p, std::vector<uint8_t>& out, size_t limit = 64u <
 }
 bool writeFileAtomic(const fs::path& p, const std::vector<uint8_t>& d) {
     std::string tmp = p.string() + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "wb");
+    FILE* f = fe9::openFile(tmp.c_str(), "wb");
     if (!f) return false;
     bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
     ok = fflush(f) == 0 && ok;
@@ -228,7 +228,7 @@ std::vector<fs::path> ourFiles(const fs::path& dir) {
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         std::error_code e2;
         if (ext != ".gci" || !it->is_regular_file(e2)) continue;
-        FILE* f = fopen(it->path().string().c_str(), "rb");
+        FILE* f = fe9::openFile(it->path().string().c_str(), "rb");
         if (!f) continue;
         uint8_t h[kDirSize];
         bool ok = fread(h, 1, sizeof h, f) == sizeof h;
@@ -388,8 +388,9 @@ void doImport() {
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         std::error_code e2;
         if (ext != ".gci" || !it->is_regular_file(e2)) continue;
-        fs::copy_file(it->path(), bdir / it->path().filename(), fs::copy_options::overwrite_existing, e2);
-        if (e2) ok = false;
+        ok = fe9::fileStep([&](std::error_code& e) {
+            fs::copy_file(it->path(), bdir / it->path().filename(), fs::copy_options::overwrite_existing, e);
+        });
     }
     if (!ok) {
         setStatus("Nothing was imported: your saves could not be backed up to " + bdir.string() + ".", true);
@@ -398,7 +399,7 @@ void doImport() {
     }
     /* the game's old files go (they are in the backup); a second file of the same name would be
        skipped by the card layer */
-    for (const fs::path& p : ourFiles(dir)) fs::remove(p, ec);
+    for (const fs::path& p : ourFiles(dir)) fe9::fileStep([&](std::error_code& e) { fs::remove(p, e); });
     if (!writeFileAtomic(dir / kGciName, gPending)) {
         setStatus("The import failed: the save could not be written. Your saves are in " + bdir.string() + ".", true);
         gPending.clear();

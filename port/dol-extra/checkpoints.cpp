@@ -187,7 +187,7 @@ int store(const std::vector<uint8_t>& d, const Checkpoint& head) {
 }
 /* the part before the picture */
 bool readCheckpoint(const std::string& path, std::vector<uint8_t>& out) {
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = fe9::openFile(path.c_str(), "rb");
     if (!f) return false;
     out.resize(kFileSize);
     out.resize(fread(out.data(), 1, out.size(), f));
@@ -206,7 +206,7 @@ bool fe9_file_read(const std::string& path, std::vector<uint8_t>& out, size_t li
     fs::path p = fs::path(path);
     uintmax_t n = fs::file_size(p, ec);
     if (ec || n > limit) return false;
-    FILE* f = fopen(p.string().c_str(), "rb");
+    FILE* f = fe9::openFile(p.string().c_str(), "rb");
     if (!f) return false;
     out.resize((size_t)n);
     bool ok = fread(out.data(), 1, out.size(), f) == out.size();
@@ -217,7 +217,7 @@ bool fe9_file_write(const std::string& path, const std::vector<uint8_t>& d) {
     std::error_code ec;
     fs::path p = fs::path(path), t = p;
     t += ".tmp";
-    FILE* f = fopen(t.string().c_str(), "wb");
+    FILE* f = fe9::openFile(t.string().c_str(), "wb");
     if (!f) return false;
     bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
     ok = fflush(f) == 0 && ok;
@@ -323,8 +323,7 @@ bool fe9_checkpoint_load(int i) {
 }
 bool fe9_checkpoint_delete(int i) {
     if (i < 0 || i >= (int)fe9_checkpoints().size()) return false;
-    std::error_code ec;
-    if (!fs::remove(fs::path(gList[i].path), ec) && ec) return false;
+    if (!fe9::fileStep([&](std::error_code& e) { fs::remove(fs::path(gList[i].path), e); })) return false;
     fprintf(stderr, "fe9-checkpoint: deleted %s\n", gList[i].path.c_str());
     gList.erase(gList.begin() + i);
     return true;
