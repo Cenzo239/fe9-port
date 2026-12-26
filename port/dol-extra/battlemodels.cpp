@@ -115,7 +115,8 @@ struct Model {
     struct Arm { std::string joint, parent; float local[12]; };
     std::vector<Arm> arm;               /* the rider's right arm at the battle idle (A lines) */
 };
-std::set<std::string> gFightOwn;                         /* B lines: PIDs that fight with the battle motions */
+/* B lines: a PID or a model -> the weapons (record suffixes, kSuffix) it fights with the battle motions with; "*" all, "-" none */
+std::map<std::string, std::string> gFightOwn;
 std::map<std::string, Model> gModels;
 std::unordered_map<std::string, std::string> gRules;
 std::string gRoot;   /* the mods folder (units.txt, files/) */
@@ -194,10 +195,10 @@ void load() {
             std::string m, k, p;
             ss >> m >> k >> p;
             if (p.size() == 3) gModels[m].pick[k] = p;
-        } else if (tag == "B") {   /* persons who fight on the map with the battle scene's motions */
-            std::string k;
-            ss >> k;
-            if (!k.empty()) gFightOwn.insert(k);
+        } else if (tag == "B") {   /* who fights on the map with the battle scene's motions */
+            std::string k, w = "*";
+            ss >> k >> w;
+            if (!k.empty()) gFightOwn[k] = w.empty() ? "*" : w;
         }
     }
     gOn = !gRules.empty();
@@ -207,7 +208,7 @@ void load() {
 /* copies of FE8Anim records (window memory, never freed): key -> copy */
 std::unordered_map<std::string, uint8_t*> gCopies;
 std::unordered_map<uint32_t, const Model*> gCopyModel;   /* copy (window offset) -> model */
-std::set<uint32_t> gCopyFightOwn;                        /* copies of these persons */
+std::set<uint32_t> gCopyFightOwn;                        /* their copies */
 std::unordered_map<uint32_t, std::string> gCopyPick;     /* copy -> its U line ("bbb": see Model::pick) */
 std::unordered_map<uint32_t, std::string> gCopyFolder;   /* copy -> the original map folder */
 std::unordered_map<std::string, bool> gExists;            /* virtual file -> exists */
@@ -323,7 +324,9 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     const std::string pick = u != m->pick.end() ? u->second : "mmm";
     us.battleStand = !battleMotion(m, pick, 0, ((const uint8_t*)rec)[8]).empty();
     char key[160];
-    const bool own = gFightOwn.count(pid) != 0;
+    auto fo = gFightOwn.find(pid);   /* the person's own line goes before the model's */
+    if (fo == gFightOwn.end()) fo = gFightOwn.find(m->name);
+    const bool own = fo != gFightOwn.end() && (fo->second == "*" || fo->second.find((char)('0' + ((const uint8_t*)rec)[8])) != std::string::npos);
     snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d|%s%s", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3], pick.c_str(), own ? "|f" : "");
     auto c = gCopies.find(key);
     if (c != gCopies.end()) return c->second;
@@ -393,7 +396,7 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
         "damage", 0, "dead", "magic1", "magic2", "crit2", "move2", "event"};   /* a fight on the map ("ready": the guard between the blows) is always the map model's */
     static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
     auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
-    /* the persons of the B lines (Enzo's choice, 2026-12-26) fight with the battle scene's motions */
+    /* the persons and models of the B lines (Enzo's choice, 2026-12-26) fight with the battle scene's motions */
     const bool fight = motion != 0 && motion != 1 && motion != 15 && motion != 16;
     const bool own = fight && gCopyFightOwn.count((uint32_t)(uintptr_t)rec);
     if (!own && kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {

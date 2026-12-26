@@ -478,9 +478,11 @@ in his walk: the cape swings out behind like the map model's cape.
   - a key every second frame (laguz: every frame), the game goes straight between them.
   These files carry the marker byte 0xB2 (`readPose`): the lance arm of the flyers is not turned.
   Without them the port plays the battle motions.
-  17 persons fight with the motions of the battle scene instead (`B` lines in units.txt, `FIGHT_OWN`
-  in the builder; Enzo's choice after films of all 46 with both, 2026-12-26). It goes by person;
-  everybody else, enemies too, keeps the map's.
+  17 persons and 24 models fight with the motions of the battle scene instead (`B` lines in
+  units.txt, `FIGHT_PERSON` / `FIGHT_MODEL` in the builder; Enzo's choice after films of 46 persons
+  and 52 classes with both, 2026-12-26): a line names a PID or a model and the weapons it holds for
+  (generals only with the sword, riders only with the bow). The person's line goes before the
+  model's, so Boyd keeps the map's motions while other fighters do not. Without a line: the map's.
 * Arrow: the battle models have none, the port draws xwp/arrow in the right hand
   (`map.battle_models_arrow`, on). The motion says from when to when: events 0x0E and 2 in the
   battle scene's attacks, 0x17 and 0 in the map's. On the string it points at the bow's grip, and
@@ -524,6 +526,8 @@ in his walk: the cape swings out behind like the map model's cape.
   which a weapon model has not). `map.battle_models_weapons = off` hides weapons.
   `map.battle_models_weapon_scale` (default 1.0, 0.5..3.0) scales the weapon about the grip:
   battle weapons are much smaller than the map models' weapons.
+  Knights and generals are bigger than their map models' factor alone (`SIZE_FIX`, `PERSON_SIZE`), their
+  weapons keep the normal size (`W` lines, Enzo 2026-12-26).
 * How wyvern and pegasus riders hold their weapon (Enzo picked 3, the default):
   `map.battle_models_wyvern_lance` (wyvern riders and lords) and
   `map.battle_models_pegasus_lance` (pegasus and falcon knights). The grip stays in the hand,

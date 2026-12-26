@@ -30,7 +30,8 @@ units.txt lines (tab separated):
                               mount
   F <model> <map folder>      ymu/bm_<model>/<map folder>/ has that map folder's wait / move /
                               ready / event motions retargeted onto the battle skeleton
-  B <PID>                     fights on the map with the battle scene's motions
+  B <PID or model> <weapons>  fights on the map with the battle scene's motions (digits = record
+                              suffix, 1 sword .. 6 bow; * all, - none; the PID goes first)
 
 usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2] [--all-motions]
 --all-motions: the map motions of every model, also those the game does not ask for with PICK
@@ -68,10 +69,17 @@ PAK_ORDER = ["ms", "ja", "ha", "kn", "mg", "br", "cr", "sw", "sp", "ax", "ar", "
 PICK = {"reng": "mbb", "swm1": "mbb", "smm1": "mbb", ("smm1", "PID_SOANVALCKE"): "bbb", "helg": "mbb",
         "neph": "mbm", "him1": "mbm", ("him1", "PID_DALAHOWE"): "mmm",
         **{m: "mmm" for m in ("mist", "amr1", "amr2", "gen1", "gen2", "geb1", "som1", "pek1", "fak1", "fak2", "elin")}}
-# persons who fight on the map with the battle scene's motions (Enzo's choice, 2026-12-26, after films
-# of all 46 with both); everybody else, enemies too, fights with the map's motions
-FIGHT_OWN = ["PID_" + p for p in (
-    "IKE SOTHE LOFA SENERIO MIST KILROY CHINON GATRIE VOKE CHAP NEPENEE TOPUCK ELAICE NASIR ENA CALILL ULYSSES").split()]
+# who fights on the map with the battle scene's motions (Enzo's choice, 2026-12-26, after films of 46
+# persons and 52 classes with both). A person's own line goes before the model's; who has none
+# fights with the map's motions
+FIGHT_PERSON = {"*": "IKE SOTHE LOFA SENERIO MIST KILROY CHINON GATRIE VOKE CHAP NEPENEE TOPUCK ELAICE NASIR ENA CALILL ULYSSES",
+                "-": "TIAMAT OSCAR BOLE BOLE_MAP1 WAYU KEVIN ZIHARK JILL MARCIA STELLA MAKAROV DALAHOWE TANIS SOANVALCKE HAAR LARGO "
+                     "GEOFFRAY ERINCIA_QUEEN GREIL LETHE MORDY MWARIM LAY JANAFF VULCI TIBARN NAESALA GIFFCA TAURONEO LUCHINO"}
+# model -> the weapons (1 sword, 6 bow; * = all): archers, fighters, berserkers, myrmidons (not the women),
+# thieves, assassins, rangers, mages, sages, clergy, valkyries, red dragons, Black Knight, Petrine
+# (pal3), Oliver (bsm2); generals only with the sword, riders only with the bow
+FIGHT_MODEL = {**{m: "*" for m in ("arc1 sni1 fig1 brm1 swm1 thm1 asm1 reng mgm1 mgf1 sam1 saf1 pri1 bsm1 bsm2 bsf1 "
+                                  "mist misv red1 red2 geb1 pal3").split()}, "gen1": "1", "kni1": "6"}
 # per model size corrections after comparing with the map models (gallery.py web, Enzo's review
 # 2026-12-18): measured front height battle / map model -> factor that brings it to about 1
 KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
@@ -88,6 +96,9 @@ WEAPON_SIZE = {"geb1": 1.6, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant big
 WEAPON_SIZE_T = {}
 SHIELD_BORROW = {"som1": {"soldier": "soldier2"}}
 PERSON_SIZE = [("amr2", "PID_CHAP", 1.12), ("gen2", "PID_CHAP", 1.30), ("bet1", "PID_MWARIM", 1.15)]
+# the armoured units are bigger, their weapons are not (Enzo, 2026-12-26): the W factor takes the body's back
+WEAPON_SIZE.update({m: round(1 / SIZE_FIX[m], 3) for m in ("amr1", "gen1")})
+WEAPON_SIZE.update({m: round(1 / z, 3) for m, _, z in PERSON_SIZE if m in ("amr2", "gen2")})
 SIZE = {"foot": 1.8, "horse": 1.15, "pegasus": 1.15, "wyvern": 1.0, "beast": 1.15, "bird": 1.15, "dragon": 1.0}
 
 
@@ -763,8 +774,9 @@ def main(argv):
         for m in sorted(usable):
             lines.append("U\t%s\t*\t%s" % (m, PICK.get(m, "bbb")))
             lines += ["U\t%s\t%s\t%s" % (m, k[1], v) for k, v in sorted(PICK.items(), key=str) if k[0] == m and len(k) == 2]
-        lines += ["B\t%s" % p for p in FIGHT_OWN]
-        lines += ["W\t%s\t%.2f" % w for w in sorted(WEAPON_SIZE.items()) if w[0] in usable]
+        lines += ["B\tPID_%s\t%s" % (p, w) for w, ps in FIGHT_PERSON.items() for p in ps.split()]
+        lines += ["B\t%s\t%s" % b for b in sorted(FIGHT_MODEL.items()) if b[0] in usable]
+        lines += ["W\t%s\t%.3f" % w for w in sorted(WEAPON_SIZE.items()) if w[0] in usable]
         lines += ["V\t%s\t%d\t%.2f" % (m, t, z) for (m, t), z in sorted(WEAPON_SIZE_T.items()) if m in usable]
         f.write("\n".join(lines) + "\n")
     print("%d rules, %d models" % (sum(1 for _, m in rules if m in usable), len(usable)))
