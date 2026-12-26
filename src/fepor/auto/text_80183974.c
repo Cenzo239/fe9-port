@@ -307,7 +307,12 @@ static u32 proc_80295DF0[24] = {0x2003, (u32)lbl_80278FC3, 0x100A, 0x2004, (u32)
 s32 fn_80183974(void) {
     u32 fn_8000C0C0(void *);
 
+#if TARGET_PC /* mods: a blend lengthened by the battle models (4810aaf) counts only as long as the game's own */
+    int fe9_bm_blend_waits(void);
+    if (fe9_bm_blend_waits() != 0) {
+#else
     if (fn_8000C0C0((u8 *)proc_80295A00) != 0) {
+#endif
         return 1;
     }
     if (fn_8000C0C0((u8 *)proc_80295A78) != 0) {

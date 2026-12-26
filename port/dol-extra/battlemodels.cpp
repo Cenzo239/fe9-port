@@ -826,11 +826,13 @@ static void readPose(void* unit) {
    change on the map (fn_80184C7C makes the process, fn_8018C9CC counts it up), after a blow over
    only 4 frames: enough for the map motions, which end near the guard. The battle scene's attacks
    end up to 2.6 body heights away, so the figure jumped back (Enzo, 2026-12-25). Only the length of
-   the blend changes: it is a process of its own (its parent is the root) that nothing waits for,
-   the fight goes on as before. Every step of the process comes through here, the first one counts */
+   the blend changes: it is a process of its own (its parent is the root), and the fight waits for it
+   only as long as for the game's own (fe9_bm_blend_waits). Every step of the process comes through here, the first one counts */
 extern "C" void fe9_bm_blend(void* proc) {
     const uint32_t to = rd32(proc, 0x38);   /* 8 the guard, 7 a dodge */
-    if (rd32(proc, 0x40) != 0 || (to != 8 && to != 7)) return;
+    if (rd32(proc, 0x40) != 0) return;
+    wr32(proc, 0x44, rd32(proc, 0x3C));   /* the game's own length, for fe9_bm_blend_waits */
+    if (to != 8 && to != 7) return;
     const uint32_t len = rd32(proc, 0x3C), unit = rd32(proc, 0x30);
     auto it = gUnits.find(unit);
     if (it == gUnits.end() || !it->second.model || rd32(proc, 0x18) > 0xFF) return;   /* a parent that may wait */
@@ -843,6 +845,16 @@ extern "C" void fe9_bm_blend(void* proc) {
     const uint32_t n = want < 0.f ? 0 : want > 40.f ? 40 : (uint32_t)want;
     if (n > len) wr32(proc, 0x3C, n);
     if (trace()) fprintf(stderr, "fe9: bm return unit %08x over %u frames, was %u\n", unit, std::max(n, len), len);
+}
+/* fn_80183974 (the fight and the event scripts wait until no unit motion runs): a lengthened blend counts
+   only as long as the game's own would last, so a fight keeps the length it has in the game */
+extern "C" int fe9_bm_blend_waits(void) {
+    for (uint32_t p = 0x802A66D8; p < 0x802A66D8 + 256 * 0x70; p += 0x70) {
+        if (rd32(fe9_p32(p), 0) != 0x80295A00) continue;
+        const uint32_t n = rd32(fe9_p32(p), 0x40);
+        if (n <= rd32(fe9_p32(p), 0x44)) return 1;   /* the poll sees the last step too, as with the game's own */
+    }
+    return 0;
 }
 
 

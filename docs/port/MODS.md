@@ -584,8 +584,9 @@ Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle
 **Way back after a blow**: the battle scene's attacks end up to 2.6 body heights from the guard,
 the map blends back to the guard over only 4 frames, so the figure jumped back after each blow.
 `map.battle_models_return` (default 24, in frames; 0 = as the game does it) makes this one blend
-longer (`fe9_bm_blend`, called from fn_8018C9CC, the process that counts the blend up). Nothing in
-the fight waits for that process, so hits, damage and timing stay the same. Blows with the
+longer (`fe9_bm_blend`, called from fn_8018C9CC, the process that counts the blend up). The
+fight waits for that process only as long as for the game's own (`fe9_bm_blend_waits`, asked by
+fn_80183974), so hits, damage and timing stay the same. Blows with the
 retargeted map motions are not changed. A dodge blends in over 8 frames instead of 2 to 4,
 and the builder shortens it (`short_dodge`): in the battle scene it goes up to 14 units back, more
 than a field of the map, and the figure slid home standing; now at most 3 (mounted, flying and
