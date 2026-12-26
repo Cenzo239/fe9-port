@@ -150,11 +150,11 @@ Calls, results, memory and random numbers were compared. What was found:
 `fe9_musyx_check_voices` (musyx_fx.cpp) repairs a damaged list of playing voices and writes it to the log; the cause of
 issue 37 is still unknown.
 
-### On a branch of its own
+### The pace of map fights
 
-`map-motion-waits`: fights on the map are 0.3 to 1.5 s shorter than in the original and scenes go on about 16 frames
-early, because three files hold copies of the unit motion scripts and a process is found by the address of its script.
-Measured in Dolphin. The fix changes the pace of all map fights.
+Fights on the map were 0.3 to 1.5 s shorter than in the original (measured in Dolphin) and scenes went on about 16 frames
+early: three files held copies of the unit motion scripts, and a process is found by the address of its script. fn_80183974
+("is a unit still moving") therefore always answered no. Fixed; a mod that lengthens a unit motion now lengthens the fight.
 
 ### No fault found
 
