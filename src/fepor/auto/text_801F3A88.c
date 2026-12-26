@@ -117,6 +117,9 @@ fn_80057E64(p->dc,0);
 fn_80057E64(p->e0,0);
 strcpy(p->title,lbl_8027F868+0x127A);
 list[2]=1;
+#if TARGET_PC /* the drawing reads all four slots; the unused ones were left-over heap memory, whose byte order differs (a 4 became "The Sacred Stones") */
+list[3]=list[4]=list[5]=0;
+#endif
 n=1;
 if (*(u16 *)(lbl_80331FB8+0x10)&0x10) {list[3]=3;n=2;}
 if (*(u16 *)(lbl_80331FB8+0x10)&(unsigned short)0x20) {list[n+2]=4;n++;}
