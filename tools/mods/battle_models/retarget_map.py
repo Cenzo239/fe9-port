@@ -734,6 +734,8 @@ class _JointOrient:
             kept[i] = (back(9) if jo else None, back(24) if ra else None, n.rot_order) if jo or ra else None
         if kept[i] is None:
             return e
+        if _strip_c:
+            return _strip_c(kept[i], e)
         jo, ra, order = kept[i]
         loc = br.rot(gmodel.mat_euler(e[0], e[1], e[2], order))
         if jo:
@@ -1023,6 +1025,8 @@ class _JointOrient:
         walk swing the legs through them (Ike's cape, Enzo). Each cloth chain is turned about
         its root, away from the body in the direction it hangs in the battle idle, until its
         tip is CLOTH_MARGIN degrees beyond the legs (seen from the side of the chain)"""
+        if _cloth_c and not MOUNT_CAPE_SPREAD.get(getattr(self, "model", None)):
+            return self._cloth_fast(out, trans)
         bp = self._bpose(out, trans)
         W = self.b.world(bp)
         P = Places(W)
@@ -1106,6 +1110,39 @@ class _JointOrient:
             moved.add(c)
             if any(6 + i in hd for i in range(3)):
                 trans[c] = [hd.get(6 + i, self.b.nodes[c].values[6 + i]) for i in range(3)]
+
+    def _cloth_fast(self, out, trans):
+        """the same in C (mathfast.c)"""
+        kept = getattr(self, "_cloth_kept", None)
+        if not kept:
+            nodes, units = self.b.nodes, []
+            place = lambda j, h: [h.get(6 + i, nodes[j].values[6 + i]) for i in range(3)] if any(6 + i in h for i in range(3)) else None
+            for u in self.cloth:
+                c, hd = u["node"], u["held"]["values"]
+                head = (c, u["held"], list(u["obst"]) if u.get("obst") else None)
+                if "mount" in u:
+                    units.append((0,) + head + (u["mount"], [(j, rel, place(j, h["values"])) for j, rel, h in
+                                                             u.get("chain") or [(c, u["rel"], u["held"])]]))
+                    continue
+                if u.get("skin") and "skin_c" not in u:
+                    bones = sorted({b for b, _ in u["skin"]})
+                    nr = {b: n for n, b in enumerate(bones)}
+                    n = len(u["skin"])
+                    u["skin_c"] = (bones, struct.pack("=%di" % n, *(nr[b] for b, _ in u["skin"])),
+                                   b"".join(struct.pack("=%dd" % n, *(v[k] for _, v in u["skin"])) for k in range(3)))
+                units.append((1,) + head + (u["frame"], u["h"], u["tip"], u["width"], list(u["legs"]), u.get("thick", 0.0),
+                                            u.get("obst_th", 0.0), u.get("margin", CLOTH_MARGIN), u.get("max", CLOTH_MAX),
+                                            u.get("tuck") or None, u["skin_c"] if u.get("skin") else None,
+                                            [hd.get(3 + i, nodes[c].values[3 + i]) for i in range(3)], place(c, hd)))
+            for n in nodes:
+                self._strip(n.index, (0.0, 0.0, 0.0))
+            args = self.b.world({}).args
+            now = args[0], units, [self._strips[n.index] for n in nodes], args[3]
+            if kept is not None:
+                kept[0] = now
+        else:
+            now = kept[0]
+        _cloth_c(now[0], out, trans, self.held, now[1], now[2], now[3], MOUNT_SKIN_CLEAR, _arctan2)
 
     def _skin_angle(self, u, W, p, h, k, tip, ln, kept):
         """_cloth's largest angle over the mount's skin (its rump came through, Enzo): thousands
@@ -1229,6 +1266,12 @@ def gmodel_axis_angle(k, a):
             [t * x * z - s * y, t * y * z + s * x, t * z * z + c]]
 
 
+def _arctan2(a, b):
+    import numpy as np
+    return float(np.arctan2(np.array(a), np.array(b)).max())
+
+
+_cloth_c, _strip_c = gmodel._FAST.get("cloth"), gmodel._FAST.get("strip")
 _clear, _tint = gmodel._FAST.get("clear"), gmodel._FAST.get("tint")
 gmodel_axis_angle = gmodel._FAST.get("axis_angle", gmodel_axis_angle)   # in C (mathfast.py)
 

@@ -16,8 +16,9 @@ from lz10 import _fast_lib
 
 API = ("PyFloat_FromDouble PyFloat_AsDouble PyList_New Py_IncRef Py_DecRef PyErr_Occurred PyErr_SetString "
        "PyDict_New PyDict_GetItem PyDict_SetItem PyDict_Next PyLong_AsLong PyLong_FromLong PyTuple_New "
-       "PyTuple_SetItem PyBytes_FromStringAndSize PyBytes_AsString PyCFunction_NewEx").split()
-KONST = (float, list, tuple, int, None, TypeError, "flags", "values", "channel", "keys", "const", "node", "curves")
+       "PyTuple_SetItem PyBytes_FromStringAndSize PyBytes_AsString PyBytes_Size PyCFunction_NewEx "
+       "PyObject_CallObject").split()
+KONST = (float, list, tuple, int, None, TypeError, "flags", "values", "channel", "keys", "const", "node", "curves", "still")
 
 
 def _load():
@@ -30,7 +31,7 @@ def _load():
     crt = ctypes.CDLL("ucrtbase" if sys.platform == "win32" else None)
     m = ctypes.CDLL("libm.so.6") if sys.platform.startswith("linux") else crt
     adr = [ctypes.cast(getattr(ctypes.pythonapi, n), ctypes.c_void_p).value for n in API]
-    adr += [ctypes.cast(getattr(m, n), ctypes.c_void_p).value for n in ("sin", "cos", "asin", "atan2")]
+    adr += [ctypes.cast(getattr(m, n), ctypes.c_void_p).value for n in ("sin", "cos", "asin", "atan2", "pow")]
     make = ctypes.PyDLL(None, handle=lib._handle).fe9_math
     make.restype = ctypes.py_object
     make.argtypes = [ctypes.c_void_p * len(adr), ctypes.py_object * len(KONST), ctypes.c_int]

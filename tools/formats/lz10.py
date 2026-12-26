@@ -43,6 +43,8 @@ def _fast_lib():
                                          ctypes.c_long] + [ctypes.c_void_p] * 3
             if hasattr(lib, "fe9_solve"):
                 ptr, num, flt = ctypes.c_void_p, ctypes.c_long, ctypes.c_float
+                lib.fe9_level.restype = flt
+                lib.fe9_level.argtypes = [ptr, num, flt, flt]
                 lib.fe9_solve.restype = None
                 lib.fe9_solve.argtypes = [ptr] * 3 + [num] * 4 + [flt] * 3 + [ptr, num, ptr, num, ptr]
             _fast = lib

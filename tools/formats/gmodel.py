@@ -497,6 +497,9 @@ class GMesh:
 
 def decode_display_list(dl, layout):
     vsize = sum(s for _, s in layout)
+    # single numbers only (nearly all): a whole primitive at once
+    names = [k for k, _ in layout]
+    plain = struct.Struct(">" + "".join("B" if s == 1 else "H" for _, s in layout)) if all(s in (1, 2) for _, s in layout) else None
     p = 0
     n = len(dl)
     while p < n:
@@ -508,6 +511,11 @@ def decode_display_list(dl, layout):
             cnt = struct.unpack_from(">H", dl, p + 1)[0]
             p += 3
             verts = []
+            if plain:
+                verts = [dict(zip(names, v)) for v in plain.iter_unpack(dl[p:p + cnt * vsize])]
+                p += cnt * vsize
+                yield GX_PRIMS[op & 0xF8], verts
+                continue
             for _ in range(cnt):
                 v = {}
                 q = p
@@ -635,6 +643,8 @@ class GEnvelope:
         """sum(w_i * M[node_i]) exactly like fn_8001D2FC (no renormalisation)."""
         if len(influences) == 1:
             return bone_mats[influences[0][0]]
+        if "blend" in _FAST:
+            return _FAST["blend"](influences, bone_mats)
         out = [[0.0] * 4 for _ in range(3)]
         for node, w in influences:
             m = bone_mats[node]
@@ -704,14 +714,15 @@ class GModel:
         self.unk60 = struct.unpack_from(">I", d, 0x60)[0]
 
         ps = 1.0 / (1 << self.pos_frac)
-        self.positions = [tuple(c * ps for c in struct.unpack_from(">3h", d, self.pos_off + 6 * i))
-                          for i in range(self.pos_count)] if self.pos_off else []
+
+        def table(off, count, k, kind, scale):   # count tuples of k numbers
+            v = [c * scale for c in struct.unpack_from(">%d%s" % (k * count, kind), d, off)] if off else []
+            return list(zip(*[iter(v)] * k))
+        self.positions = table(self.pos_off, self.pos_count, 3, "h", ps)
         ns = 1.0 / (1 << self.nrm_frac)
-        self.normals = [tuple(c * ns for c in struct.unpack_from(">3b", d, self.nrm_off + 3 * i))
-                        for i in range(self.nrm_count)] if self.nrm_off else []
+        self.normals = table(self.nrm_off, self.nrm_count, 3, "b", ns)
         ts = 1.0 / (1 << self.tex_frac)
-        self.texcoords = [tuple(c * ts for c in struct.unpack_from(">2h", d, self.tex_off + 4 * i))
-                          for i in range(self.tex_count)] if self.tex_off else []
+        self.texcoords = table(self.tex_off, self.tex_count, 2, "h", ts)
         self.colors = [tuple(d[self.clr_off + 4 * i:self.clr_off + 4 * i + 4])
                        for i in range(self.clr_count)] if self.clr_off else []
         self.materials = [GMaterial(isb, self.mat_off + GMaterial.SIZE * i)
@@ -829,11 +840,12 @@ class GAnim:
     def check(raw):
         return len(raw) >= 0x30 and struct.unpack_from(">I", raw, 0x20)[0] == 0x30
 
-    def sample(self, frame):
+    def sample(self, frame, shared=False):
         """Evaluate every curve (linear interpolation; float-mode hermite for
-        channels 27..30 is not reproduced). Returns {node: {"flags", "values"}}."""
+        channels 27..30 is not reproduced). Returns {node: {"flags", "values"}}.
+        shared: the caller only reads it (joints that never move have one entry for all frames)."""
         if _sample:
-            return _sample(self.tracks, frame)
+            return _sample(self.tracks, frame, int(shared))
         pose = {}
         for t in self.tracks:
             vals = {}

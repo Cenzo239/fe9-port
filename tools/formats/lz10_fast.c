@@ -102,35 +102,71 @@ void fe9_blur(const float* a, long h, long w, const float* k, long r, float* tmp
    k1, r1 / k2, r2: the weights of the two blurs; tmp: 8 * (gh * gw * 256 + 1024) floats */
 #define G 16
 /* a cell's sum as numpy adds: 16 in a row pairwise, the rows one after the other */
+INL cell_row_any(const float* s, long gw, float* e){
+  for(long c=0;c<gw;c++){ const float* p=s+G*c; float t[8];
+    for(int j=0;j<8;j++) t[j]=p[j]+p[8+j];
+    e[c]+=((t[0]+t[1])+(t[2]+t[3]))+((t[4]+t[5])+(t[6]+t[7])); } }
 INL cells_any(const float* u, long gh, long gw, long dy, long dx, float* line, float* o){
   long h=gh*G, w=gw*G;
   for(long c=0;c<gh*gw;c++) o[c]=0;
   for(long y=0;y<h;y++){
     const float* s=u+w*(((y+dy)%h+h)%h); long x0=(dx%w+w)%w;
     if(x0){ memcpy(line,s+x0,(size_t)(w-x0)*sizeof(float)); memcpy(line+w-x0,s,(size_t)x0*sizeof(float)); s=line; }
-    float* e=o+y/G*gw;
-    for(long c=0;c<gw;c++){ const float* p=s+G*c; float t[8];
-      for(int j=0;j<8;j++) t[j]=p[j]+p[8+j];
-      e[c]+=((t[0]+t[1])+(t[2]+t[3]))+((t[4]+t[5])+(t[6]+t[7])); } }
+    cell_row_any(s,gw,o+y/G*gw); }
   for(long c=0;c<gh*gw;c++) o[c]=o[c]/256.0f; }
+/* line_any for a row with equal values in each cell, only where there is one in reach */
+INL cells_line_any(const float* b, long gw, const float* k, long r, float* tmp, float* o){
+  long w=gw*G, n=(r+G-1)/G;
+  for(long x=0;x<r;x++){ tmp[x]=b[0]; tmp[r+w+x]=b[w-1]; }
+  memcpy(tmp+r,b,(size_t)w*sizeof(float));
+  for(long c=0;c<gw;c++){ int any=0; float t[G]; const float* e=tmp+r+G*c;
+    for(long i=c-n<0?0:c-n;i<=c+n&&i<gw;i++) any|=b[i*G]!=0.0f;
+    if(!any){ for(int j=0;j<G;j++) o[G*c+j]=0.0f; continue; }
+    for(int j=0;j<G;j++) t[j]=k[r]*e[j];
+    for(long i=0;i<r;i++){ const float *p=e-r+i, *q=e+r-i; float g=k[i];
+      for(int j=0;j<G;j++){ float u=p[j]+q[j]; float m=g*u; t[j]=t[j]+m; } }
+    memcpy(o+G*c,t,sizeof t); } }
 INL solve_any(float* f, const float* os, const long long* at, long n, long from, long gh, long gw, float edge, float gain,
               float dead, const float* k1, long r1, const float* k2, long r2, float* tmp){
   long h=gh*G, w=gw*G, N=h*w, m=0, cell=gh*gw;
   float *u=tmp, *c=u+N, *mid=c+N, *out=mid+N, *line=out+N, *E=line+w+2*(r1+r2)+64, *R;
-  for(long i=0;i<N;i++){ float t=0.5f+f[i]*16.0f/edge; t=t<0.0f?0.0f:t; u[i]=t>1.0f?1.0f:t; }
+  int one=n==1&&!at[0]&&!at[1];
+  for(long y=0;y<h;y++){ const float* a=f+w*y; float* b=one?line:u+w*y;
+    for(long x=0;x<w;x++){ float t=0.5f+a[x]*16.0f/edge; t=t<0.0f?0.0f:t; b[x]=t>1.0f?1.0f:t; }
+    if(one){ if(!y) memset(E,0,(size_t)cell*sizeof(float)); cell_row_any(b,gw,E+y/G*gw); } }
   long long sy[32], sx[32];
   for(long p=n>1?from:0;p<n&&m<32;p+=n>1?3:n,m++){
     float* e=E+m*cell; sy[m]=at[2*p]; sx[m]=at[2*p+1];
-    cells_any(u,gh,gw,(long)sy[m],(long)sx[m],line,e);
+    if(one) for(long i=0;i<cell;i++) e[i]=e[i]/256.0f; else cells_any(u,gh,gw,(long)sy[m],(long)sx[m],line,e);
     for(long i=0;i<cell;i++){ float d=os[p*cell+i]-e[i], q=(d<0?-d:d)-dead; q=q>0.0f?q:0.0f; e[i]=d<0?-q:q; } }
-  if(m==1&&!sy[0]&&!sx[0]){          /* equal columns in a cell: down one of each */
-    for(long y=0;y<h;y++){ float* o=line; long r=r1;
-      for(long x=0;x<gw;x++){ float t=k1[r]*E[y/G*gw+x];
-        for(long i=0;i<r;i++){ long a=y-r+i, b=y+r-i; a=a<0?0:a; b=b>=h?h-1:b;
-          float v=E[a/G*gw+x]+E[b/G*gw+x]; float z=k1[i]*v; t=t+z; }
-        o[x]=t; }
-      for(long x=0;x<gw;x++) for(int j=0;j<G;j++) mid[y*w+x*G+j]=o[x]; }
-  } else {                           /* the pictures' median */
+  if(one){
+    /* One picture: row by row with only the rows in use in the cache. The first blur has equal
+       columns in a cell and goes down one of each; most cells have no difference left, and what
+       has none in reach stays 0. Row d of the second blur needs the rows up to d + r2 of c. */
+    long keep=2*r2+1; float *row=out, *o=mid, *b=mid+w, *q=mid+2*w, *v=mid+3*w;
+    for(long y=0,d=0;d<h;y++){
+      if(y<h){
+        long lo=(y-r1<0?0:y-r1)/G, hi=(y+r1>=h?h-1:y+r1)/G; int any=0;
+        const float* a=f+w*y; float* e=row+w*(y%keep);
+        for(long i=lo*gw;i<(hi+1)*gw;i++) any|=E[i]!=0.0f;
+        if(!any) for(long x=0;x<w;x++){ float t=a[x]; t=t<-1.0f?-1.0f:t; e[x]=t>1.0f?1.0f:t; }
+        else {
+          for(long x=0;x<gw;x++) o[x]=k1[r1]*E[y/G*gw+x];
+          for(long i=0;i<r1;i++){ long A=y-r1+i, B=y+r1-i; A=A<0?0:A; B=B>=h?h-1:B;
+            const float *P=E+A/G*gw, *Q=E+B/G*gw; float g=k1[i];
+            for(long x=0;x<gw;x++){ float u_=P[x]+Q[x]; float z=g*u_; o[x]=o[x]+z; } }
+          for(long x=0;x<gw;x++) for(int g=0;g<G;g++) b[x*G+g]=o[x];
+          cells_line_any(b,gw,k1,r1,line,q);
+          for(long x=0;x<w;x++){ float t=a[x]+gain*q[x]; t=t<-1.0f?-1.0f:t; e[x]=t>1.0f?1.0f:t; } } }
+      if(y>=r2){
+        #define ROW(j) (row+w*(((j)<0?0:(j)>=h?h-1:(j))%keep))
+        const float *k=k2; long r=r2;
+        WSUM(v, ROW(d), ROW(d-r+i), ROW(d+r-i));
+        #undef ROW
+        line_any(v,w,k2,r2,line,f+w*d); d++; } }
+    return;
+  }
+  {                                  /* the pictures' median */
     R=E+m*cell;
     for(long y=0;y<h;y++){ int same=y>0;
       for(long p=0;p<m;p++) if((((y-sy[p])%G)+G)%G==0) same=0;
@@ -151,6 +187,20 @@ BOTH(solve, (float* f, const float* os, const long long* at, long n, long from, 
 void fe9_solve(float* f, const float* os, const long long* at, long n, long from, long gh, long gw, float edge, float gain,
                float dead, const float* k1, long r1, const float* k2, long r2, float* tmp){
   solve_go(f,os,at,n,from,gh,gw,edge,gain,dead,k1,r1,k2,r2,tmp); }
+/* solve()'s last step: the sum, added as numpy does, of 0.5 + (b - mid) * crisp cut to 0..1 */
+static float level(const float* b, long n, float mid, float crisp){
+  #define AT(i) (at_=0.5f+(b[i]-mid)*crisp, at_=at_<0.0f?0.0f:at_, at_>1.0f?1.0f:at_)
+  float at_;
+  if(n<8){ float s=0.0f; for(long i=0;i<n;i++) s+=AT(i); return s; }
+  if(n<=128){ float r[8]; long i=8; for(int j=0;j<8;j++) r[j]=AT(j);
+    for(;i<n-n%8;i+=8) for(int j=0;j<8;j++) r[j]+=AT(i+j);
+    float s=((r[0]+r[1])+(r[2]+r[3]))+((r[4]+r[5])+(r[6]+r[7]));
+    for(;i<n;i++) s+=AT(i);
+    return s; }
+  #undef AT
+  long m=n/2; m-=m%8;
+  return level(b,m,mid,crisp)+level(b+m,n-m,mid,crisp); }
+float fe9_level(const float* b, long n, float mid, float crisp){ return level(b,n,mid,crisp); }
 #undef G
 #undef AVX2
 

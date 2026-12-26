@@ -137,7 +137,7 @@ def pos(m):
 rot, mul, tr, euler_xyz, pos = (gmodel._FAST.get(f.__name__, f) for f in (rot, mul, tr, euler_xyz, pos))
 _pivot = gmodel._FAST.get("pivot")
 _curve = gmodel._FAST.get("curve")
-_locals = gmodel._FAST.get("locals")
+_locals, _locals2 = gmodel._FAST.get("locals"), gmodel._FAST.get("locals2")
 
 
 # ---------------------------------------------------------------- shields
@@ -721,7 +721,7 @@ class Retarget:
         if jp is not None and getattr(self, "javelin_clip", False):
             pairs = [jp if b_ == jp[1] else (m_, b_, c_) for m_, b_, c_ in pairs]
         if _locals and not (ik and getattr(self, "legs", None)):
-            out = self._locals(mw, pairs, kept)
+            out = self._locals(mw, pose, pairs, kept)
             pairs = ()
         for mi, bi, c in pairs:
             k = kept.get((mi, bi))
@@ -785,7 +785,7 @@ class Retarget:
                 self.frame_scale[bow["ar"]] = 1.0 if s > 0.5 else 0.0
         return out, trans
 
-    def _locals(self, mw, pairs, kept):
+    def _locals(self, mw, pose, pairs, kept):
         """frame's local rotations as euler angles, in C (mathfast.c): the same steps"""
         key = tuple(map(id, pairs))
         k = kept.get(key)
@@ -799,6 +799,8 @@ class Retarget:
             k = kept[key] = ([(bi, tr(rot(self.mrest[mi])), c, rot(self.brest[bi])) for mi, bi, c in pairs],
                              [mi for mi, _, _ in pairs], [(i, nodes[i].parent) for i in self.order if i in up],
                              [rot(n.local_matrix()) for n in nodes], list(pairs))
+        if pose is not None and hasattr(mw.W, "args"):
+            return _locals2(k[0], k[1], k[2], k[3], mw.W.args[0], pose, len(mw))
         return _locals(k[0], [mw[i] for i in k[1]], k[2], k[3])
 
     def _foot_ik(self, mw, bw, local, trans):
@@ -1178,9 +1180,10 @@ def retarget_anim(rt, anim, ik=False, step=1):
     """step: a key every step frames (the last frame always), the game goes straight between them"""
     start, end = anim.start_frame, anim.end_frame
     per, trans, scl = {}, {}, {}
+    rt._cloth_kept = {}   # what stays the same during a motion (retarget_map._cloth)
     frames = rt.frames = [f for f in range(start, end) if (f - start) % step == 0] + [end]
     for f in frames:
-        out, tr_ = rt.frame(anim.sample(f), ik)
+        out, tr_ = rt.frame(anim.sample(f, True), ik)
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
         for i, e in out.items():
@@ -1193,6 +1196,7 @@ def retarget_anim(rt, anim, ik=False, step=1):
                 trans[i].append(t)
             else:
                 trans[i] = [t]
+    rt._cloth_kept = None
     for d in (per, trans):   # per joint the three channels' values
         for i, v in d.items():
             d[i] = [[e[k] for e in v] for k in range(3)]

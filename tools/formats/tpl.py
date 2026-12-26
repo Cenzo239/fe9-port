@@ -36,6 +36,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lz10 import load  # noqa: E402
+from mathfast import F as _FAST  # noqa: E402
 
 MAGIC = 0x0020AF30
 
@@ -99,11 +100,18 @@ def decode_palette(data, off, count, pfmt):
 
 
 # ---------------------------------------------------------------- decoder
+_KINDS = "CMPR", "RGB565", "RGB5A3", "RGBA8"   # in C (mathfast.c)
+
+
 def _decode_raw(data, off, w, h, fmt, palette=None):
     """8/16/32 bpp formats and CMPR."""
     if fmt not in FORMATS:
         raise ValueError("unsupported GX texture format 0x%x" % fmt)
     name, bw, bh, bpp = FORMATS[fmt]
+    if name in _KINDS and "texture" in _FAST:
+        fast = _FAST["texture"](bytes(data), off, w, h, _KINDS.index(name))
+        if fast is not None:
+            return fast
     out = bytearray(w * h * 4)
     bxn = (w + bw - 1) // bw
     byn = (h + bh - 1) // bh

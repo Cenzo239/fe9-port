@@ -116,10 +116,16 @@ def solve(os_, at=((0, 0),), steps=80):
             # even out small ripples; the soft ramp becomes the narrow edge of a rendered outline,
             # placed where the shape keeps its area
             b, lo, hi = blur(u, 0.25 * S), 0.0, 1.0
+            area = u.mean()
             for _ in range(10):
                 mid = (lo + hi) / 2
+                if fast and _ < 9:   # the same mean from the C helper, without the picture
+                    b = np.ascontiguousarray(b)
+                    more = np.float32(lib.fe9_level(b.ctypes.data, b.size, mid, CRISP)) / np.float32(b.size) > area
+                    lo, hi = (mid, hi) if more else (lo, mid)
+                    continue
                 r = np.clip(0.5 + (b - mid) * CRISP, 0, 1)
-                lo, hi = (mid, hi) if r.mean() > u.mean() else (lo, mid)
+                lo, hi = (mid, hi) if r.mean() > area else (lo, mid)
             return r
         if fast:   # the C helper: the steps below, the same bits
             r2, k2 = weights(0.07 * edge ** 0.5 * S)
