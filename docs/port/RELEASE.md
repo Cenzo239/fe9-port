@@ -55,7 +55,12 @@ model as work of its own, the slow ones first (`SLOW`, only the order), and puts
 in a fixed order: the mods do not depend on the number of cores or on which part is ready first.
 The fonts of the sharp font are made side by side too. The blur in font_trace.py runs in the C helper
 (`fe9_blur` in lz10_fast.c, the same bits as its numpy version, which is used when the helper is
-missing). Only the disc files a step names in `STEPS` are read: a step that needs another one has to
+missing). So do the matrices, poses, animation curves, capes and textures of the battle models
+(mathfast.c, part of the same library; it works on Python's own objects, mathfast.py hands it the
+functions it needs): every C function gives the bits of the Python function it stands for. mathfast.py checks that
+on load and else leaves the Python versions in place; the log says "matrices and animations in C". After a change to one of
+them, build with and without it (`FE9_MATHFAST=0`) and compare the folders. Python's compiled modules are kept in the
+work folder during the build, so that the thirty or so processes start quickly. Only the disc files a step names in `STEPS` are read: a step that needs another one has to
 add it there.
 
 The button glyphs in the package are ready-made and free (CC0). The finished icon sheet is not: it is

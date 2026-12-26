@@ -499,6 +499,37 @@ static Obj* f_pivot(ARGS){ NEED(2); double m[12]; Obj** v=items(a[1],15); if(!v|
   for(int i=0;i<3;i++){ double* r=m+4*i; r[3]=sum3(r[0]*x,r[1]*y,r[2]*z)+r[3]; }
   return put(m,4); }
 
+/* retarget_map._cape_hang(address, out, trans, held, cloth [(node, held)], segments [(joint, its end,
+   k, place or None)], strips, indices); changes out and trans */
+static Obj* f_cape(ARGS){ NEED(8);
+  static Pose q; Joint* js=(Joint*)(uintptr_t)num(a[0]); Obj *out=a[1], *trans=a[2];
+  if(!IS(a[4],List)||!IS(a[5],List)||!IS(a[6],List)||!IS(a[7],Tuple)){ P.err_set(K.TypeError,"mathfast: lists expected"); return 0; }
+  ListObj *cl=(ListObj*)a[4], *sg=(ListObj*)a[5]; Obj **strips=((ListObj*)a[6])->item, **ix=((TupleObj*)a[7])->item;
+  if(!pose_in(&q,js,(long)((ListObj*)a[6])->n,out,trans,a[3])) return 0;
+  for(ptrdiff_t i=0;i<cl->n;i++){ Obj** u=items(cl->item[i],2); if(!u||!entry(&q,P.as_long(u[0]),u[1])) return 0; }
+  for(ptrdiff_t i=0;i<sg->n;i++){
+    Obj** s=items(sg->item[i],4); if(!s) return 0;
+    long j=P.as_long(s[0]), par=js[j].parent; double k=num(s[2]), d[3], t[3], ax[3], Q[9], R[9], w[9], l[9], g[3], n1, sn;
+    if(P.err()) return 0;
+    if(par<0){ P.err_set(K.TypeError,"mathfast: a cape without a parent"); return 0; }
+    const double *A=at_w(&q,j), *B=at_w(&q,P.as_long(s[1]));
+    for(int r=0;r<3;r++) d[r]=B[4*r+3]-A[4*r+3];
+    n1=sqrt(dot(d,d)); if(n1==0.0) n1=1.0;
+    for(int r=0;r<3;r++) d[r]=d[r]/n1;
+    t[0]=d[0]*(1-k); t[1]=-(fabs(d[1])>0.3?fabs(d[1]):0.3); t[2]=d[2]*(1-k);
+    n1=sqrt(dot(t,t)); if(n1==0.0) n1=1.0;
+    for(int r=0;r<3;r++) t[r]=t[r]/n1;
+    cross(d,t,ax); sn=sqrt(dot(ax,ax)); if(sn<1e-6) continue;
+    for(int r=0;r<3;r++) ax[r]=ax[r]/sn;
+    turn(ax,P.atan2(sn,dot(d,t)),Q); rot3(A,4,R); mul3(Q,R,w); rot3(at_w(&q,par),4,R); tmul(R,w,l); euler3(l,g);
+    if(!strip(strips[j],g)||!set3(out,ix[j],g)) return 0;
+    if(s[3]!=K.None&&(!three(s[3],g)||!set3(trans,ix[j],g))) return 0;
+    Obj* tr=P.dict_get(trans,ix[j]); q.f[j]=js[j].flags; memcpy(q.val[j],js[j].rest,sizeof q.val[j]);
+    if(!turned(&q,j,P.dict_get(out,ix[j]),3,0x10)||(tr&&!turned(&q,j,tr,6,0x20))) return 0;
+    memset(q.done,0,sizeof q.done); }
+  if(P.err()) return 0;
+  P.incref(K.None); return K.None; }
+
 /* ---- animations. GAnim.sample(tracks, frame, shared) */
 static Obj* f_sample(ARGS){ NEED(3);
   double fr=num(a[1]); long share=P.as_long(a[2]); Obj* pose=P.dict_new(); if(!pose) return 0;
@@ -576,7 +607,7 @@ no:
 
 #define F(x) {#x, (void*)f_##x, 0x80, 0}   /* METH_FASTCALL */
 static MethodDef DEFS[]={F(mul),F(rot),F(tr),F(pos),F(euler_xyz),F(axis_angle),F(locals),F(clear),F(tint),F(texture),F(mat_mul),F(mat_euler),F(joint_size),F(joint),
-  F(world),F(blend),F(locals2),F(strip),F(cloth),F(places),F(pivot),F(sample),F(keys),F(unwrap),F(curve)};
+  F(world),F(blend),F(locals2),F(strip),F(cloth),F(cape),F(places),F(pivot),F(sample),F(keys),F(unwrap),F(curve)};
 #undef F
 /* api: the addresses in P's order; konst: the objects in K's order. A dict {name: function} */
 Obj* fe9_math(void** api, Obj** konst, int comp){

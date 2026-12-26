@@ -801,6 +801,24 @@ class _JointOrient:
     def _cape_hang(self, out, trans):
         """cape segments turned toward straight down in every frame (CAPE_HANG: the sideways /
         back lean cut by k), parents first"""
+        if _cape_c:   # in C (mathfast.c)
+            kept = getattr(self, "_cloth_kept", None)
+            now = kept.get("cape") if kept is not None else None
+            if now is None:
+                nodes, segs = self.b.nodes, []
+                for j, c, k in self.cape_hang:
+                    h = (self.held.get(j) or {}).get("values", {})
+                    segs.append((j, c, k, [h.get(6 + i, nodes[j].values[6 + i]) for i in range(3)]
+                                 if any(6 + i in h for i in range(3)) else None))
+                for n in nodes:
+                    self._strip(n.index, (0.0, 0.0, 0.0))
+                args = self.b.world({}).args
+                now = (args[0], [(u["node"], u["held"]) for u in getattr(self, "cloth", None) or ()], segs,
+                       [self._strips[n.index] for n in nodes], args[3])
+                if kept is not None:
+                    kept["cape"] = now
+            _cape_c(now[0], out, trans, self.held, now[1], now[2], now[3], now[4])
+            return
         nrm = lambda v: [x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v]
         for j, c, k in self.cape_hang:
             bp = self._bpose(out, trans)
@@ -1114,7 +1132,7 @@ class _JointOrient:
     def _cloth_fast(self, out, trans):
         """the same in C (mathfast.c)"""
         kept = getattr(self, "_cloth_kept", None)
-        if not kept:
+        if not kept or 0 not in kept:
             nodes, units = self.b.nodes, []
             place = lambda j, h: [h.get(6 + i, nodes[j].values[6 + i]) for i in range(3)] if any(6 + i in h for i in range(3)) else None
             for u in self.cloth:
@@ -1271,7 +1289,7 @@ def _arctan2(a, b):
     return float(np.arctan2(np.array(a), np.array(b)).max())
 
 
-_cloth_c, _strip_c = gmodel._FAST.get("cloth"), gmodel._FAST.get("strip")
+_cloth_c, _strip_c, _cape_c = (gmodel._FAST.get(k) for k in ("cloth", "strip", "cape"))
 _clear, _tint = gmodel._FAST.get("clear"), gmodel._FAST.get("tint")
 gmodel_axis_angle = gmodel._FAST.get("axis_angle", gmodel_axis_angle)   # in C (mathfast.py)
 

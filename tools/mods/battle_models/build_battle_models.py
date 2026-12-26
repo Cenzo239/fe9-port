@@ -493,6 +493,22 @@ def build_model(job):
     return lines, log
 
 
+def behind():
+    """the workers let the fonts and the icons go first: those are few long steps, this work fills
+    every core until the end anyway"""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = ctypes.c_void_p
+            k.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            os.nice(5)
+    except (OSError, AttributeError):
+        pass
+
+
 def build_folder(job):
     """the motions of one map folder on a model's battle skeleton: (motions built?, hip scale, log)"""
     files, out, m, f, graw, gs, kind, want, fight = job
@@ -591,7 +607,7 @@ def build_models(jobs):
             how = "fork" if sys.platform.startswith("linux") else "spawn"
             if how == "fork" and import_retarget():
                 import numpy  # noqa: F401
-            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context(how)) as ex:
+            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context(how), initializer=behind) as ex:
                 running = {ex.submit(fn, job): key for _, key, fn, job in work}
                 for f in as_completed(running):
                     took(running[f], f.result())

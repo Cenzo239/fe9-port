@@ -1100,7 +1100,7 @@ void fe9_rows_mods(GRows& r) {
         GRow g = grow_action("Regenerate Battle Models", [] {
             gMenu = false;
             fe9_modbuild_build("battle");
-        }, "Builds the battle models on the map again from your disc (about a minute, then a restart).");
+        }, "Builds the battle models on the map again from your disc (less than a minute, then a restart).");
         g.indent = 1;
         r.push_back(g);
     } else {   /* the switch greyed out until the models are there */
@@ -1115,7 +1115,7 @@ void fe9_rows_mods(GRows& r) {
         GRow g = grow_action("Generate Battle Models", [] {
             gMenu = false;
             fe9_modbuild_build("battle");
-        }, "Builds the battle models on the map from your disc (about a minute, then a restart).");
+        }, "Builds the battle models on the map from your disc (less than a minute, then a restart).");
         g.indent = 1;
         r.push_back(g);
     }
