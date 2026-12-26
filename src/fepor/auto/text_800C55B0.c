@@ -767,6 +767,15 @@ s32 fn_800C5A48(s32 arg0, s32 bytes) {
     u8 *lo, *hi;
     HeapC55 **base;
 
+#if TARGET_PC
+    {   /* from the top would be the temporary tail (fe9_heap_best): other threads take the front while it fits */
+        void *OSGetCurrentThread(void);
+        if (bytes < 0 && fe9_heap_ext_heap && (u32)arg0 == fe9_heap_ext_heap &&
+            OSGetCurrentThread() != fe9_heap_ext_thread &&
+            fe9_heap_best((HeapC55 *)arg0, (u32)((-bytes + 0x3f) & ~31)))
+            bytes = -bytes;
+    }
+#endif
     if (bytes < 0)
         return (s32)fn_800C55B0((HeapC55 *)arg0, -bytes);
     bytes = (bytes + 0x3f) & ~31;
