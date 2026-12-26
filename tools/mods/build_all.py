@@ -204,8 +204,13 @@ def build_icons(files, out, a, work):
     keys = os.path.join(work, 'texkeys.tsv')
     src = os.path.join(work, 'src')
     say('PROGRESS icons 0 4')
-    # the names of the two sheets the builder reads, and the sheets decoded; then the three styles side by side
-    side_by_side('icons', [[os.path.join(HERE, 'texkeys.py'), '--files', files, keys] + STEPS['icons'][2],
+    # the names of the two sheets the builder reads, and the sheets decoded; then the three styles side by side.
+    # texkeys.py opens every file it is given (on Windows a fresh file is scanned for viruses then): only those two
+    alone = os.path.join(work, 'icons')
+    for f in STEPS['icons'][2]:
+        os.makedirs(os.path.dirname(os.path.join(alone, f)), exist_ok=True)
+        shutil.copyfile(os.path.join(files, f), os.path.join(alone, f))
+    side_by_side('icons', [[os.path.join(HERE, 'texkeys.py'), '--files', alone, keys] + STEPS['icons'][2],
                            [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2]])
     say('PROGRESS icons 1 4')
     side_by_side('icons', [[os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,

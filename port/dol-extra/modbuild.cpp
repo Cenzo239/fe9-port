@@ -79,8 +79,8 @@ Step gSteps[] = {
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
-/* all three, measured 2026-12-25: 11 s on an M3 Max Mac, 59 s on a Windows PC, 73 s on a Linux
-   laptop; 134 MB (battle models 108 MB, sharp font 25 MB, button icons 1 MB) */
+/* all three, measured 2026-12-26: 3 s on an M3 Max Mac, 9 s on a Windows PC, 12 s on a Linux
+   laptop; 140 MB (battle models 121 MB, sharp font 18 MB, button icons 1 MB) */
 const char kBuildCost[] = "Usually takes less than a minute, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
