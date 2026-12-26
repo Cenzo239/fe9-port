@@ -564,15 +564,16 @@ void hdRow() {
     const bool have = hd && *hd;
     fe9ui::heading("Mod folder (optional)");
     fe9ui::hint("For example an HD texture pack (Dolphin format, tex1_ files). Nothing is copied.");
+    bool found = false;
     if (have) {
         fe9ui::path(hd);
         HdPack p;   /* the stored folder can have changed since, or be from a version that did not check */
         if (!fe9_hdpack_status(hd, p)) fe9ui::hint("Checking the textures...");
-        else if (p.ok()) fe9ui::hint(fe9_hdpack_text(p).c_str());
+        else if (p.ok()) found = true, fe9ui::hint(fe9_hdpack_text(p).c_str());
         else fe9ui::error(fe9_hdpack_text(p).c_str());
     }
     ImGui::BeginDisabled(gChoosing.load());
-    if (fe9ui::button(have ? "Change Folder..." : "Choose Folder...", fe9ui::Secondary) || fe9ui::autoPress("hd")) chooseHd();
+    if (fe9ui::button(found ? "Folder found" : have ? "Change Folder..." : "Choose Folder...", found ? fe9ui::Found : fe9ui::Blue) || fe9ui::autoPress("hd")) chooseHd();
     ImGui::EndDisabled();
     if (have) {
         ImGui::SameLine();

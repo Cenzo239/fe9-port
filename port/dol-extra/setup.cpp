@@ -52,7 +52,8 @@ constexpr ImU32 kBack = IM_COL32(27, 38, 62, 255), kPanel = IM_COL32(250, 248, 2
                 kAccent = IM_COL32(38, 84, 156, 255), kAccentHi = IM_COL32(52, 103, 182, 255),
                 kAccentLo = IM_COL32(28, 66, 126, 255), kHover = IM_COL32(232, 239, 250, 255),
                 kPress = IM_COL32(214, 226, 245, 255), kErr = IM_COL32(150, 32, 28, 255),
-                kErrBack = IM_COL32(252, 232, 228, 255);
+                kErrBack = IM_COL32(252, 232, 228, 255), kGood = IM_COL32(36, 122, 66, 255),
+                kGoodHi = IM_COL32(46, 142, 80, 255), kGoodLo = IM_COL32(26, 98, 52, 255);
 
 ImVec4 v4(ImU32 c) { return ImGui::ColorConvertU32ToFloat4(c); }
 float density() {
@@ -259,14 +260,27 @@ void progress(const char* name, float f, const char* state, bool failed) {
     ImGui::Dummy(ImVec2(w, h + 8 * s));
 }
 bool button(const char* label, ButtonKind kind) {
-    const bool pr = kind == Primary;
-    ImGui::PushStyleColor(ImGuiCol_Button, pr ? kAccent : kWhite);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pr ? kAccentHi : kHover);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, pr ? kAccentLo : kPress);
+    const bool ok = kind == Found, pr = kind != Secondary;
+    ImGui::PushStyleColor(ImGuiCol_Button, ok ? kGood : pr ? kAccent : kWhite);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ok ? kGoodHi : pr ? kAccentHi : kHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ok ? kGoodLo : pr ? kAccentLo : kPress);
     ImGui::PushStyleColor(ImGuiCol_Text, pr ? kWhite : kInk);
-    ImGui::PushStyleColor(ImGuiCol_Border, pr ? kAccent : IM_COL32(150, 152, 160, 255));
-    const bool hit = ImGui::Button(label);
-    if (pr) ImGui::SetItemDefaultFocus();
+    ImGui::PushStyleColor(ImGuiCol_Border, ok ? kGood : pr ? kAccent : IM_COL32(150, 152, 160, 255));
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float tick = ImGui::GetFontSize() * 0.8f;   /* drawn: not every system font has one */
+    ImVec2 size(0, 0);
+    if (ok) {
+        size.x = ImGui::CalcTextSize(label, nullptr, true).x + 2 * st.FramePadding.x + tick + st.ItemInnerSpacing.x;
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(1.f, 0.5f));
+    }
+    const bool hit = ImGui::Button(label, size);
+    if (ok) {
+        ImGui::PopStyleVar();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), ImVec2(a.x + st.FramePadding.x, (a.y + b.y - tick) * 0.5f),
+                               ImGui::GetColorU32(kWhite), tick);
+    }
+    if (kind == Primary) ImGui::SetItemDefaultFocus();
     ImGui::PopStyleColor(5);
     return hit;
 }
@@ -342,7 +356,8 @@ bool discPage() {
                 ".gcm, .ciso, .gcz, .rvz or .wia) or the folder of an extracted disc. It is only read, never changed.");
     if (!gDisc.empty()) fe9ui::path(gDisc.c_str());
     ImGui::BeginDisabled(busy);
-    bool image = fe9ui::button("Choose Disc Image...", gDisc.empty() ? fe9ui::Primary : fe9ui::Secondary);
+    bool image = gDisc.empty() ? fe9ui::button("Choose Disc Image...", fe9ui::Primary)
+                               : fe9ui::button("Disc found", fe9ui::Found);   /* pressed: choose another one */
     ImGui::SameLine();
     const bool folder = fe9ui::button("Choose Extracted Folder...", fe9ui::Secondary);
     ImGui::EndDisabled();
@@ -355,7 +370,7 @@ bool discPage() {
     }
     fe9ui::beginFooter();
     ImGui::BeginDisabled(busy || gDisc.empty());
-    const bool go = fe9ui::footerButton("Start", fe9ui::Primary);
+    const bool go = fe9ui::footerButton("Start", gDisc.empty() ? fe9ui::Blue : fe9ui::Primary);
     ImGui::EndDisabled();
     if (fe9ui::footerLeft("Quit")) {
         fe9_update_clean_exit();

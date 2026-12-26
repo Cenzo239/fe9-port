@@ -52,7 +52,7 @@ void heading(const char* s);
 void error(const char* s);      /* boxed */
 void gap(float units);
 void progress(const char* name, float f, const char* state, bool failed);
-enum ButtonKind { Primary, Secondary };
+enum ButtonKind { Primary, Secondary, Blue, Found };   /* Blue: Primary without the focus; Found: green, with a tick */
 bool button(const char* label, ButtonKind kind);       /* at the cursor */
 /* footer buttons, placed from the right edge inwards (first call = rightmost) */
 bool footerButton(const char* label, ButtonKind kind);
