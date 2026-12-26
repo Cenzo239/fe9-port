@@ -2,8 +2,8 @@
  * the game; this window builds them from the player's own disc with the bundled Python and
  * tools/mods/build_all.py, and lets the player point the game at an HD texture pack folder.
  *
- * Shown as a page before the game on the first start of the app (setup.cpp; settings.ini
- * mods.setup = done afterwards; the game then starts with the new mods) and as a window from the
+ * On the first start of the app everything is built before the game, without a question (setup.cpp;
+ * settings.ini mods.setup = done afterwards; the game then starts with the new mods). Also a window from the
  * mod menu ("Build Mods from Disc…"), where the game waits (fe9_mods_menu_open) and new mods are
  * used after a restart.
  *
@@ -74,14 +74,14 @@ struct Step {
     std::string msg;
 };
 Step gSteps[] = {
-    {"font", "Sharp font", "Game fonts redrawn with a vector font, crisp at high resolution"},
-    {"icons", "Controller button icons", "Xbox, PlayStation and Switch glyphs in the button prompts"},
+    {"font", "HD fonts", "Game fonts redrawn with a vector font, crisp at high resolution"},
+    {"icons", "HD button icons", "Xbox, PlayStation and Switch glyphs in the button prompts"},
     {"battle", "Battle models on the map", "Units stand and walk on the map with their battle models"},
 };
 constexpr int kSteps = 3;
 /* all three, measured 2026-12-26: 3 s on an M3 Max Mac, 9 s on a Windows PC, 12 s on a Linux
    laptop; 140 MB (battle models 121 MB, sharp font 18 MB, button icons 1 MB) */
-const char kBuildCost[] = "Usually takes less than a minute, once, and about 150 MB of disk space.";
+const char kBuildCost[] = "Usually takes only seconds, once, and about 150 MB of disk space.";
 
 std::atomic<bool> gOpen{false};
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
@@ -593,10 +593,11 @@ void hdRow() {
 }
 
 /* the page / window; setup = before the game starts (setup.cpp): no restart needed afterwards.
+   first = the first start, where the build began by itself: Skip goes on with the game at once.
    true = leave it */
-bool draw(bool setup) {
+bool draw(bool setup, bool first = false) {
     const int phase = gPhase.load();
-    bool leave = false;
+    bool leave = false, again = false;
     if (phase == 0) {
         fe9ui::beginPanel("Mods from your disc", setup);
         fe9ui::text("These extras are made from your own copy of the game and saved only on this computer.");
@@ -621,16 +622,11 @@ bool draw(bool setup) {
         for (auto& s : gSteps) any |= s.want;
         fe9ui::gap(6);
         hdRow();
-        if (setup) {   /* the same choices come back later (Mods page) */
-            fe9ui::gap(3);
-            fe9ui::hint("Everything here can be changed later in the mod menu: press F1, or Select on your "
-                        "controller. Prefer the original game? Just turn the mods off there.");
-        }
         fe9ui::beginFooter();
         if (any) {
             if (fe9ui::footerButton("Build Mods", fe9ui::Primary) || fe9ui::autoPress("build")) start();
-            if (fe9ui::footerButton(setup ? "Skip" : "Later", fe9ui::Secondary) || fe9ui::autoPress("skip")) leave = true;
-        } else if (fe9ui::footerButton(setup ? "Start Game" : "Close", fe9ui::Primary)) {
+            if (fe9ui::footerButton("Later", fe9ui::Secondary)) leave = true;
+        } else if (fe9ui::footerButton("Close", fe9ui::Primary)) {
             leave = true;
         }
         fe9ui::endPanel();
@@ -641,11 +637,13 @@ bool draw(bool setup) {
     bool anyOk = false, allOk = true, failed = false;
     for (auto& s : gSteps)
         if (s.state != 4) anyOk |= s.state == 2, allOk &= s.state == 2, failed |= s.state == 3;
-    fe9ui::beginPanel(phase == 1 ? "Building your mods" : allOk ? "Your mods are ready"
+    fe9ui::beginPanel(phase == 1 ? (first ? "Preparing your game" : "Building your mods") : allOk ? "Your mods are ready"
                       : failed ? "Some mods were not built" : "Building cancelled", setup);
     if (phase == 1)
-        fe9ui::text(setup ? "This takes less than a minute. The game starts as soon as they are ready."
-                          : "This takes less than a minute. The game waits.");
+        fe9ui::text(first ? "HD fonts, HD button icons and battle models are made from your disc. This takes only seconds, "
+                            "then the game starts."
+                    : setup ? "This takes only seconds. The game starts as soon as they are ready."
+                            : "This takes only seconds. The game waits.");
     else if (setup)
         fe9ui::text(allOk ? "Starting the game..." : failed ? "You can start the game anyway and try again later from the mod menu (F1)."
                           : "You can start the game without the mods and build them later from the mod menu (F1).");
@@ -667,28 +665,36 @@ bool draw(bool setup) {
         }
     }
     fe9ui::gap(4);
+    if (first && phase == 1)
+        fe9ui::hint("Prefer the original look? Each of these can be turned off in the mod menu: press F1, or Select on "
+                    "your controller. An HD texture pack can be added there too.");
     if (phase == 1 || anyOk) fe9ui::hint(("Saved to " + (fs::path(fe9_user_dir()) / "mods").make_preferred().string()).c_str());
     fe9ui::beginFooter();
     static int readyFrames;
     if (phase == 1) {
         readyFrames = 0;
-        if (fe9ui::footerButton("Cancel", fe9ui::Secondary) || fe9ui::autoPress("cancel")) {
+        ImGui::BeginDisabled(gCancelled.load());
+        if (fe9ui::footerButton(first ? "Skip" : "Cancel", fe9ui::Secondary) || fe9ui::autoPress(first ? "skip" : "cancel")) {
             gCancelled = true;
             cancelBuilder();
         }
+        ImGui::EndDisabled();
     } else if (setup) {
         if (allOk) {
             leave = ++readyFrames > 90;   /* long enough to read it */
+        } else if (first && gCancelled.load()) {
+            leave = true;   /* Skip */
         } else {
             if (fe9ui::footerButton("Start Game", fe9ui::Primary) || fe9ui::autoPress("go")) leave = true;
-            if (fe9ui::footerButton("Back", fe9ui::Secondary)) gPhase = 0;
+            if (first ? fe9ui::footerButton("Try Again", fe9ui::Secondary) || fe9ui::autoPress("retry") : fe9ui::footerButton("Back", fe9ui::Secondary))
+                again = true;
         }
     } else {
         if (anyOk && (fe9ui::footerButton("Restart Now", fe9ui::Primary) || fe9ui::autoPress("again"))) restart();
         if (fe9ui::footerButton(anyOk ? "Later" : "Close", fe9ui::Secondary)) leave = true;
     }
     fe9ui::endPanel();
-    if (leave) gPhase = 0;
+    if (leave || again) gPhase = 0;
     return leave;
 }
 
@@ -696,8 +702,9 @@ bool draw(bool setup) {
 
 /* setup.cpp: before the game starts */
 bool fe9_modbuild_setup_page(void) {
-    if (!draw(true)) return false;
-    fe9_setting_set("mods.setup", "done");   /* only now: a start broken off here asks again */
+    if (gPhase.load() == 0) start();   /* everything (gSteps[].want), at once and after Try Again */
+    if (!draw(true, true)) return false;
+    fe9_setting_set("mods.setup", "done");   /* only now: a start broken off here builds again */
     std::lock_guard<std::mutex> g(gLock);
     gHdError.clear();   /* seen here; the mod menu does not bring it up again */
     return true;
@@ -720,7 +727,7 @@ bool fe9_modbuild_outdated_page(void) {
             fe9ui::gap(4);
         }
         fe9ui::text("The rebuild uses your own disc. What you have now keeps working until then.");
-        fe9ui::hint("Usually takes less than a minute. You can also do it later on the page Mods of the mod menu (F1).");
+        fe9ui::hint("Usually takes only seconds. You can also do it later on the page Mods of the mod menu (F1).");
         fe9ui::beginFooter();
         if (fe9ui::footerButton("Rebuild Now", fe9ui::Primary) || fe9ui::autoPress("outdated")) {
             for (Step& s : gSteps) {

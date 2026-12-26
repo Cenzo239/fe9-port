@@ -32,9 +32,9 @@ Grab the latest build from the [Releases](../../releases) page:
 | **Linux** (x86-64, Vulkan) | `fepor-linux-x86_64.AppImage`: make it executable and start it. |
 | **Windows** (x64) | `fepor-windows-x64.zip`: unpack it and start `fe9_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
 
-On the first start you pick your disc. Then you can build extras from it (battle models on the
-map, sharper font, controller button icons; less than a minute, once) and choose a mod folder, for
-example with an HD texture pack. After that the game starts in fullscreen.
+On the first start you pick your disc. HD fonts, HD button icons and battle models for the map are
+then made from it, once, which takes only seconds, and the game starts in fullscreen. Each of them can
+be turned off in the mod menu, where you can also add an HD texture pack.
 
 - **Fullscreen or window:** **F11**
 - **Mod menu:** **F1** or the controller's **Select**, or hold **Start** on the controller for a

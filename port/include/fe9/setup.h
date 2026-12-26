@@ -57,7 +57,7 @@ bool footerLeft(const char* label);
 
 /* test hook (no mouse needed): FE9_MODBUILD_AUTO=word[,word...] presses the button `what` once it
    has been shown for FE9_MODBUILD_AUTO_DELAY frames (default 300), so that a screenshot can be
-   taken first. Words: disc, hd, build, skip, cancel, go, again, open, outdated, later */
+   taken first. Words: disc, hd, build, skip and retry (first start), cancel, go, again, open, outdated, later */
 bool autoPress(const char* what);
 }
 

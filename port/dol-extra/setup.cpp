@@ -1,7 +1,8 @@
 /* setup.cpp: the pages the app shows in its window before the game starts (docs/port/RELEASE.md,
  * "First start"):
  *   1. "Your game disc"       when no usable disc is stored (fe9_app_setup returned none)
- *   2. "Mods from your disc"  on the first start (settings.ini mods.setup unset; modbuild.cpp), or
+ *   2. the HD fonts, button icons and battle models are made at once, without a question, on the
+ *      first start (settings.ini mods.setup unset; modbuild.cpp), or
  *      "A mod should be rebuilt"  after an update that changed what the builder makes
  * They run on the main thread in a small window, with Aurora frames of their own
  * (gx_aurora.cpp fe9_gfx_setup_frame); no game code has run yet. Afterwards the window becomes the
@@ -314,6 +315,7 @@ void pickDisc(bool folder) {
 
 std::string gDiscError;
 const char* gRoot;
+bool modsPageDue();
 
 /* true = a usable disc was chosen (gRoot) */
 bool discPage() {
@@ -338,6 +340,11 @@ bool discPage() {
     fe9ui::hint("The folder with files and sys in it, as Dolphin makes it with Extract Entire Disc.");
     fe9ui::gap(8);
     fe9ui::text("Your disc is only read. Nothing on it is changed, and the game remembers where it is.");
+    if (modsPageDue()) {
+        fe9ui::gap(4);
+        fe9ui::text("Then HD fonts, HD button icons and detailed battle models for the map are made from it. "
+                    "This takes only seconds, and the game starts by itself.");
+    }
     if (!gDiscError.empty()) {
         fe9ui::gap(8);
         fe9ui::error(gDiscError.c_str());
@@ -405,7 +412,7 @@ const char* fe9_setup_disc(void) {
 void fe9_setup_mods(void) {
     const bool first = modsPageDue();
     if (!first && !rebuildPageDue()) return;
-    fprintf(stderr, "fe9-setup: page: %s\n", first ? "mods" : "rebuild mods");
+    fprintf(stderr, "fe9-setup: page: %s\n", first ? "first build" : "rebuild mods");
     runPage(first ? fe9_modbuild_setup_page : fe9_modbuild_outdated_page);
     fprintf(stderr, "fe9-setup: done\n");
 }

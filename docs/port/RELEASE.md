@@ -75,19 +75,21 @@ fullscreen), on every platform:
 1. "Your game disc", when no usable disc is stored: disc image or extracted folder (the system's
    file dialog, off the main thread), checked as before (GFEE01, SHA-1 of main.dol); what is wrong
    with a choice is shown on the page. Stored as settings.ini `disc`.
-2. "Mods from your disc", when settings.ini `mods.setup` is unset: two choices, battle models on
-   the map and HD sharp font with HD button icons (one package), and the mod folder (an HD texture pack
-   read in place). All of it is about 140 MB and took 3 seconds on an M3 Max
+2. "Preparing your game", when settings.ini `mods.setup` is unset: the battle models on the map, the HD
+   sharp font and the HD button icons are built at once, without a question; the disc page says so.
+   All of it is about 140 MB and took 3 seconds on an M3 Max
    Mac, 9 seconds on a Windows PC (i7-13700) and 12 seconds on a Linux laptop (i7-1165G7) (2026-12-26).
-   Builds the mods, then the game starts with them, without a restart. Skip starts the game without them. Closing the window
-   during a build stops the builder, and the page comes again at the next start.
+   Then the game starts with them, without a restart. Skip stops the build and starts the game at once, without the mods
+   that were not ready; after a failure the page offers Start Game and Try Again. Each mod can be switched
+   off, or built later, in the mod menu, where the mod folder (an HD texture pack read in place) is chosen
+   too. Closing the window during a build stops the builder, and it begins again at the next start.
 
 3. In place of 2, after an update that builds a mod differently: "A mod should be rebuilt" (MODS.md
    "Versions of the built mods").
 
 Then the window becomes the game's: fullscreen unless settings.ini has `fullscreen = 0`. F11 (also
 Alt+Return, Cmd+F on the Mac) switches and the choice is kept (Escape is "back" in the
-game, P7_APP.md). Later starts go straight to the game. The mod menu opens page 2 as a window in the game
+game, P7_APP.md). Later starts go straight to the game. The mod menu opens "Mods from your disc", with a choice of the mods and the mod folder, as a window in the game
 (Mods > Generate Battle Models or Build HD Sharp Font and HD Button Icons; Mods > Set Mod Folder opens only
 the folder chooser), with "Restart Now" afterwards.
 
