@@ -310,6 +310,10 @@ def battle_scene(files, model):
 # a cape held as another model's cape hangs in its battle idle (round 5, Enzo: "Cape wie bei
 # hero Ike": normal Ike's idle cape is blown about, the Hero's hangs down the back)
 CAPE_FROM = {"reng": "heri"}
+# held cape joints turned by this much ({joint: {channel 3 / 4 / 5: degrees}}): the metal pad on
+# Ranger Ike's left shoulder (the Hero has none there) stuck out through the borrowed cape. Its left
+# edge starts further out, the next joint turns back, so the rest hangs as before (Enzo 2026-12-26)
+CAPE_TURN = {"reng": {"mantoL1": {3: 10.0}, "mantoL2": {3: -10.0}}}
 
 
 # a cape eased back toward its bind pose (0 = the battle idle, 1 = the bind pose): the sages'
@@ -662,6 +666,16 @@ def borrow_cape(rt, bscene, files, other):
     for n in bscene.nodes:
         if CAPE_NAME.search(n.name) and n.name in byname and byname[n.name] in smp and n.index in rt.held:
             rt.held[n.index] = smp[byname[n.name]]
+
+
+def turn_cape(rt, bscene, turns):
+    for n in bscene.nodes:
+        h = rt.held.get(n.index)
+        if h and n.name in turns:
+            v = dict(h["values"])
+            for c, deg in turns[n.name].items():
+                v[c] = v.get(c, n.values[c]) + deg
+            rt.held[n.index] = dict(h, values=v)
 
 
 def battle_base(files, model):
@@ -2658,6 +2672,8 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
         rt.travel = (travel, {mi: [p - q for p, q in zip(br.pos(W[mi]), br.pos(rt.mrest[mi]))] for mi, _, _ in rt.roots})
     if model in CAPE_FROM:
         borrow_cape(rt, bscene, files, CAPE_FROM[model])
+    if model in CAPE_TURN and not fight:   # standing (the only map motion of the Ranger with this cape)
+        turn_cape(rt, bscene, CAPE_TURN[model])
     if model in STRIDE and kind is None:
         idle = base.sample(base.start_frame)
         ref = {}
