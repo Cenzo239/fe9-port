@@ -678,6 +678,48 @@ def turn_cape(rt, bscene, turns):
             rt.held[n.index] = dict(h, values=v)
 
 
+# the borrowed cape sways as in the other model's battle idle (Enzo 2026-12-26: Ranger Ike's cape
+# was stiff while he stands). That idle is three times as long as the map's stand, so the stand
+# is written that many times in a row: {model: (motion, times)}
+CAPE_SWAY = {"reng": ("wait_sw.ga", 3)}
+
+
+class Repeated:
+    """a looping .ga played several times in a row (retarget_anim reads it like a GAnim)"""
+    def __init__(self, anim, times):
+        self.anim, self.start_frame = anim, anim.start_frame
+        self.period = anim.end_frame - anim.start_frame
+        self.end_frame = self.start_frame + times * self.period
+
+    def __getattr__(self, k):
+        return getattr(self.anim, k)
+
+    def sample(self, frame, shared=False):
+        k = frame - self.start_frame
+        return self.anim.sample(self.start_frame + (k % self.period if k < self.end_frame - self.start_frame else self.period), shared)
+
+
+def cape_sway(rt, bscene, files, other, anim):
+    """{cape joint: (flags, {channel: a value per frame})}: the held pose plus what the other
+    model's battle idle adds to its first frame, one round of it over the length of the motion"""
+    os_, ob = battle_scene(files, other), battle_base(files, other)
+    byname = {n.name: n.index for n in os_.nodes}
+    n, m = anim.end_frame - anim.start_frame, ob.end_frame - ob.start_frame
+    poses = [ob.sample(ob.start_frame + m * (f - anim.start_frame) / n) for f in rt.frames]
+    out = {}
+    for b in bscene.nodes:
+        h, j = rt.held.get(b.index), byname.get(b.name)
+        if not h or not CAPE_NAME.search(b.name) or j not in poses[0]:
+            continue
+        ch = {c: [v] * len(poses) for c, v in h["values"].items()}
+        for c in (3, 4, 5):
+            if c in ch and c in poses[0][j]["values"]:
+                w = br.unwrap([p[j]["values"][c] for p in poses])
+                ch[c] = [h["values"][c] + x - w[0] for x in w]
+        out[b.index] = (h["flags"], ch)
+    return out
+
+
 def battle_base(files, model):
     """battle idle (first frame holds the unmapped joints: hair, cloth, fingers)"""
     zdir = os.path.join(files, "zu", model)
@@ -2745,10 +2787,14 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             # a hand held from the battle idle (not mapped) is turned by the aim now
             rt.held = {i: t for i, t in held.items() if not rt.aim or i != rt.aim[1]}
             rt.aim_held = held.get(rt.aim[1]) if rt.aim else None
-            rt.beat = None
+            rt.beat, rt.sort_tracks = None, False
             if name.split("_")[0].rstrip("2") in WING_BEAT.get(model, ()) or \
                     fight and "wait" in WING_BEAT.get(model, ()) and not name.startswith("dead"):
                 rt.beat = lambda tr, _, a=anim: wing_beat(rt, bscene, base, a, tr)
+            elif not fight and CAPE_SWAY.get(model, ("",))[0] == name:
+                anim = Repeated(anim, CAPE_SWAY[model][1])
+                rt.sort_tracks = True
+                rt.beat = lambda tr, per, a=anim: cape_sway(rt, bscene, files, CAPE_FROM[model], a)
             elif model in HAND_PROP:
                 rt.beat = lambda tr, per: hand_prop(rt, bscene, base, model, tr, per)
             # fighting: every second frame is enough, and half the work (they are long)

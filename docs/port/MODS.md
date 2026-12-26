@@ -431,6 +431,10 @@ stand / walk motion (the flaps are laid a second time after the first pass); the
 checked 0.9 to each side as well. With only the idle body and 0.15 the caparison poked
 through the big skirt triangles (Enzo). Her braid (bandana1..5 from the head) is turned back
 about its root, each frame, until it lies 0.3 above those flaps (it went through them).
+Ranger Ike's stand (`bm_reng/lord/wait_sw.ga`): the cape borrowed from the Hero sways as in the
+Hero's battle idle (`CAPE_SWAY`, three rounds of the stand) and stays over the shoulder pad
+(`CAPE_TURN`). Its tracks are in the skeleton's order: the game blends two motions joint by
+joint, with tracks out of order the pose jumps at the end of the blend.
 
 The mount's own caparison (chains named *cape* on the horse: Titania's blue one, the paladin
 horses') is held in the battle idle too, while the map's walk swings the horse's legs: the

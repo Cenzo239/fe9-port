@@ -1223,6 +1223,9 @@ def retarget_anim(rt, anim, ik=False, step=1):
         if i in beat:
             continue
         tracks.append((i, t["flags"], {ch: [v] * n for ch, v in t["values"].items()}))
+    if getattr(rt, "sort_tracks", False):
+        # the game blends two motions joint by joint and expects both in the skeleton's order
+        tracks.sort(key=lambda t: t[0])
     return write_ga(anim, tracks, start, end, frames)
 
 
