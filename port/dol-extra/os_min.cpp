@@ -580,6 +580,7 @@ static void aliasImage(void) {
     sImgHi = hi;
     fe9_img_lo32 = l32;
     fe9_img_len = (uint32_t)(hi - lo);
+    if (!l32) { fe9_img_lo32 = 0x4000; fe9_img_len -= 0x4000; }   /* no randomisation (debugger): fe9_p32(0) stays NULL */
     fe9_img_hi = lo & ~0xFFFFFFFFull;
 }
 #endif
