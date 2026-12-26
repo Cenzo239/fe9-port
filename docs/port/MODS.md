@@ -526,7 +526,7 @@ in his walk: the cape swings out behind like the map model's cape.
   which a weapon model has not). `map.battle_models_weapons = off` hides weapons.
   `map.battle_models_weapon_scale` (default 1.0, 0.5..3.0) scales the weapon about the grip:
   battle weapons are much smaller than the map models' weapons.
-  Knights and generals are bigger than their map models' factor alone (`SIZE_FIX`, `PERSON_SIZE`), their
+  Knights and generals are 1.15 times as big as other foot units (`SIZE_FIX`, `PERSON_SIZE`), their
   weapons keep the normal size (`W` lines, Enzo 2026-12-26).
 * How wyvern and pegasus riders hold their weapon (Enzo picked 3, the default):
   `map.battle_models_wyvern_lance` (wyvern riders and lords) and
