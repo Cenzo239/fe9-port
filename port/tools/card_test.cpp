@@ -41,6 +41,7 @@ extern "C" {
 uintptr_t fe9_win = 0;
 uint32_t fe9_img_lo32 = 0, fe9_img_len = 0;
 uintptr_t fe9_img_hi = 0;
+uintptr_t fe9_text_lo = 0, fe9_text_hi = 0;   /* Windows, Linux (FE9_LOWWIN) */
 uint32_t fe9_c32_slow(const void*) { abort(); }
 }
 

@@ -152,6 +152,9 @@ target_link_libraries(fe9_ax_test PRIVATE ${FE9_AUDIO_LIBS})
 add_executable(fe9_card_test EXCLUDE_FROM_ALL tools/card_test.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp)
 target_include_directories(fe9_card_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(fe9_card_test PRIVATE ${FE9_COMMON} -DTARGET_PC=1 -DFE9_NO_SAVE_SELFTEST=1 -fno-rtti -Wall)
+if(WIN32)
+  target_link_libraries(fe9_card_test PRIVATE winpthread)   # clock_gettime
+endif()
 
 # fe9_disc_test checks dol-extra/disc_image.cpp without the game (tools/port/test_disc_formats.py):
 #   cmake -S port -B build/port-disc -G Ninja -DFE9_DISC_TEST=ON && ninja -C build/port-disc fe9_disc_test
