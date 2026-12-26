@@ -135,6 +135,7 @@ Calls, results, memory and random numbers were compared. What was found:
 | Where | Was | Systems |
 |---|---|---|
 | `lbl_80272EE4` .. `lbl_80278BA8` (13 templates of a test fight) | stored as words, read as bytes: no enemy saw the danger of a cell when it chose where to stand and whom to attack | all |
+| fn_80100284 | two pointer arrays in one declaration kept 8-byte pointers: enemy thieves never opened a chest | all |
 | `rebaseFault` (os_min.cpp) | a save changed weapon levels: bow EXP 128 or 129 without magic or staff levels gave thunder level 80. memcpy / memmove / memcmp now get rebased arguments | Mac |
 | `convert` (save_fmt.cpp) | the record of a cleared game in the slot of a deleted file stayed in host order: Extras gone after two deletes and a restart | all |
 | `fe9_gfx_frame` (gx_aurora.cpp) | minimised window: all GX commands piled up, the game ended when the window came back. It now waits | Mac |
@@ -157,5 +158,7 @@ Measured in Dolphin. The fix changes the pace of all map fights.
 
 ### No fault found
 
-The rules of combat, EXP, level-ups, staves and items (206,363 calls equal), all 794 sound effects and 104 songs (first
+The enemy AI once the two faults above were fixed (28 saves, 118 enemy phases against Dolphin), effects, battle scenes
+and maps against Dolphin's pictures (263 effects on the chapter 2 map; weather and other battle stages are missing), the
+rules of combat, EXP, level-ups, staves and items (206,363 calls equal), all 794 sound effects and 104 songs (first
 25 s), and 224 script commands apart from the waits above.
