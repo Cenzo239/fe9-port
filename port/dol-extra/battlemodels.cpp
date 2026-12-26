@@ -115,6 +115,7 @@ struct Model {
     struct Arm { std::string joint, parent; float local[12]; };
     std::vector<Arm> arm;               /* the rider's right arm at the battle idle (A lines) */
 };
+std::set<std::string> gFightOwn;                         /* B lines: PIDs that fight with the battle motions */
 std::map<std::string, Model> gModels;
 std::unordered_map<std::string, std::string> gRules;
 std::string gRoot;   /* the mods folder (units.txt, files/) */
@@ -193,6 +194,10 @@ void load() {
             std::string m, k, p;
             ss >> m >> k >> p;
             if (p.size() == 3) gModels[m].pick[k] = p;
+        } else if (tag == "B") {   /* persons who fight on the map with the battle scene's motions */
+            std::string k;
+            ss >> k;
+            if (!k.empty()) gFightOwn.insert(k);
         }
     }
     gOn = !gRules.empty();
@@ -202,6 +207,7 @@ void load() {
 /* copies of FE8Anim records (window memory, never freed): key -> copy */
 std::unordered_map<std::string, uint8_t*> gCopies;
 std::unordered_map<uint32_t, const Model*> gCopyModel;   /* copy (window offset) -> model */
+std::set<uint32_t> gCopyFightOwn;                        /* copies of these persons */
 std::unordered_map<uint32_t, std::string> gCopyPick;     /* copy -> its U line ("bbb": see Model::pick) */
 std::unordered_map<uint32_t, std::string> gCopyFolder;   /* copy -> the original map folder */
 std::unordered_map<std::string, bool> gExists;            /* virtual file -> exists */
@@ -236,6 +242,7 @@ struct UnitState {
     std::string folder;           /* the unit's map folder (its FE8Anim record) */
     Weapon sh;                    /* the map model's shield on the left hand (shield.cmp) */
     Weapon ax;                    /* the map model's axe on the right hand (mapaxe.cmp) */
+    Weapon ar;                    /* the arrow in the right hand while the bow is drawn (xwp/arrow) */
     uint8_t mapTex[4] = {0, 0, 0, 0};   /* the map model's texture per army (record +0xC) */
     bool battleStand = false;     /* stands in the battle idle, so without the map model's shield */
 };
@@ -316,7 +323,8 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     const std::string pick = u != m->pick.end() ? u->second : "mmm";
     us.battleStand = !battleMotion(m, pick, 0, ((const uint8_t*)rec)[8]).empty();
     char key[160];
-    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d|%s", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3], pick.c_str());
+    const bool own = gFightOwn.count(pid) != 0;
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d|%s%s", name, m->name.c_str(), tex[0], tex[1], tex[2], tex[3], pick.c_str(), own ? "|f" : "");
     auto c = gCopies.find(key);
     if (c != gCopies.end()) return c->second;
     uint8_t* cp = (uint8_t*)fe9_alloc(0x20, 8);
@@ -326,6 +334,7 @@ extern "C" void* fe9_bm_record(void* unit, void* rec) {
     gCopies[key] = cp;
     gCopyModel[fe9_c32(cp)] = m;
     gCopyPick[fe9_c32(cp)] = pick;
+    if (own) gCopyFightOwn.insert(fe9_c32(cp));
     {
         const char* f = str32(rec, 4);   /* the map folder ("lord/"): its retargeted motions */
         std::string fs = f ? f : "";
@@ -384,7 +393,10 @@ extern "C" char* fe9_bm_motion_path(void* rec, int motion) {
         "damage", 0, "dead", "magic1", "magic2", "crit2", "move2", "event"};   /* a fight on the map ("ready": the guard between the blows) is always the map model's */
     static const char* const kMapSuf[] = {"n", "sw", "ax", "ha", "sp", "ja", "bw", "ex"};
     auto fit = gCopyFolder.find((uint32_t)(uintptr_t)rec);
-    if (kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {
+    /* the persons of the B lines (Enzo's choice, 2026-12-26) fight with the battle scene's motions */
+    const bool fight = motion != 0 && motion != 1 && motion != 15 && motion != 16;
+    const bool own = fight && gCopyFightOwn.count((uint32_t)(uintptr_t)rec);
+    if (!own && kMapName[motion] && fit != gCopyFolder.end() && !fit->second.empty() && fe9_setting_bool("map.battle_models_map_motions", 1)) {
         char p[128];
         snprintf(p, sizeof p, "ymu/bm_%s/%s/%s_%s.ga", m->name.c_str(), fit->second.c_str(), kMapName[motion], kMapSuf[suf < 8 ? suf : 0]);
         auto ex = gExists.find(p);
@@ -448,7 +460,7 @@ extern "C" int32_t fe9_bm_map_heap(int32_t size) {
     load();
     /* a new map: nothing loaded for a unit of the old one is left (its heaps are gone) */
     for (auto& u : gUnits) {
-        u.second.w = u.second.sh = u.second.ax = Weapon();
+        u.second.w = u.second.sh = u.second.ax = u.second.ar = Weapon();
         u.second.riderPack = 0;
     }
     /* x10: the late base (Enzo's save, a full army on the base map) filled 4x = 6 MB and 6x
@@ -532,8 +544,7 @@ int findNode(void* actor, const char* name) {
     return -1;
 }
 
-bool weaponLoad(UnitState& us, void* unit, const void* item) {
-    Weapon& w = us.w;
+bool weaponLoad(Weapon& w, void* unit, const void* item, const char* part = nullptr) {   /* part: another model than the item's, in the right hand (the arrow) */
     w.item = item;
     w.unitPack = rd32(unit, 0x164);
     if (!item) return false;
@@ -542,12 +553,13 @@ bool weaponLoad(UnitState& us, void* unit, const void* item) {
     if (!iid || strncmp(iid, "IID_", 4)) return false;
     std::string n = iid + 4;
     for (char& ch : n) ch = (char)tolower((unsigned char)ch);
+    if (part) n = part;
     std::string base = "xwp/" + n + "/" + n;
     if (!fe9_dvd_exists((base + ".cmp").c_str())) {
         if (trace()) fprintf(stderr, "fe9: bm weapon %s: no %s.cmp\n", iid, base.c_str());
         return false;
     }
-    uint8_t type = ((const uint8_t*)item)[0x12];
+    uint8_t type = part ? 0 : ((const uint8_t*)item)[0x12];
     w.type = type < 8 ? type : 0;
     void* ua = (uint8_t*)unit + 0x1C;
     static char* nodeName[2];
@@ -657,6 +669,7 @@ extern "C" void fe9_bm_unit_release(void* unit) {
     weaponFree(it->second.w);
     weaponFree(it->second.sh);
     weaponFree(it->second.ax);
+    weaponFree(it->second.ar);
     /* the joint lists too: the next model in this unit slot can lie at the same address. With the
        old one's joints riderScale wrote past the end of a smaller model's matrices, over the
        headers of the next heap blocks (crash in fn_800C53B0 at the end of the map, after a
@@ -816,7 +829,8 @@ static void readPose(void* unit) {
    the blend changes: it is a process of its own (its parent is the root) that nothing waits for,
    the fight goes on as before. Every step of the process comes through here, the first one counts */
 extern "C" void fe9_bm_blend(void* proc) {
-    if (rd32(proc, 0x40) != 0 || rd32(proc, 0x38) != 8) return;
+    const uint32_t to = rd32(proc, 0x38);   /* 8 the guard, 7 a dodge */
+    if (rd32(proc, 0x40) != 0 || (to != 8 && to != 7)) return;
     const uint32_t len = rd32(proc, 0x3C), unit = rd32(proc, 0x30);
     auto it = gUnits.find(unit);
     if (it == gUnits.end() || !it->second.model || rd32(proc, 0x18) > 0xFF) return;   /* a parent that may wait */
@@ -824,7 +838,8 @@ extern "C" void fe9_bm_blend(void* proc) {
     void* old = fe9_p32(rd32(actorOf(fe9_p32(unit)), 0x74));
     const uint32_t an = old ? rd32(old, 0x44) : 0;
     if (!an || ((rd32(fe9_p32(an), 8) >> 16) & 0xFF) == 0xB2) return;
-    const float want = fe9_setting_float("map.battle_models_return", 24.f);
+    /* into a dodge: its first pose is a different stance, over 2 to 4 frames that looked like a jump too */
+    const float want = std::min(to == 7 ? 8.f : 40.f, fe9_setting_float("map.battle_models_return", 24.f));
     const uint32_t n = want < 0.f ? 0 : want > 40.f ? 40 : (uint32_t)want;
     if (n > len) wr32(proc, 0x3C, n);
     if (trace()) fprintf(stderr, "fe9: bm return unit %08x over %u frames, was %u\n", unit, std::max(n, len), len);
@@ -1264,6 +1279,96 @@ void hideParts(UnitState& us, void* unit) {
     if (any && anim && rd32(fe9_p32(anim), 0x48)) fn_8006D378(ua);
 }
 
+/* map.battle_models_arrow: the arrow an archer takes from the quiver, nocks and lets go. The
+   motion says when: the battle scene's attacks have event 0x0E at the quiver and 2 for the shot,
+   the map's bow motions 0x17 and 0 (there the map models scale their arrow in and out). */
+extern "C" void* fn_80065634(void* anim, int32_t frame);
+static bool arrowInHand(void* unit) {
+    uint32_t an = 0;
+    for (void* a = actorOf(unit); a && !an; a = fe9_p32(rd32(a, 4))) an = rd32(a, 0x44);
+    if (!an) return false;
+    void* anim = fe9_p32(an);
+    const int end = std::min(1000, (int)rd32(anim, 0x18)), take = gFightPose ? 0x17 : 0x0E, shot = gFightPose ? 0 : 2;
+    float at;
+    const uint32_t fb = rd32(actorOf(unit), 0x58);
+    memcpy(&at, &fb, 4);
+    int from = -1;
+    for (int f = 0; f <= end; f++) {
+        const uint8_t* e = (const uint8_t*)fn_80065634(anim, f);
+        if (!e) continue;
+        uint16_t n, id;
+        memcpy(&n, e + 2, 2);
+        for (int i = 0; i < n && i < 16; i++) {
+            memcpy(&id, e + 4 + i * 2, 2);
+            if (id == take && from < 0) from = f;
+            if (id == shot && from >= 0) {   /* a second blow in the same motion has its own pair */
+                if (at >= (float)from && at < (float)f) return true;
+                from = -1;
+            }
+        }
+    }
+    return false;
+}
+static void arrowDraw(UnitState& us, void* unit, const void* item, const float* node0) {
+    static int on = -1;
+    if (on < 0) on = fe9_setting_bool("map.battle_models_arrow", 1);
+    if (!on || gUi || gBattlePose || us.w.type != 3 || !arrowInHand(unit)) return;
+    Weapon& w = us.ar;
+    if (w.item && w.unitPack != rd32(unit, 0x164)) w = Weapon();   /* as the weapon: the old data may be gone */
+    if (!w.item) weaponLoad(w, unit, item, "arrow");
+    if (!w.actor) return;
+    uint8_t* ua = actorOf(unit);
+    void* set = nullptr;
+    for (void* a = ua; a && !set; a = fe9_p32(rd32(a, 4))) set = fe9_p32(rd32(a, 0x40));
+    if (!set) return;
+    float m[12], fix[12];
+    fn_800656C8((uint8_t*)fe9_p32(rd32(set, 0xC)) + w.node * 0xF4, fix);
+    mtxMul(node0 + w.node * 12, fix, m);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) m[r * 4 + c] /= us.riderS;
+    /* the arrow lies along the hand's z axis, toward the bow at full draw. The
+       map's motions leave it up to 60 degrees off the bow (the hand turns, not the arrow) and draw
+       further than the arrow is long: on the string it points at the bow's grip and reaches it */
+    if (us.w.node >= 0) {
+        const float* bow = node0 + us.w.node * 12;
+        float z[3], d[3], lz = 0.f, ld = 0.f, dot = 0.f;
+        for (int r = 0; r < 3; r++) z[r] = m[r * 4 + 2], d[r] = bow[r * 4 + 3] - m[r * 4 + 3], lz += z[r] * z[r], ld += d[r] * d[r];
+        lz = sqrtf(lz), ld = sqrtf(ld);
+        if (lz > 1e-6f && ld > 1e-6f) {
+            for (int r = 0; r < 3; r++) z[r] /= lz, d[r] /= ld, dot += z[r] * d[r];
+            float k = (dot - 0.1f) / 0.3f;
+            if (k > 0.f) {
+                k = k > 1.f ? 1.f : k * k * (3.f - 2.f * k);
+                float b[3], lb = 0.f;
+                for (int r = 0; r < 3; r++) b[r] = z[r] + (d[r] - z[r]) * k, lb += b[r] * b[r];
+                lb = sqrtf(lb);
+                const float c = (z[0] * b[0] + z[1] * b[1] + z[2] * b[2]) / lb;
+                const float v[3] = {(z[1] * b[2] - z[2] * b[1]) / lb, (z[2] * b[0] - z[0] * b[2]) / lb, (z[0] * b[1] - z[1] * b[0]) / lb};
+                for (int i = 0; i < 3; i++) {   /* the turn from z to b on every axis (Rodrigues) */
+                    const float a[3] = {m[i], m[4 + i], m[8 + i]};
+                    const float va = (v[0] * a[0] + v[1] * a[1] + v[2] * a[2]) / (1.f + c);
+                    m[i] = a[0] * c + (v[1] * a[2] - v[2] * a[1]) + v[0] * va;
+                    m[4 + i] = a[1] * c + (v[2] * a[0] - v[0] * a[2]) + v[1] * va;
+                    m[8 + i] = a[2] * c + (v[0] * a[1] - v[1] * a[0]) + v[2] * va;
+                }
+                /* the hand holds it 2 before its end, the tip is at 4.77: slid forward, at most to the nock */
+                const float fwd = std::min(1.7f, std::max(0.f, ld / lz + 0.4f - 4.77f)) * k;
+                for (int r = 0; r < 3; r++) m[r * 4 + 3] += m[r * 4 + 2] * fwd;
+            }
+            if (trace()) {
+                static int n;
+                if (n++ % 6 == 0) fprintf(stderr, "fe9: bm arrow %s dist %.2f dot %.2f z %.3f\n", us.model->name.c_str(), ld, dot, lz);
+            }
+        }
+    }
+    mtxMul((const float*)(ua + 0x10), m, m);
+    memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
+    memcpy((uint8_t*)w.actor + 8, ua + 8, 3);
+    fn_8005F7B0(w.actor, ua[0xB]);
+    fn_800609DC((uint8_t*)w.actor);
+    partDraw(w);
+}
+
 extern "C" void fe9_bm_weapon_draw(void* unit) {
     if (!gOn) return;
     auto it = gUnits.find((uint32_t)(uintptr_t)unit);
@@ -1286,7 +1391,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     }
     if (item != us.w.item || (!us.w.actor && us.w.unitPack != rd32(unit, 0x164))) {
         weaponFree(us.w);
-        weaponLoad(us, unit, item);
+        weaponLoad(us.w, unit, item);
     }
     Weapon& w = us.w;
     if (!w.actor) return;
@@ -1357,6 +1462,7 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     fn_8005F7B0(w.actor, ua[0xB]);
     fn_800609DC((uint8_t*)w.actor);
     partDraw(w);
+    arrowDraw(us, unit, item, (const float*)fe9_p32(buf));
     if (trace()) {
         static int n;
         if (n++ % 600 == 0)

@@ -30,6 +30,7 @@ units.txt lines (tab separated):
                               mount
   F <model> <map folder>      ymu/bm_<model>/<map folder>/ has that map folder's wait / move /
                               ready / event motions retargeted onto the battle skeleton
+  B <PID>                     fights on the map with the battle scene's motions
 
 usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2] [--all-motions]
 --all-motions: the map motions of every model, also those the game does not ask for with PICK
@@ -67,6 +68,10 @@ PAK_ORDER = ["ms", "ja", "ha", "kn", "mg", "br", "cr", "sw", "sp", "ax", "ar", "
 PICK = {"reng": "mbb", "swm1": "mbb", "smm1": "mbb", ("smm1", "PID_SOANVALCKE"): "bbb", "helg": "mbb",
         "neph": "mbm", "him1": "mbm", ("him1", "PID_DALAHOWE"): "mmm",
         **{m: "mmm" for m in ("mist", "amr1", "amr2", "gen1", "gen2", "geb1", "som1", "pek1", "fak1", "fak2", "elin")}}
+# persons who fight on the map with the battle scene's motions (Enzo's choice, 2026-12-26, after films
+# of all 46 with both); everybody else, enemies too, fights with the map's motions
+FIGHT_OWN = ["PID_" + p for p in (
+    "IKE SOTHE LOFA SENERIO MIST KILROY CHINON GATRIE VOKE CHAP NEPENEE ZIHARK TOPUCK ELAICE SOANVALCKE NASIR ENA CALILL ULYSSES").split()]
 # per model size corrections after comparing with the map models (gallery.py web, Enzo's review
 # 2026-12-18): measured front height battle / map model -> factor that brings it to about 1
 KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
@@ -337,6 +342,43 @@ def turn_motion(ga, node, deg):
     return bytes(ga + b"\0" * (-len(ga) % 32))
 
 
+def short_dodge(ga, scene, limit):
+    """a dodge of the battle scene that goes at most <limit> back. There the fighters stand far
+    apart and the dodge goes up to 14 units back, more than a field of the map; the figure then slid
+    back to its place standing (Enzo 2026-12-26: "jumps"). The map's dodges go 2.4 to 4.7 units"""
+    import retarget_map
+    hip = next((n.index for n in scene.nodes if n.name in ("Hips", "Hip")), None)
+    chain = set()
+    while hip is not None and hip >= 0:
+        chain.add(hip)
+        hip = scene.nodes[hip].parent
+    anim = retarget_map.gmodel.GAnim(ga)
+    if anim.mode == "float":
+        return ga
+    out, users, todo = bytearray(ga), {}, []
+    for t in range(len(anim.tracks)):
+        node, _, first, count = struct.unpack_from(">IIII", ga, anim.tracks_off + 16 * t)
+        for c in range(first, first + count):
+            ch, shift, _, _, n, at = struct.unpack_from(">HBBHHI", ga, anim.curves_off + 12 * c)
+            for k in range(at, at + n):
+                users[k] = users.get(k, 0) + 1
+            if node in chain and ch in (6, 8):
+                todo.append((anim.tracks[t]["curves"][c - first]["keys"], shift & 0x3F, at))
+    far = max((abs(v - keys[0][1]) for keys, _, _ in todo for _, v in keys), default=0)
+    if far <= limit:
+        return ga
+    for keys, shift, at in todo:
+        if len(keys) < 2:
+            continue
+        if any(users[k] > 1 for k in range(at, at + len(keys))):
+            raise ValueError("shared keys")
+        for i, (f, v) in enumerate(keys):
+            v = int(round((keys[0][1] + (v - keys[0][1]) * limit / far) * (1 << shift)))
+            struct.pack_into(">hh" if anim.mode == "s16" else ">I", out, anim.keys_off + 4 * (at + i),
+                             *((f, v) if anim.mode == "s16" else (f << 20 | v & 0xFFFFF,)))
+    return bytes(out)
+
+
 def map_events(ga):
     """an attack motion with every event a battle on the map waits for. The map's own motions
     report a blow, an arrow or a throw as 1 (the foe dodges) and then 0 (the hit), and the
@@ -406,6 +448,8 @@ def build_model(job):
             d = d[:9] + b"\xb1" + d[10:]
         elif re.search(r"_(at1|at2|cr1|cr2|lda|ldc)_[a-z]+$", n):
             d = map_events(d)
+        elif retarget_map and re.search(r"_dog_[a-z]+$", n):
+            d = short_dodge(d, retarget_map.gmodel.GScene(graw), 3.0 if kind == "foot" else 4.5)
         with open(os.path.join(dst, n + ".ga"), "wb") as f:
             f.write(d)
     lines.append("G\t%s\t%s" % (m, "\t".join(sorted(motions))))
@@ -719,6 +763,7 @@ def main(argv):
         for m in sorted(usable):
             lines.append("U\t%s\t*\t%s" % (m, PICK.get(m, "bbb")))
             lines += ["U\t%s\t%s\t%s" % (m, k[1], v) for k, v in sorted(PICK.items(), key=str) if k[0] == m and len(k) == 2]
+        lines += ["B\t%s" % p for p in FIGHT_OWN]
         lines += ["W\t%s\t%.2f" % w for w in sorted(WEAPON_SIZE.items()) if w[0] in usable]
         lines += ["V\t%s\t%d\t%.2f" % (m, t, z) for (m, t), z in sorted(WEAPON_SIZE_T.items()) if m in usable]
         f.write("\n".join(lines) + "\n")

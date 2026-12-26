@@ -477,7 +477,14 @@ in his walk: the cape swings out behind like the map model's cape.
     builder stores those frames before the event slots (`thrown`), `readPose` reads them;
   - a key every second frame (laguz: every frame), the game goes straight between them.
   These files carry the marker byte 0xB2 (`readPose`): the lance arm of the flyers is not turned.
-  Without them the port plays the battle motions. The arrow on the string is not drawn.
+  Without them the port plays the battle motions.
+  19 persons fight with the motions of the battle scene instead (`B` lines in units.txt, `FIGHT_OWN`
+  in the builder; Enzo's choice after films of all 46 with both, 2026-12-26). It goes by person, so
+  Zihark and Stefan do and Mia does not; everybody else, enemies too, keeps the map's.
+* Arrow: the battle models have none, the port draws xwp/arrow in the right hand
+  (`map.battle_models_arrow`, on). The motion says from when to when: events 0x0E and 2 in the
+  battle scene's attacks, 0x17 and 0 in the map's. On the string it points at the bow's grip, and
+  where the map's motion draws further than the arrow reaches it slides forward to its nock.
 * Size: battle models are smaller than map models; the unit matrix (fn_8004E040) gets the
   model's size from units.txt (foot 1.8, mounted 1.15, wyvern 1.0) times
   `map.battle_models_scale` / 1.8. Mounted units (horse, pegasus, wyvern and rider) are
@@ -568,7 +575,7 @@ in his walk: the cape swings out behind like the map model's cape.
 Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle_models_weapons`,
 `map.battle_models_weapon_scale`, `map.battle_models_mount_scale`,
 `map.battle_models_rider_scale`, `map.battle_models_map_motions`,
-`map.battle_models_battle_motions`, `map.battle_models_return`,
+`map.battle_models_battle_motions`, `map.battle_models_return`, `map.battle_models_arrow`,
 `map.battle_models_wyvern_lance`, `map.battle_models_pegasus_lance`,
 `map.battle_models_wyvern_saddle`, `map.battle_models_wyvern_seat`,
 `map.battle_models_wyvern_arm`, `map.battle_models_pegasus_arm`.
@@ -579,7 +586,10 @@ the map blends back to the guard over only 4 frames, so the figure jumped back a
 `map.battle_models_return` (default 24, in frames; 0 = as the game does it) makes this one blend
 longer (`fe9_bm_blend`, called from fn_8018C9CC, the process that counts the blend up). Nothing in
 the fight waits for that process, so hits, damage and timing stay the same. Blows with the
-retargeted map motions are not changed.
+retargeted map motions are not changed. A dodge blends in over 8 frames instead of 2 to 4,
+and the builder shortens it (`short_dodge`): in the battle scene it goes up to 14 units back, more
+than a field of the map, and the figure slid home standing; now at most 3 (mounted, flying and
+laguz 4.5), as the map's own dodges.
 
 **Battle motions on the map**: each unit stands and walks with the battle motions themselves or
 with the retargeted map motions, as Enzo chose for every unit on 2026-12-25 (`PICK` in
