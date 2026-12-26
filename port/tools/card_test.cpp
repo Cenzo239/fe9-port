@@ -10,7 +10,8 @@
  * remount. Part 2 loads each given .gci (Dolphin export) as the only file of a fresh card:
  * header fields through CARDGetStatus against the file's own header, CARDRead of all blocks
  * against the file's bytes, and a write-back of the same blocks that must leave the data
- * byte-identical. Only header fields are printed.
+ * byte-identical. Only header fields are printed. Part 3 saves the way the game does (mount,
+ * delete, create, write, mount) while another "program" keeps taking the .gci for 0.5 s at a time.
  */
 /* save_fmt.cpp */
 extern "C" int fe9_save_is_game_file(const unsigned char* dir);
@@ -20,8 +21,17 @@ extern "C" void fe9_save_to_host(unsigned char* data, unsigned int offset, unsig
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -398,6 +408,90 @@ static void loadSave(const fs::path& work, const fs::path& save, int n) {
     EQ(CARDUnmount(0), 0);
 }
 
+/* another program holds the file: Windows: open without sharing; elsewhere: no permission to open it,
+   and with `folder` none to move or delete it */
+struct Hold {
+#ifdef _WIN32
+    HANDLE h;
+    Hold(const fs::path& p, bool) { h = CreateFileW(p.wstring().c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); }
+    bool held() const { return h != INVALID_HANDLE_VALUE; }
+    ~Hold() { if (held()) CloseHandle(h); }
+#else
+    fs::path p, d;
+    bool ok;
+    Hold(const fs::path& f, bool folder) : p(f), d(folder ? f.parent_path() : fs::path()) {
+        std::error_code ec;
+        fs::permissions(p, fs::perms::none, ec);
+        ok = !ec;
+        if (!d.empty()) fs::permissions(d, fs::perms::owner_read | fs::perms::owner_exec, ec);
+    }
+    bool held() const { return ok; }
+    ~Hold() {
+        std::error_code ec;
+        if (!d.empty()) fs::permissions(d, fs::perms::owner_all, ec);
+        fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write, ec);
+    }
+#endif
+};
+static void lockedFile(const fs::path& dir) {
+    using ms = std::chrono::milliseconds;
+    printf("== a file another program holds\n");
+    freshCard(dir);
+    static uint8_t work[0xA000];
+    FileInfo fi;
+    std::vector<uint8_t> d(8192);
+    auto save = [&](uint8_t v) {
+        std::fill(d.begin(), d.end(), v);
+        EQ(CARDCreate(0, "HELD", 8192, &fi), 0);
+        EQ(CARDWrite(&fi, d.data(), 8192, 0), 0);
+        EQ(CARDClose(&fi), 0);
+    };
+    auto check = [&](uint8_t v) {
+        std::vector<uint8_t> r(8192);
+        EQ(CARDMount(0, work, nullptr), 0);
+        EQ(CARDOpen(0, "HELD", &fi), 0);
+        EQ(CARDRead(&fi, r.data(), 8192, 0), 0);
+        CHECK(r == std::vector<uint8_t>(8192, v));
+        EQ(CARDClose(&fi), 0);
+    };
+    CARDInit();
+    EQ(CARDMount(0, work, nullptr), 0);
+    save(1);
+    fs::path f;
+    for (auto& it : fs::directory_iterator(dir)) f = it.path();
+    {   /* held once: moving it to the backups waits */
+        std::atomic<bool> on{false};
+        std::thread t([&] { Hold h(f, true); on = true; std::this_thread::sleep_for(ms(400)); });
+        while (!on) std::this_thread::sleep_for(ms(1));
+        EQ(CARDDelete(0, "HELD"), 0);
+        CHECK(!fs::exists(f));
+        t.join();
+    }
+    save(2);
+    std::atomic<bool> stop{false};
+    std::atomic<int> holds{0};
+    std::thread t([&] {
+        while (!stop) {
+            { Hold h(f, false); holds += h.held(); std::this_thread::sleep_for(ms(500)); }
+            std::this_thread::sleep_for(ms(150));
+        }
+    });
+    for (uint8_t v = 2; v < 5; v++) {
+        std::this_thread::sleep_for(ms(100));
+        check(v);
+        EQ(CARDDelete(0, "HELD"), 0);
+        save((uint8_t)(v + 1));
+    }
+    check(5);
+    stop = true;
+    t.join();
+    CHECK(holds > 0);
+    int n = 0;
+    for (auto& it : fs::directory_iterator(dir)) { n++; CHECK(it.path() == f); }
+    EQ(n, 1);
+    EQ(CARDUnmount(0), 0);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s WORK_DIR [save.gci ...]\n", argv[0]);
@@ -409,6 +503,7 @@ int main(int argc, char** argv) {
     freshCard(work / "card");
     synthetic(work / "card");
     for (int i = 2; i < argc; i++) loadSave(work, argv[i], i - 1);
+    lockedFile(work / "held");
     printf("%s: %d checks passed, %d failed\n", gFail ? "FAIL" : "OK", gPass, gFail);
     return gFail ? 1 : 0;
 }

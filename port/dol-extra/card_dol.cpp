@@ -60,11 +60,11 @@ bool fe9::replaceFile(const char* from, const char* to) {
     for (int k = 0;; k++) {
         if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
         DWORD e = GetLastError();
-        if (k == 20 || (e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED && e != ERROR_LOCK_VIOLATION)) {
+        if (k == fe9::kFileTries || (e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED && e != ERROR_LOCK_VIOLATION)) {
             fprintf(stderr, "fe9: cannot replace %s (error %lu)\n", to, (unsigned long)e);
             return false;
         }
-        Sleep(50);
+        fe9::fileWait();
     }
 #else
     return rename(from, to) == 0;
@@ -235,8 +235,8 @@ bool backupsOn() { return getenv("FE9_CARD_NO_BACKUP") == nullptr; }
 bool sameBytes(const fs::path& a, const fs::path& b) {
     std::error_code ec;
     if (fs::file_size(a, ec) != fs::file_size(b, ec) || ec) return false;
-    FILE* fa = fopen(a.string().c_str(), "rb");
-    FILE* fb = fopen(b.string().c_str(), "rb");
+    FILE* fa = fe9::openFile(a.string().c_str(), "rb");
+    FILE* fb = fe9::openFile(b.string().c_str(), "rb");
     bool same = fa && fb;
     char x[1 << 14], y[1 << 14];
     while (same) {
@@ -296,7 +296,9 @@ void backupAtMount() {
         if (same) return;
     }
     fs::path d = newBackupDir("mount");
-    for (auto& f : files) fs::copy_file(f, d / f.filename(), ec);
+    for (auto& f : files)
+        if (!fe9::fileStep([&](std::error_code& e) { fs::copy_file(f, d / f.filename(), fs::copy_options::overwrite_existing, e); }))
+            fprintf(stderr, "fe9: CARD: no backup of %s\n", f.string().c_str());
     pruneBackups();
 }
 /* move (or remove, without backups) a .gci the game deletes */
@@ -305,11 +307,13 @@ void retire(const std::string& path) {
     if (path.empty() || !fs::exists(path, ec)) return;
     if (backupsOn()) {
         fs::path d = newBackupDir("delete");
-        fs::rename(path, d / fs::path(path).filename(), ec);
-        if (ec) fs::copy_file(path, d / fs::path(path).filename(), ec);
+        const fs::path to = d / fs::path(path).filename();
+        if (!fe9::fileStep([&](std::error_code& e) { fs::rename(path, to, e); }))
+            fs::copy_file(path, to, fs::copy_options::overwrite_existing, ec);
         pruneBackups();
     }
-    fs::remove(path, ec);
+    if (!fe9::fileStep([&](std::error_code& e) { fs::remove(path, e); }))
+        fprintf(stderr, "fe9: CARD: %s cannot be deleted\n", path.c_str());
 }
 
 /* ---- the card image in memory, .gci files ---------------------------------------------- */
@@ -370,7 +374,7 @@ int32_t writeGci(Ent& e) {
         e.path = p.string();
     }
     std::string tmp = e.path + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "wb");
+    FILE* f = fe9::openFile(tmp.c_str(), "wb");
     if (!f) { fprintf(stderr, "fe9: CARD: cannot write %s\n", tmp.c_str()); return IOERROR; }
     bool ok = fwrite(e.d, 1, D_SIZE, f) == D_SIZE &&
               fwrite(e.data.data(), 1, e.data.size(), f) == e.data.size();
@@ -399,7 +403,7 @@ int32_t loadDir() {
     backupAtMount();
     int n = 0;
     for (auto& p : gciFiles(gCard.dir)) {
-        FILE* f = fopen(p.string().c_str(), "rb");
+        FILE* f = fe9::openFile(p.string().c_str(), "rb");
         if (!f) {
             fprintf(stderr, "fe9: CARD: %s cannot be opened; skipped\n", p.string().c_str());
             continue;
