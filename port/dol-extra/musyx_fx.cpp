@@ -42,6 +42,7 @@
 #include <vector>
 
 #include "fe9/endian.h"
+#include "fe9/host.h"
 
 namespace {
 
@@ -496,4 +497,48 @@ extern "C" void fe9_aramcheck_arm(void) {
     pthread_t t;
     pthread_create(&t, nullptr, aramCheckThread, nullptr);
     pthread_detach(t);
+}
+
+/* Start of fn_8025A3A4 (one DSP command list, every 5 ms): the lists of playing voices, one per studio.
+   Issue 37 (Windows, chapter 1): a playing voice's prev pointer was 0x42920000, a float, and the game
+   crashed when the voice was taken out of its list. What wrote it is unknown. A broken list is named in the
+   log with the words of the damaged voice and built again from the voices that play. */
+extern "C" void fe9_musyx_check_voices(void) {
+    auto rd = [](uint32_t a) { return *(uint32_t*)FE9_WII(a); };
+    const uint32_t arr = rd(0x80368AA0u), kVoice = 0xF8;
+    if (!arr) return;
+    const uint32_t voices = *(uint8_t*)FE9_WII(0x80368AD2u), studios = *(uint8_t*)FE9_WII(0x80368AD1u);
+    for (uint32_t s = 0; s < studios; s++) {
+        uint32_t* head = (uint32_t*)FE9_WII(0x8035B838u + s * 0xBC + 0x48);
+        uint32_t prev = 0, bad = 0, n = 0;
+        for (uint32_t v = *head; v; prev = v, v = rd(v + 0xC)) {
+            uint32_t d = v - arr;
+            const uint8_t* p = (const uint8_t*)FE9_WII(v);
+            if (d >= voices * kVoice || d % kVoice || rd(v + 0x10) != prev || !p[0xF0] || p[0xF3] != s || ++n > voices) {
+                bad = v;
+                break;
+            }
+        }
+        if (!bad) continue;
+        static int logged;
+        if (logged++ < 10) {
+            uint32_t d = bad - arr;
+            bool ours = d < voices * kVoice;
+            fprintf(stderr, "fe9-snd: voice list of studio %u broken at %08x (voice %d, prev should be %08x); built again. Words:",
+                    s, bad, ours ? (int)(d / kVoice) : -1, prev);
+            for (uint32_t i = 0; ours && i < kVoice; i += 4) fprintf(stderr, " %08x", rd(arr + d / kVoice * kVoice + i));
+            fprintf(stderr, "\n");
+        }
+        prev = *head = 0;
+        for (uint32_t i = 0; i < voices; i++) {
+            uint32_t a = arr + i * kVoice;
+            const uint8_t* p = (const uint8_t*)FE9_WII(a);
+            if (!p[0xF0] || p[0xF3] != s) continue;
+            *(uint32_t*)FE9_WII(a + 0xC) = 0;
+            *(uint32_t*)FE9_WII(a + 0x10) = prev;
+            if (prev) *(uint32_t*)FE9_WII(prev + 0xC) = a;
+            else *head = a;
+            prev = a;
+        }
+    }
 }

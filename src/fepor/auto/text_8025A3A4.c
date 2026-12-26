@@ -771,6 +771,9 @@ void fn_8025A14C(void **arr, s32 lo, s32 hi);
 /* DSP ADPCM address of sample s: 8-byte frames of 14 samples, two header nibbles per frame */
 #define FN_8025A3A4_ADPCM_NIBBLE(s) (((s) / 14) * 16 + 2 + (s) % 14)
 
+#if TARGET_PC
+extern "C" void fe9_musyx_check_voices(void); /* musyx_fx.cpp */
+#endif
 void fn_8025A3A4(void *arg0, u32 arg1)
 {
     void fn_80259E40(void *, void *);
@@ -856,6 +859,9 @@ void fn_8025A3A4(void *arg0, u32 arg1)
     u8 stage;
     u8 bit;
 
+#if TARGET_PC
+    fe9_musyx_check_voices();
+#endif
     aux = lbl_80368A88;
     lbl_80368A6C = 0;
     lbl_80368A80 = aux;
@@ -1552,8 +1558,13 @@ if ((*(u32 *)(voice + 0x24) & 0x800) != 0 && voice[0xD4] != 0) {
     flags = *(u16 *)(dsp + 0xC);
     tick += 0x4FE;
     tick += lbl_80283068[flags & 0xF];
+#if TARGET_PC /* entry 31 lies in the byte array lbl_802830A0: 0x007F on the console, not swapped here */
+    tick += ((flags >> 4) & 0x1F) == 0x1F ? 0x7F : lbl_80283068[(flags >> 4) & 0x1F];
+    tick += ((flags >> 9) & 0x1F) == 0x1F ? 0x7F : lbl_80283068[(flags >> 9) & 0x1F];
+#else
     tick += lbl_80283068[(flags >> 4) & 0x1F];
     tick += lbl_80283068[(flags >> 9) & 0x1F];
+#endif
     if (*(u16 *)(dsp + 0xBA) == 1) tick += 0x229;
     i = *(u16 *)(dsp + 0xA6);
     if (i < 2)
