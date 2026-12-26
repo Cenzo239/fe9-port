@@ -57,17 +57,10 @@ def char_of(code):
 
 def encode_i4(img):
     """L image (256x256) -> GX I4 bytes (8x8 tiles, high nibble first)."""
-    px = img.load()
+    import numpy as np
     w, h = img.size
-    out = bytearray()
-    for ty in range(0, h, 8):
-        for tx in range(0, w, 8):
-            for y in range(8):
-                for x in range(0, 8, 2):
-                    a = (px[tx + x, ty + y] + 8) // 17
-                    b = (px[tx + x + 1, ty + y] + 8) // 17
-                    out.append(min(15, a) << 4 | min(15, b))
-    return bytes(out)
+    v = np.minimum((np.frombuffer(img.tobytes(), "u1").reshape(h, w).astype("u2") + 8) // 17, 15)
+    return (v[:, ::2] << 4 | v[:, 1::2]).astype("u1").reshape(h // 8, 8, w // 8, 4).transpose(0, 2, 1, 3).tobytes()
 
 
 def main():

@@ -47,10 +47,14 @@ AGREE = 0.35   # a pixel of a capital belongs to the shared stroke: largest diff
 WARN = 0.13    # rms coverage error of a glyph that is worth a warning
 
 
-def blur(a, sigma):
+def weights(sigma):
     r = max(1, int(np.ceil(2.6 * sigma)))
     k = np.exp(-np.arange(-r, r + 1) ** 2 / (2.0 * sigma * sigma))
-    k = (k / k.sum()).astype("f4")
+    return r, (k / k.sum()).astype("f4")
+
+
+def blur(a, sigma):
+    r, k = weights(sigma)
     lib = _fast_lib()
     if lib and hasattr(lib, "fe9_blur") and a.dtype == np.float32 and a.flags.c_contiguous:
         # the C helper: the same bits as below, about ten times as fast
@@ -95,6 +99,14 @@ def solve(os_, at=((0, 0),), steps=80):
     """the shape (0..1 on the sub-pixel grid) that gives the pictures `os_`, each at its offset
     `at` (y, x in sub-pixels); several pictures: what most of them have in common"""
     f = blur(enlarge(np.median(os_, 0)), 0.5 * S) * 2 - 0.6     # level set: the outline is at 0
+    lib = _fast_lib()
+    fast = lib and hasattr(lib, "fe9_solve") and S == 16 and len(os_) < 96 and f.dtype == np.float32
+    if fast:
+        pics = np.array(os_)
+        fast = pics.dtype == np.float32
+        f, off = np.ascontiguousarray(f), np.array(at, np.int64).reshape(-1, 2)
+        tmp = np.empty(8 * (f.size + 1024) + len(os_) * (pics[0].size + f.shape[1]), "f4")
+        r1, k1 = weights(0.4 * S)
     for i in range(steps + 1):
         # the edge (width in pixels) gets crisp slowly; step and smoothing follow it, else the
         # outline starts to oscillate
@@ -109,6 +121,11 @@ def solve(os_, at=((0, 0),), steps=80):
                 r = np.clip(0.5 + (b - mid) * CRISP, 0, 1)
                 lo, hi = (mid, hi) if r.mean() > u.mean() else (lo, mid)
             return r
+        if fast:   # the C helper: the steps below, the same bits
+            r2, k2 = weights(0.07 * edge ** 0.5 * S)
+            lib.fe9_solve(f.ctypes.data, pics.ctypes.data, off.ctypes.data, len(os_), i % 3, *pics.shape[1:], edge,
+                          0.1 * edge, DEAD, k1.ctypes.data, r1, k2.ctypes.data, r2, tmp.ctypes.data)
+            continue
         c = [np.roll(enlarge(dead(o - reduce_to(np.roll(u, (-y, -x), (0, 1))))), (y, x), (0, 1))
              for o, (y, x) in zip(os_, at)]
         c = c[0] if len(c) == 1 else np.median(c[i % 3::3], 0)   # a third of them per step: speed
@@ -116,16 +133,21 @@ def solve(os_, at=((0, 0),), steps=80):
         f = blur(f, 0.07 * edge ** 0.5 * S)
 
 
-def align(u, o):
-    """the offset of the picture `o` on the shape `u` with the smallest difference; pixels that
+def moved(u, pool):
+    """the shape `u` reduced at every offset (y, x) a picture may have"""
+    at = [(y, x) for y in range(-6, 7, 2) for x in range(-S, S + 1)]
+    return list(zip(at, pool.map(lambda p: reduce_to(np.roll(u, (-p[0], -p[1]), (0, 1))), at)))
+
+
+def align(us, o):
+    """the offset of the picture `o` on the shape (moved) with the smallest difference; pixels that
     differ much (the letter inside the stroke) count the same everywhere"""
     best = None
-    for y in range(-6, 7, 2):
-        for x in range(-S, S + 1):
-            r = float(np.minimum(np.abs(reduce_to(np.roll(u, (-y, -x), (0, 1))) - o), 0.3).sum())
-            if best is None or r < best[0]:
-                best = (r, y, x)
-    return best[1:]
+    for p, u in us:
+        r = float(np.minimum(np.abs(u - o), 0.3).sum())
+        if best is None or r < best[0]:
+            best = (r, p)
+    return best[1]
 
 
 def capitals(os_, pool):
@@ -133,7 +155,8 @@ def capitals(os_, pool):
     the hatching that differs from capital to capital"""
     stroke, at = solve([np.median(os_, 0)], steps=40), None
     for _ in range(2):
-        at = list(pool.map(lambda o: align(stroke, o), os_))
+        us = moved(stroke, pool)
+        at = list(pool.map(lambda o: align(us, o), os_))
         stroke = solve(os_, at, steps=60)
     rs = [reduce_to(np.roll(stroke, (-y, -x), (0, 1))) for y, x in at]
     # where many capitals differ from it, the letters are, and what they have in common is no stroke

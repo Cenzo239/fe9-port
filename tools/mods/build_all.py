@@ -113,7 +113,7 @@ def run(step, argv):
             raise Stopped
         # its own process group, so that a cancelled build stops its worker processes too (Windows:
         # the app's job object does that)
-        p = subprocess.Popen([PY, '-B', '-I', '-X', 'utf8'] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen([PY, '-I', '-X', 'utf8', '-X', 'pycache_prefix=' + os.environ['FE9_PYC']] + argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              encoding='utf-8', errors='replace', start_new_session=os.name != 'nt')
         RUNNING.add(p)
     last = ''
@@ -139,6 +139,37 @@ def run(step, argv):
         raise RuntimeError('%s: %s' % (os.path.basename(argv[0]), (last or 'exit %d' % p.returncode)[:200]))
 
 
+WARM = """
+import sys
+sys.path[:0] = sys.argv[1:]
+for m in ('numpy', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'PIL.PngImagePlugin', 'font_trace', 'font_build', 'texkeys',
+          'decode_tpls', 'pack_replace', 'build_button_icons', 'build_battle_models', 'retarget_map', 'multiprocessing.spawn'):
+    try:
+        __import__(m)
+    except Exception as e:
+        print('%s: %s' % (m, e))
+"""
+
+
+def warm():
+    """load every module once while the disc is read: Python keeps them compiled in the work folder
+    (the packages ship them as source), which saves each of the thirty processes to come the work"""
+    try:
+        run('', ['-c', WARM, HERE, os.path.join(ROOT, 'tools', 'formats'), os.path.join(HERE, 'button_icons'),
+                 os.path.join(HERE, 'battle_models')])
+    except Exception as e:  # noqa: BLE001
+        sys.stderr.write('modules not compiled ahead: %s\n' % e)
+
+
+def side_by_side(step, scripts, done=None):
+    """several builder scripts at the same time, each writes its own files; done(how many are ready)"""
+    with ThreadPoolExecutor(len(scripts)) as ex:
+        for k, r in enumerate(as_completed([ex.submit(run, step, x) for x in scripts])):
+            r.result()
+            if done:
+                done(k + 1)
+
+
 def stopped(*_):
     """the app's Cancel or its end (SIGTERM): leave through the finally blocks, which clean up"""
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -158,10 +189,7 @@ def build_font(files, out, a):
     scripts.append([os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts', 'fe_font.gcf'), out])
     # the fonts at the same time, each writes its own files; then the pack that holds some of them
     say('PROGRESS font 0 %d' % (len(scripts) + 1))
-    with ThreadPoolExecutor(len(scripts)) as ex:
-        for k, r in enumerate(as_completed([ex.submit(run, 'font', x) for x in scripts])):
-            r.result()
-            say('PROGRESS font %d %d' % (k + 1, len(scripts) + 1))
+    side_by_side('font', scripts, lambda k: say('PROGRESS font %d %d' % (k, len(scripts) + 1)))
     run('font', [os.path.join(HERE, 'pack_replace.py'), os.path.join(files, 'system.cmp'),
                  os.path.join(out, 'files', 'system.cmp')] +
         ['Fonts/%s=%s' % (f, os.path.join(out, 'files', 'Fonts', f)) for f in ('talk.gcf', 'alpha.gcf', 'bigkana.gcf')])
@@ -174,16 +202,16 @@ def build_icons(files, out, a, work):
     if not a.glyphs or not os.path.isdir(a.glyphs):
         raise RuntimeError('no button glyphs (--glyphs)')
     keys = os.path.join(work, 'texkeys.tsv')
-    say('PROGRESS icons 0 3')
-    run('icons', [os.path.join(HERE, 'texkeys.py'), '--files', files, keys] + STEPS['icons'][2])
-    # the two sheets the builder reads, decoded
-    say('PROGRESS icons 1 3')
     src = os.path.join(work, 'src')
-    run('icons', [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2])
-    say('PROGRESS icons 2 3')
-    run('icons', [os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,
-                  '--keys', keys, '--src', src, '--out', out] +
-        (['--hd', a.hd] if a.hd and os.path.isdir(a.hd) else []))
+    say('PROGRESS icons 0 4')
+    # the names of the two sheets the builder reads, and the sheets decoded; then the three styles side by side
+    side_by_side('icons', [[os.path.join(HERE, 'texkeys.py'), '--files', files, keys] + STEPS['icons'][2],
+                           [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2]])
+    say('PROGRESS icons 1 4')
+    side_by_side('icons', [[os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,
+                            '--keys', keys, '--src', src, '--out', out, '--style', s] +
+                           (['--hd', a.hd] if a.hd and os.path.isdir(a.hd) else []) for s in ('Xbox', 'PlayStation', 'Switch')],
+                 lambda k: say('PROGRESS icons %d 4' % (1 + k)))
 
 
 def build_battle(files, out, a):
@@ -249,12 +277,24 @@ def main():
     stage = os.path.join(a.mods, '.building')
     work = a.work or tempfile.mkdtemp(prefix='fe9-modbuild-')
     ok = fail = 0
+    os.makedirs(work, exist_ok=True)
+    os.environ['FE9_PYC'] = os.path.join(work, 'pyc')
+    os.environ.update(TMPDIR=work, TEMP=work, TMP=work)   # the scripts' temporary files go with it
     try:
+        lz10._fast_lib()
+        ahead = threading.Thread(target=warm)
+        ahead.start()
         # the disc files the steps need, once
         files = os.path.join(work, 'files')
         say('STEP disc Reading your disc')
-        gcdisc.extract(a.disc, files, [p for s in steps for p in STEPS[s][2]],
-                       lambda k, n: say('PROGRESS disc %d %d' % (k, n)))
+        try:
+            gcdisc.extract(a.disc, files, [p for s in steps for p in STEPS[s][2]],
+                           lambda k, n: say('PROGRESS disc %d %d' % (k, n)))
+            ahead.join()
+        except BaseException:
+            stop_all()
+            ahead.join()
+            raise
         say('OK disc')
         # the C helpers once before the steps share them (a checkout compiles them on first use)
         lz10._fast_lib()

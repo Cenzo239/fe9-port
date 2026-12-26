@@ -144,6 +144,7 @@ def main():
     ap.add_argument("--hd")
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview")
+    ap.add_argument("--style", choices=STYLES, help="only this one (build_all.py makes them side by side)")
     args = ap.parse_args()
 
     keys, pngs = {}, {}   # (source, index) -> row; key -> every png name of that key
@@ -176,7 +177,7 @@ def main():
     r = Renderer()
     ring = 3
     previews = [("Original", orig.crop((168, CELL, 624, 2 * CELL)).resize((456 * SCALE, CELL * SCALE), Image.NEAREST))]
-    for style in STYLES:
+    for style in [args.style] if args.style else STYLES:
         tex = os.path.join(args.out, style, "textures", "icons")
         if os.path.isdir(tex):
             shutil.rmtree(tex)
@@ -221,6 +222,8 @@ def main():
             g.save(os.path.join(tex, f"fe9menu_{role}.png"), optimize=True)
             print(f"{style}: fe9menu_{role}.png")
 
+    if args.style not in (None, STYLES[0]):   # the rest belongs to all of them
+        return
     with open(os.path.join(args.out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("[mod]\nname = Button Icons\n"
                 "description = GameCube button icons shown as Xbox, PlayStation or Switch icons "

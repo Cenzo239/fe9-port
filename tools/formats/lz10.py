@@ -25,7 +25,8 @@ def _fast_lib():
         out = packaged if os.path.exists(packaged) else os.path.join(here, "..", "..", "build", "mods", name)
         try:
             src = os.path.join(here, "lz10_fast.c")
-            if out != packaged and (not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src)):
+            if out != packaged and (not os.path.exists(out) or os.path.getmtime(out) < max(
+                    os.path.getmtime(os.path.join(here, n)) for n in ("lz10_fast.c", "mathfast.c"))):
                 if sys.platform == "darwin" and subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode:
                     raise OSError("no developer tools")
                 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -40,6 +41,10 @@ def _fast_lib():
                 lib.fe9_blur.restype = None
                 lib.fe9_blur.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_void_p,
                                          ctypes.c_long] + [ctypes.c_void_p] * 3
+            if hasattr(lib, "fe9_solve"):
+                ptr, num, flt = ctypes.c_void_p, ctypes.c_long, ctypes.c_float
+                lib.fe9_solve.restype = None
+                lib.fe9_solve.argtypes = [ptr] * 3 + [num] * 4 + [flt] * 3 + [ptr, num, ptr, num, ptr]
             _fast = lib
         except Exception:  # noqa: BLE001
             _fast = False

@@ -751,8 +751,10 @@ class _JointOrient:
             for mi, bi, t in self.roots:
                 d = [p - q for p, q in zip(br.pos(mw[mi]), br.pos(self.mrest[mi]))]
                 trans[bi] = [t[c] + self.hscale * rest[mi][c] + k * (d[c] - rest[mi][c]) for c in range(3)]
+        strips = self.__dict__.setdefault("_strips", {})
         for i, e in list(out.items()):
-            out[i] = self._strip(i, e)
+            if i not in strips or strips[i]:
+                out[i] = self._strip(i, e)
         if ARM_OUT.get(model):
             self._arm_out(out, trans, ARM_OUT[model])
         if ARM_FWD.get(model):
@@ -1078,7 +1080,11 @@ class _JointOrient:
             need = -1e9
             near, far, side, wide = 0.25 * ln, (1.2 * ln) ** 2, dot(tip, k), u["width"]
             (px, py, pz), (hx, hy, hz), (kx, ky, kz) = p, h, k
-            for (qx, qy, qz), th in self._leg_points(P, u, kept):
+            pts = () if _clear else self._leg_points(P, u, kept)
+            if _clear:   # the loop below in C (mathfast.c)
+                need = _clear(need, self._legs(P, u, kept), u.get("thick", 0.0), [P[j] for j in u["obst"]] if u.get("obst") else None,
+                              u.get("obst_th", 0.0), p, h, k, near, far, side, wide)
+            for (qx, qy, qz), th in pts:
                 x, y, z = d = [qx + th * hx - px, qy + th * hy - py, qz + th * hz - pz]
                 if -y < near or x * x + y * y + z * z > far:
                     continue
@@ -1123,11 +1129,14 @@ class _JointOrient:
             return -1e9
         return math.degrees(np.arctan2((x * h[0] + y * h[1] + z * h[2])[ok], below[ok]).max())
 
-    def _leg_points(self, P, u, kept):
-        """the points a chain has to stay clear of, with their thickness; the chains share the
-        legs, so their joints are kept in kept for the frame"""
+    def _legs(self, P, u, kept):
+        """the legs' joints and the middles between them; the chains share the legs, so they are
+        kept in kept for the frame"""
         legs = kept.get(id(u["legs"]))
         if legs is None:
+            if type(u["legs"]) is list and hasattr(P.W, "places"):
+                legs = kept[id(u["legs"])] = P.W.places(u["legs"])
+                return legs
             legs = kept[id(u["legs"])] = []
             for i, j in u["legs"]:
                 a = P[i]
@@ -1135,8 +1144,12 @@ class _JointOrient:
                 if j is not None:
                     b = P[j]
                     legs.append([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2])
+        return legs
+
+    def _leg_points(self, P, u, kept):
+        """the points a chain has to stay clear of, with their thickness"""
         th = u.get("thick", 0.0)
-        pts = [(q, th) for q in legs]
+        pts = [(q, th) for q in self._legs(P, u, kept)]
         if u.get("obst"):
             th = u.get("obst_th", 0.0)
             pts += [(P[j], th) for j in u["obst"]]
@@ -1214,6 +1227,10 @@ def gmodel_axis_angle(k, a):
     return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y],
             [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
             [t * x * z - s * y, t * y * z + s * x, t * z * z + c]]
+
+
+_clear, _tint = gmodel._FAST.get("clear"), gmodel._FAST.get("tint")
+gmodel_axis_angle = gmodel._FAST.get("axis_angle", gmodel_axis_angle)   # in C (mathfast.py)
 
 
 def cloth_roots(bs, mapped=frozenset()):
@@ -2214,13 +2231,14 @@ def tint_tpl(raw, rgb, gain=1.25):
     t = tplmod.TPL(raw)
     im = t.images[0]
     w, h, px = im.decode()
+    fast = _tint(bytes(px), w, h, rgb[0], rgb[1], rgb[2], gain) if _tint else None
     out = bytearray(len(px))
-    for i in range(0, len(px), 4):
+    for i in range(0, 0 if _tint else len(px), 4):
         r, g, b, a = px[i:i + 4]
         L = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 * gain
         out[i:i + 4] = bytes([min(255, int(L * rgb[0])), min(255, int(L * rgb[1])), min(255, int(L * rgb[2])), a])
     data = bytearray()
-    for by in range(0, h, 4):
+    for by in range(0, 0 if _tint else h, 4):
         for bx in range(0, w, 4):
             ar, gb = bytearray(), bytearray()
             for y in range(by, by + 4):
@@ -2236,7 +2254,7 @@ def tint_tpl(raw, rgb, gain=1.25):
     hdr = struct.pack(">IIIII", 0x0020AF30, 1, 0x0C, 0x14, 0)
     img = struct.pack(">HHIIIIIIfBBBB", h, w, 6, 0x40, im.wrap_s, im.wrap_t, 1, 1, 0.0, 0, 0, 0, 0)
     head = hdr + img
-    return head + b"\0" * (0x40 - len(head)) + bytes(data)
+    return head + b"\0" * (0x40 - len(head)) + (fast or bytes(data))
 
 
 def map_grip_frame(ms, mbody, haft, Wm, Pm, flip=False):

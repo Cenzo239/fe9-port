@@ -23,6 +23,7 @@ Writes OUTDIR/<map model>/<motion>.ga for every .ga of the map model (loose and 
 The port reads them from <user dir>/mods/battle-models/motions/ (battlemodels.cpp).
 Game data: never commit the output.
 """
+import ctypes
 import argparse
 import math
 import os
@@ -130,6 +131,13 @@ def euler_xyz(m):
 
 def pos(m):
     return [m[0][3], m[1][3], m[2][3]]
+
+
+# the same functions in C, where there are any (tools/formats/mathfast.py)
+rot, mul, tr, euler_xyz, pos = (gmodel._FAST.get(f.__name__, f) for f in (rot, mul, tr, euler_xyz, pos))
+_pivot = gmodel._FAST.get("pivot")
+_curve = gmodel._FAST.get("curve")
+_locals = gmodel._FAST.get("locals")
 
 
 # ---------------------------------------------------------------- shields
@@ -334,7 +342,9 @@ class MapWorld:
         m = self.out[i]
         if m is None:
             m, n = self.W[i], self.nodes[i]
-            if n.flags & 0x80:
+            if n.flags & 0x80 and _pivot:
+                m = _pivot(m, n.values)
+            elif n.flags & 0x80:
                 a, b, c = n.values[12:15]
                 m = [[r[0], r[1], r[2], sum((r[0] * a, r[1] * b, r[2] * c)) + r[3]] for r in m]
             self.out[i] = m
@@ -710,6 +720,9 @@ class Retarget:
         jp = getattr(self, "ja_pair", None)
         if jp is not None and getattr(self, "javelin_clip", False):
             pairs = [jp if b_ == jp[1] else (m_, b_, c_) for m_, b_, c_ in pairs]
+        if _locals and not (ik and getattr(self, "legs", None)):
+            out = self._locals(mw, pairs, kept)
+            pairs = ()
         for mi, bi, c in pairs:
             k = kept.get((mi, bi))
             if k is None:
@@ -721,8 +734,8 @@ class Retarget:
         rest = getattr(self, "_rest", None)
         if rest is None:
             rest = self._rest = [rot(n.local_matrix()) for n in self.b.nodes]
-        order = self.order
-        if not ik:   # only the joints that carry a mapped one
+        order = self.order if pairs else ()
+        if not ik and pairs:   # only the joints that carry a mapped one
             key = frozenset(want)
             order = kept.get(key)
             if order is None:
@@ -747,7 +760,8 @@ class Retarget:
             trans[bi] = [base_t[k] + self.hscale * dp[k] for k in range(3)]
         if ik and getattr(self, "legs", None):
             self._foot_ik(mw, bw, local, trans)
-        out = {i: euler_xyz(local[i]) for i in local}
+        if pairs:
+            out = {i: euler_xyz(local[i]) for i in local}
         self.frame_scale = {}
         bow = getattr(self, "bow", None)
         if bow:
@@ -770,6 +784,22 @@ class Retarget:
                 s = ch(bow["ar_m"], 0, 0.0)
                 self.frame_scale[bow["ar"]] = 1.0 if s > 0.5 else 0.0
         return out, trans
+
+    def _locals(self, mw, pairs, kept):
+        """frame's local rotations as euler angles, in C (mathfast.c): the same steps"""
+        key = tuple(map(id, pairs))
+        k = kept.get(key)
+        if k is None:
+            nodes, up = self.b.nodes, set()
+            for _, i, _ in pairs:
+                while i >= 0:
+                    up.add(i)
+                    i = nodes[i].parent
+            # pairs is kept too: its tuples' ids stay theirs
+            k = kept[key] = ([(bi, tr(rot(self.mrest[mi])), c, rot(self.brest[bi])) for mi, bi, c in pairs],
+                             [mi for mi, _, _ in pairs], [(i, nodes[i].parent) for i in self.order if i in up],
+                             [rot(n.local_matrix()) for n in nodes], list(pairs))
+        return _locals(k[0], [mw[i] for i in k[1]], k[2], k[3])
 
     def _foot_ik(self, mw, bw, local, trans):
         """feet on the map model's footprints: the battle legs are longer or shorter than the
@@ -1069,16 +1099,29 @@ def unwrap(seq):
     return out
 
 
+unwrap = gmodel._FAST.get("unwrap", unwrap)
+
+
 # ---------------------------------------------------------------- .ga writer (s16 keys)
 def write_ga(src, tracks, start, end, frames=None):
     """src: original GAnim (header values, event blocks); tracks: [(node, flags, {ch: [v per frame]})]"""
     frames = frames or list(range(start, end + 1))
     tbuf, cbuf, kbuf = bytearray(), bytearray(), bytearray()
     ncurve = nkey = 0
+    buf = bytearray(4 * len(frames) + 4)
+    at = ctypes.addressof(ctypes.c_char.from_buffer(buf))
     for node, flags, chans in tracks:
         tbuf += struct.pack(">IIII", node, flags, ncurve, len(chans))
         for ch in sorted(chans):
             vals = chans[ch]
+            fast = _curve(vals, frames, at) if _curve and type(vals) is list and vals else None
+            if fast:
+                shift, last, n, raw = fast
+                cbuf += struct.pack(">HBBHHI", ch, shift, 0, last, n, nkey)
+                kbuf += raw
+                nkey += n
+                ncurve += 1
+                continue
             mx = max(abs(v) for v in vals) or 1.0
             shift = 0
             while shift < 15 and mx * (1 << (shift + 1)) < 32000:
@@ -1141,13 +1184,18 @@ def retarget_anim(rt, anim, ik=False, step=1):
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
         for i, e in out.items():
-            per.setdefault(i, [[], [], []])
-            for k in range(3):
-                per[i][k].append(e[k])
+            if i in per:
+                per[i].append(e)
+            else:
+                per[i] = [e]
         for i, t in tr_.items():
-            trans.setdefault(i, [[], [], []])
-            for k in range(3):
-                trans[i][k].append(t[k])
+            if i in trans:
+                trans[i].append(t)
+            else:
+                trans[i] = [t]
+    for d in (per, trans):   # per joint the three channels' values
+        for i, v in d.items():
+            d[i] = [[e[k] for e in v] for k in range(3)]
     tracks = []
     beat = rt.beat(trans, per) if getattr(rt, "beat", None) else {}   # joints with a motion of their own
     for i, (fl, ch) in sorted(beat.items()):

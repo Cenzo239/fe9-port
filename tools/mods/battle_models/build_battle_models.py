@@ -38,12 +38,14 @@ usage: build_battle_models.py FILES_DIR MODS_DIR [--only m1,m2] [--all-motions]
 (for map.battle_models_battle_motions = 0 and the comparison gallery)
 Game data: keep the output out of the repository (e.g. build/mods/).
 """
-import multiprocessing
 import os
+import sys
+if os.environ.get("FE9_PYC"):   # build_all.py: compiled modules, for the worker processes too
+    sys.pycache_prefix = os.environ["FE9_PYC"]
+import multiprocessing
 import shutil
 import re
 import struct
-import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 
@@ -579,11 +581,17 @@ def build_models(jobs):
         print("PROGRESS battle %d %d" % (len(got), len(work)), flush=True)
 
     print("PROGRESS battle 0 %d" % len(work), flush=True)
+    from mathfast import F
+    print("matrices and animations in %s" % ("C" if F else "Python (slow)"), flush=True)
     n = min(len(work), os.cpu_count() or 1, 16)
     if n > 1:
         try:
-            # spawn on every system: the same path on Windows, the Mac and Linux
-            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as ex:
+            # Linux: workers that have everything loaded already (nothing runs in threads here);
+            # the Mac's system libraries do not allow that, Windows has no fork
+            how = "fork" if sys.platform.startswith("linux") else "spawn"
+            if how == "fork" and import_retarget():
+                import numpy  # noqa: F401
+            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context(how)) as ex:
                 running = {ex.submit(fn, job): key for _, key, fn, job in work}
                 for f in as_completed(running):
                     took(running[f], f.result())

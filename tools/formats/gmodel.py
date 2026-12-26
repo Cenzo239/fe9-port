@@ -25,12 +25,14 @@ CLI:
                                                  an animation) + MTL + PNG textures
     gmodel.py obj FILE.gs OUTDIR [--g F.g] [--tpl F.tpl]
 """
+import ctypes
 import math
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mathfast import F as _FAST  # noqa: E402  (C versions of the functions the mod builder calls most)
 
 
 def _cstr(buf, off):
@@ -99,6 +101,7 @@ def mat_euler(rx, ry, rz, order=1):
     return m
 
 
+mat_mul, mat_euler = _FAST.get("mat_mul", mat_mul), _FAST.get("mat_euler", mat_euler)
 _EULER = {}
 
 
@@ -262,6 +265,41 @@ class World:
         return self.out
 
 
+class FastWorld(World):
+    """World with the joints worked out in C (mathfast.c)"""
+    __slots__ = "args",
+
+    def __init__(self, scene, pose):
+        self.scene, self.nodes, self.pose = scene, scene.nodes, {} if pose is None else pose
+        kept = scene.__dict__.get("_joints")
+        n = len(scene.nodes)
+        if kept is None:
+            buf = bytearray(n * _FAST["joint_size"]() + 8)
+            at = ctypes.addressof(ctypes.c_char.from_buffer(buf))
+            at += -at % 8
+            for i, k in enumerate(scene.nodes):
+                _FAST["joint"](at, i, k.parent, k.flags, k.rot_order, k.values)
+            # buf stays alive with the scene; each joint's parent matrix and matrix of the last call
+            kept = scene._joints = (at, [None] * n, [None] * n, tuple(range(n)), buf)
+        self.out = [None] * n
+        self.args = kept
+
+    def __getitem__(self, i):
+        m = self.out[i]
+        if m is None:
+            at, ups, ms, ix, _ = self.args
+            m = _world(at, self.out, ups, ms, self.pose, i, _IDENTITY, ix)
+        return m
+
+    def places(self, pairs):
+        """[(joint, None or another)] -> the origins, each pair's middle after its first"""
+        at, ups, ms, ix, _ = self.args
+        return _FAST["places"](at, self.out, ups, ms, self.pose, _IDENTITY, ix, pairs)
+
+
+_world = _FAST.get("world")
+
+
 class GScene:
     """.g file: u32 runtime_flags, u32 strtab_off, u32 node_count, u32 nodes_off,
     nodes[node_count] (0xF4 each), string table. Relocated in place by
@@ -299,7 +337,7 @@ class GScene:
     def world(self, pose=None):
         """world_matrices worked out joint by joint as they are asked for ([index]): most callers
         look at a few of a hundred joints. pose must not be changed while it is used"""
-        return World(self, pose)
+        return (FastWorld if _world else World)(self, pose)
 
     def skin_matrices(self, world):
         """Matrix that maps bind-pose model-space vertices to posed space
@@ -770,6 +808,9 @@ class GAnim:
                     "keys": [(f, v, a, b) for f, v, a, b in keys]}
         ch, shift, unk3, unk4, nkeys, koff = struct.unpack_from(">HBBHHI", r, self.curves_off + 12 * ci)
         keys = []
+        if self.mode == "s16" and "keys" in _FAST and self.keys_off + 4 * (koff + nkeys) <= len(r) and type(r) is bytes:
+            keys = _FAST["keys"](r, self.keys_off + 4 * koff, nkeys, float(1 << (shift & 0x3F)))
+            nkeys = 0
         for k in range(nkeys):
             if self.mode == "s16":
                 f, v = struct.unpack_from(">hh", r, self.keys_off + 4 * (koff + k))
@@ -791,6 +832,8 @@ class GAnim:
     def sample(self, frame):
         """Evaluate every curve (linear interpolation; float-mode hermite for
         channels 27..30 is not reproduced). Returns {node: {"flags", "values"}}."""
+        if _sample:
+            return _sample(self.tracks, frame)
         pose = {}
         for t in self.tracks:
             vals = {}
@@ -829,6 +872,9 @@ class GAnim:
                 ks = " ".join("%d:%.3f" % (k[0], k[1]) for k in c["keys"][:max_keys])
                 p("     %-22s %3d keys  %s%s" % (CHANNELS.get(c["channel"], ("ch%d" % c["channel"],))[0],
                                               len(c["keys"]), ks, " ..." if len(c["keys"]) > max_keys else ""))
+
+
+_sample = _FAST.get("sample")
 
 
 # =========================================================================== OBJ
