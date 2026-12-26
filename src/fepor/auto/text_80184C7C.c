@@ -405,6 +405,21 @@ extern char lbl_80278FA0[];
 extern char lbl_80278FAC[];
 extern char lbl_80278FB5[];
 extern char lbl_80278FC3[];
+#if TARGET_PC
+/* host: a process is found by the address of its script: use the scripts of the game data, not a copy */
+extern u32 lbl_80295A00[];
+#define proc_80295A00 (lbl_80295A00 + 0x0 / 4)
+#define proc_80295A20 (lbl_80295A00 + 0x20 / 4)
+#define proc_80295A40 (lbl_80295A00 + 0x40 / 4)
+#define proc_80295A60 (lbl_80295A00 + 0x60 / 4)
+#define proc_80295A78 (lbl_80295A00 + 0x78 / 4)
+#define proc_80295A98 (lbl_80295A00 + 0x98 / 4)
+#define proc_80295AC0 (lbl_80295A00 + 0xC0 / 4)
+#define proc_80295AE8 (lbl_80295A00 + 0xE8 / 4)
+#define proc_80295B10 (lbl_80295A00 + 0x110 / 4)
+#define proc_80295B64 (lbl_80295A00 + 0x164 / 4)
+#define proc_80295DF0 (lbl_80295A00 + 0x3F0 / 4)
+#else
 static u32 proc_80295A00[8] = {0x2003, (u32)lbl_80278EF2, 0x100A, 0x201A, (u32)fn_8018C9CC, 0x200F, (u32)fn_8018C9A4, 0x0};
 static u32 proc_80295A20[8] = {0x2003, (u32)lbl_80278EFC, 0x100A, 0x201A, (u32)fn_8018C964, 0x200F, (u32)fn_8018C6C0, 0x0};
 static u32 proc_80295A40[8] = {0x2003, (u32)lbl_80278F09, 0x100A, 0x200F, (u32)fn_8018C680, 0x201A, (u32)fn_8018BC28, 0x0};
@@ -424,6 +439,7 @@ static u32 proc_80295CE4[14] = {0x2003, (u32)lbl_80278FA0, 0x100A, 0x200F, (u32)
 static u32 proc_80295D1C[28] = {0x2003, (u32)lbl_80278FAC, 0x2004, (u32)fn_8005376C, 0x100A, 0x200F, (u32)fn_801863BC, 0x2015, (u32)fn_8005BB2C, 0x200F, (u32)fn_80186318, 0x201A, (u32)fn_80186260, 0x1001, 0x201A, (u32)fn_8018614C, 0x11001, 0x200F, (u32)fn_80186080, 0x1206, 0x200F, (u32)fn_80186028, 0x201A, (u32)fn_80185F40, 0x2014, (u32)fn_800537E8, 0x21001, 0x0};
 static u32 proc_80295D8C[25] = {0x2003, (u32)lbl_80278FB5, 0x2004, (u32)fn_801854D8, 0x100A, 0x200F, (u32)fn_80185A64, 0x2015, (u32)fn_8005BB2C, 0x200F, (u32)fn_80185830, 0x201A, (u32)fn_801857F0, 0x1001, 0x200F, (u32)fn_80185674, 0x2100A, 0x200F, (u32)fn_80185564, 0x100A, 0x2014, (u32)fn_800537E8, 0xA100A, 0x11001, 0x0};
 static u32 proc_80295DF0[24] = {0x2003, (u32)lbl_80278FC3, 0x100A, 0x2004, (u32)fn_801854B4, 0x200F, (u32)fn_8018548C, 0x2015, (u32)fn_8005BB2C, 0x200F, (u32)fn_80185280, 0x201A, (u32)fn_80185244, 0x200F, (u32)fn_80185164, 0x100A, 0x200F, (u32)fn_801850A8, 0x100A, 0x63100C, 0xA1001, 0xA100A, 0x631001, 0x0};
+#endif
 
 void fn_80184F20(s32 arg0) {
     void fn_8000A388(void *, void *, void *);

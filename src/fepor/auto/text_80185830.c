@@ -285,6 +285,12 @@ void fn_8018C9CC();
 extern char lbl_80278EF2[];
 extern char lbl_80278EFC[];
 extern char lbl_80278F09[];
+#if TARGET_PC
+/* host: a process is found by the address of its script: use the scripts of the game data, not a copy */
+extern u32 lbl_80295A00[];
+extern u32 lbl_80295A20[];
+extern u32 lbl_80295A40[];
+#else
 static u32 lbl_80295A00[8] = {
     0x2003, (u32)lbl_80278EF2, 0x100A, 0x201A, (u32)fn_8018C9CC, 0x200F, (u32)fn_8018C9A4, 0x0,
 };
@@ -294,6 +300,7 @@ static u32 lbl_80295A20[8] = {
 static u32 lbl_80295A40[8] = {
     0x2003, (u32)lbl_80278F09, 0x100A, 0x200F, (u32)fn_8018C680, 0x201A, (u32)fn_8018BC28, 0x0,
 };
+#endif
 
 void fn_80185830(void *arg0) {
     void fn_8000A388(void *, void *, void *);
