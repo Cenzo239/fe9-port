@@ -166,6 +166,12 @@ void fn_80058C6C(void *arg0) {
     if (obj[0x53] == 0) {
         nodes[0] = fn_8006135C(*(s32 *)(obj + 0x34), (s32)(obj + 0x56));
         nodes[1] = fn_8006135C(*(s32 *)(obj + 0x34), (s32)(obj + 0x5E));
+#if TARGET_PC /* mods: battle models have no weapon markers (port/dol-extra/battlemodels.cpp) */
+        s32 fe9_bm_trail(void *, f32 *);
+        f32 bm[6];
+        s32 useBm = (nodes[0] < 0 || nodes[1] < 0) && fe9_bm_trail(*(void **)(obj + 0x34), bm);
+        if (useBm) nodes[0] = nodes[1] = 0;
+#endif
         if (nodes[0] >= 0 && nodes[1] >= 0) {
             u16 capacity;
             u16 count;
@@ -182,6 +188,9 @@ void fn_80058C6C(void *arg0) {
             node = nodes;
             i = 0;
             do {
+#if TARGET_PC
+                if (useBm) { ((f32 *)entry)[0] = bm[i * 3]; ((f32 *)entry)[1] = bm[i * 3 + 1]; ((f32 *)entry)[2] = bm[i * 3 + 2]; } else
+#endif
                 fn_80060F70(*(s32 *)(obj + 0x34), *node, entry);
                 i++;
                 entry += 0xC;

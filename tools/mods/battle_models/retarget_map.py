@@ -2605,10 +2605,44 @@ def thrown(ms, anim, name):
     return out[:2]
 
 
-def with_events(src, ga, away=()):
+def flight(ms, anim, name, away, scale):
+    """[(frame, x, y, z)]: the middle of a thrown weapon's blade in the frames before it vanishes
+    (thrown), when it has left the hand: the map model's axe / javelin flies there. In the battle
+    model's units (scale = the hip scale)"""
+    suf = os.path.splitext(name)[0].split("_")[-1]
+    ends = [next((n for n in ms.nodes if n.name == "_%s%d_" % (suf, k)), None) for k in (1, 2)]
+    if not away or None in ends:
+        return []
+    # blade < haft < hand: the topmost part that vanishes, its parent is the hand
+    part = ends[0].parent
+    W = br.map_world(ms, anim.sample((away[0][0] + away[0][1]) // 2))
+    while ms.nodes[part].parent >= 0 and sum(abs(x) for r in br.rot(W[ms.nodes[part].parent]) for x in r) < 0.05:
+        part = ms.nodes[part].parent
+    hand = ms.nodes[part].parent
+    if hand < 0:
+        return []
+
+    def grip(f):   # where the hand has the weapon, and the middle of the blade
+        W = br.map_world(ms, anim.sample(f))
+        R, d = br.rot(W[hand]), [a - b for a, b in zip(br.pos(W[part]), br.pos(W[hand]))]
+        g = [sum(R[k][j] * d[k] for k in range(3)) / (sum(R[k][j] ** 2 for k in range(3)) or 1.0) for j in range(3)]
+        return g, [(a + b) / 2 for a, b in zip(*(br.pos(W[n.index]) for n in ends))]
+
+    held, out = grip(anim.start_frame)[0], []
+    for a, _ in away:
+        for f in range(a - 1, max(anim.start_frame, a - 6), -1):
+            g, mid = grip(f)
+            if sum((x - y) ** 2 for x, y in zip(g, held)) < 1.5 ** 2:
+                break
+            out.append((f, *(x * scale for x in mid)))
+    return sorted(out)
+
+
+def with_events(src, ga, away=(), fly=()):
     """ga with the event block (hits, sounds) of the map motion src. Only that one: the other
     slots name nodes and materials of the map model. away: thrown()'s ranges, four s16 in the
-    16 bytes before the slots, byte 10 set (battlemodels.cpp readPose)"""
+    16 bytes before the slots; fly: flight()'s frames before them, each four s16 (frame, place
+    in 1/256). Byte 10 = 1 + the number of these (battlemodels.cpp readPose)"""
     slots, = struct.unpack_from(">I", src, 0)
     block = struct.unpack_from(">I", src, slots)[0] if slots and not src[8] else 0
     if not block:
@@ -2620,9 +2654,10 @@ def with_events(src, ga, away=()):
     out = bytearray(ga) + b"\0" * (-len(ga) % 32)
     if away:
         r = [x for a in away for x in a] + [-1, -1]
-        out += struct.pack(">4h24x", *r[:4])
-        out = out[:-32] + bytes(16) + out[-32:-16]
-        out[10] = 1
+        t = b"".join(struct.pack(">4h", f, *(max(-32768, min(32767, round(x * 256))) for x in d)) for f, *d in fly)
+        t += struct.pack(">4h8x", *r[:4])
+        out += b"\0" * (-len(t) % 32) + t
+        out[10] = 1 + len(fly)
     at = len(out)
     struct.pack_into(">I", out, 0, at)
     out += struct.pack(">I", at + 0x28) + bytes(0x24) + src[block:block + end]
@@ -2802,7 +2837,8 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
                 step = max(1, (anim.end_frame - anim.start_frame) // 8)
             data = br.retarget_anim(rt, anim, name.startswith("move"), step)
             if fight and (rnd or not (drapes and keep)):
-                data = with_events(raw, data, thrown(ms, anim, name))
+                away = thrown(ms, anim, name)
+                data = with_events(raw, data, away, flight(ms, anim, name, away, rt.hscale))
                 data = data[:9] + b"\xb2" + data[10:]   # marked for the port (readPose)
             gmodel.GAnim(data)
             out[name] = data

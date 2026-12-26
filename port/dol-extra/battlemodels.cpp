@@ -76,6 +76,7 @@ void fn_8006140C(void* actor);
 void fn_800616A0(void* actor);
 int32_t* fn_80061870(void);
 int32_t fn_8006135C(void* actor, void* name);
+void fn_80060F70(void* actor, int32_t node, float* out);
 void fn_800609DC(uint8_t* actor);
 void fn_8006CAD4(uint8_t* actor);
 void fn_8006D378(void* actor);   /* envelope skinning from the +0x64 matrices */
@@ -220,6 +221,7 @@ struct Weapon {
     int node = -1;
     int type = 0;                 /* item +0x12: 0 sword, 1 lance, 2 axe, 3 bow */
     uint32_t unitPack = 0;        /* unit +0x164 when loaded: a reloaded unit model drops it */
+    float edge[2] = {0.f, 0.f};   /* the trail's two points on the weapon's z axis, 0 = not looked up */
 };
 struct UnitState {
     const Model* model = nullptr;
@@ -245,6 +247,8 @@ struct UnitState {
     Weapon ax;                    /* the map model's axe on the right hand (mapaxe.cmp) */
     Weapon ar;                    /* the arrow in the right hand while the bow is drawn (xwp/arrow) */
     uint8_t mapTex[4] = {0, 0, 0, 0};   /* the map model's texture per army (record +0xC) */
+    float trail[6];               /* the trail's two points in the world, as last drawn */
+    bool trailOk = false;
     bool battleStand = false;     /* stands in the battle idle, so without the map model's shield */
 };
 std::unordered_map<uint32_t, UnitState> gUnits;   /* unit (low 32 bits) -> state */
@@ -550,6 +554,7 @@ int findNode(void* actor, const char* name) {
 bool weaponLoad(Weapon& w, void* unit, const void* item, const char* part = nullptr) {   /* part: another model than the item's, in the right hand (the arrow) */
     w.item = item;
     w.unitPack = rd32(unit, 0x164);
+    w.edge[0] = w.edge[1] = 0.f;
     if (!item) return false;
     const char* iid = str32(item, 0);
     if (trace()) fprintf(stderr, "fe9: bm weapon item %s type %d\n", iid ? iid : "?", ((const uint8_t*)item)[0x12]);
@@ -691,6 +696,8 @@ bool holdAxes(const Model* md, int k, float* x, float* y, float* z);
 bool gBattlePose;   /* the unit being drawn plays a battle idle / run (map.battle_models_battle_motions) */
 bool gFightPose;    /* it plays a fighting motion of the map */
 bool gThrown;       /* ... and the hand axe / javelin has left the hand */
+float gFlies;       /* ... it is still seen flying: 0 = in the hand .. 1 = at gFly, */
+float gFly[3];      /* the middle of its blade is here (model space) */
 void armSettings(const Model* md, int* mode, int* k) {
     const char* n = md->name.c_str();
     bool wyv = !strncmp(n, "drk", 3) || !strncmp(n, "drm", 3);
@@ -804,8 +811,9 @@ static void readPose(void* unit) {
     gFightPose = mark == 0xB2;
     /* the map model's part is scaled to 0 while it flies: the frames are in the 16 bytes before the
        event slots (retarget_map.py with_events), as in the file */
-    gThrown = false;
-    if (gFightPose && ((rd32(fe9_p32(an), 8) >> 8) & 0xFF) == 1 && rd32(fe9_p32(an), 0)) {
+    gThrown = false, gFlies = 0.f;
+    const uint32_t extra = gFightPose ? (rd32(fe9_p32(an), 8) >> 8) & 0xFF : 0;   /* 1 + frames of the flight */
+    if (extra && rd32(fe9_p32(an), 0)) {
         const uint8_t* r = (const uint8_t*)fe9_p32(rd32(fe9_p32(an), 0)) - 16;
         uint32_t fb = rd32(actorOf(unit), 0x58);
         float f;
@@ -813,6 +821,20 @@ static void readPose(void* unit) {
         for (int k = 0; k < 2; k++) {
             int a = (int16_t)(r[k * 4] << 8 | r[k * 4 + 1]), b = (int16_t)(r[k * 4 + 2] << 8 | r[k * 4 + 3]);
             if (a >= 0 && f > a - 0.5f && f < b + 0.5f) gThrown = true;
+        }
+        bool next = false;   /* from the last entry to the first */
+        for (uint32_t k = 1; k < extra && !gThrown; k++) {
+            const uint8_t* e = r - 8 * k;
+            auto s16 = [&](int i) { return (int16_t)(e[2 * i] << 8 | e[2 * i + 1]); };
+            float d = f - s16(0);   /* between two frames as the game blends them */
+            bool last = d >= 0.f && !next;   /* the next frame is the one without it */
+            float k1 = 1.f - fabsf(d);
+            if (k1 <= 0.f) continue;
+            for (int i = 0; i < 3; i++)
+                gFly[i] = (gFlies * gFly[i] + k1 * (s16(1 + i) / 256.f)) / (gFlies + k1);
+            gFlies += k1;
+            next = s16(0) == (int)floorf(f) + 1;
+            if (last) gFlies = 1.f;
         }
     }
     if (trace()) {
@@ -1384,6 +1406,47 @@ static void arrowDraw(UnitState& us, void* unit, const void* item, const float* 
     partDraw(w);
 }
 
+/* The game's blue trail behind a weapon hangs on two markers of the map model's weapon (sw1 / sw2,
+   sp1 / sp2, ax1 / ax2, hand axe ha1 / ha2, javelin ja1 / ja2; fn_80058C6C adds a pair of points
+   every frame). The battle models have no weapon and no such markers: no trail (Enzo). The xwp
+   weapon has its own ones, as the battle scene uses them; some lie at the grip or behind it
+   (poison sword, steel blade), those get the usual places on the blade. */
+static void trailPoints(UnitState& us, const float* m) {
+    Weapon& w = us.w;
+    if (w.type > 2) return;
+    if (w.edge[1] == 0.f) {
+        static char* names[3][2];
+        static const char* const kName[3][2] = {{"sw1", "sw2"}, {"sp1", "sp2"}, {"ax1", "ax2"}};
+        static const float kEdge[3][2] = {{6.f, 1.2f}, {9.6f, 6.5f}, {5.f, 1.8f}};
+        float z[2] = {0.f, 0.f}, zz = m[2] * m[2] + m[6] * m[6] + m[10] * m[10];
+        for (int k = 0; k < 2; k++) {
+            char*& nm = names[w.type][k];
+            if (!nm) nm = winStr(kName[w.type][k]);
+            int32_t n = fn_8006135C(w.actor, nm);
+            float p[3];
+            if (n < 0 || zz < 1e-9f) continue;
+            fn_80060F70(w.actor, n, p);
+            z[k] = ((p[0] - m[3]) * m[2] + (p[1] - m[7]) * m[6] + (p[2] - m[11]) * m[10]) / zz;
+        }
+        bool ok = std::min(z[0], z[1]) > 0.3f && fabsf(z[0] - z[1]) > 1.f;
+        w.edge[0] = ok ? std::max(z[0], z[1]) : kEdge[w.type][0];
+        w.edge[1] = ok ? std::min(z[0], z[1]) : kEdge[w.type][1];
+        if (trace()) fprintf(stderr, "fe9: bm trail type %d markers %.2f %.2f -> %.2f %.2f\n", w.type, z[0], z[1], w.edge[0], w.edge[1]);
+    }
+    for (int k = 0; k < 2; k++)
+        for (int r = 0; r < 3; r++) us.trail[k * 3 + r] = m[r * 4 + 2] * w.edge[k] + m[r * 4 + 3];
+    us.trailOk = true;
+}
+
+/* fn_80058A0C / fn_80058C6C: the two points for an actor without the markers; 0 = none */
+extern "C" int32_t fe9_bm_trail(void* actor, float* out) {
+    if (!gOn || !actor) return 0;
+    auto it = gUnits.find((uint32_t)(uintptr_t)actor - 0x1C);
+    if (it == gUnits.end() || !it->second.model || !it->second.trailOk) return 0;
+    memcpy(out, it->second.trail, sizeof it->second.trail);
+    return 1;
+}
+
 extern "C" void fe9_bm_weapon_draw(void* unit) {
     if (!gOn) return;
     auto it = gUnits.find((uint32_t)(uintptr_t)unit);
@@ -1396,8 +1459,9 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
     shieldDraw(it->second, unit);
     static int on = -1;
     if (on < 0) on = fe9_setting_bool("map.battle_models_weapons", 1);
-    if (!on || gThrown) return;
+    if (!on || gThrown) return;   /* thrown: the trail keeps its last points */
     UnitState& us = it->second;
+    if (!gUi) us.trailOk = false;
     const void* item = equipped(unit);
     if (mapAxeDraw(us, unit, item)) return;
     if (us.w.actor && us.w.unitPack != rd32(unit, 0x164)) {
@@ -1465,8 +1529,14 @@ extern "C" void fe9_bm_weapon_draw(void* unit) {
                     m[0] / l[0], m[4] / l[0], m[8] / l[0], m[1] / l[1], m[5] / l[1], m[9] / l[1], m[2] / l[2], m[6] / l[2], m[10] / l[2]);
         }
     }
+    if (gFlies > 0.f && w.edge[1] != 0.f)   /* thrown: the last frames in which it is seen */
+        for (int r = 0; r < 3; r++) {
+            float mid = m[r * 4 + 2] * (w.edge[0] + w.edge[1]) * 0.5f;
+            m[r * 4 + 3] += (gFly[r] - mid - m[r * 4 + 3]) * std::min(gFlies, 1.f);
+        }
     mtxMul((const float*)(ua + 0x10), m, m);
     memcpy((uint8_t*)w.actor + 0x10, m, sizeof m);
+    if (!gUi) trailPoints(us, m);
     memcpy((uint8_t*)w.actor + 8, ua + 8, 3);   /* colour */
     if (!gUi && (rd32(unit, 0x1A0) & 1)) {
         /* a greyed-out unit (moved): its material callback (fn_8004B3DC) draws it from the

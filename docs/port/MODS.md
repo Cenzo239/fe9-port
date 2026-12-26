@@ -482,7 +482,11 @@ in his walk: the cape swings out behind like the map model's cape.
     limbs (`map_bow`; the map's `_bw1_` marks the arrow);
   - a flyer moves as far as the map model (`travel`), pegasi keep beating their wings;
   - a hand axe or javelin leaves the hand while it flies: the map model scales it to 0 then, the
-    builder stores those frames before the event slots (`thrown`), `readPose` reads them;
+    builder stores those frames before the event slots (`thrown`), `readPose` reads them. Before
+    that it is seen flying for one to three frames: the builder stores where (`flight`);
+  - the coloured trail behind a swung or thrown weapon hangs on two markers of the map model's
+    weapon, which the battle models do not have: `fe9_bm_trail` gives the game's trail
+    (fn_80058A0C, fn_80058C6C) two points on the blade of the drawn weapon (`trailPoints`);
   - a key every second frame (laguz: every frame), the game goes straight between them.
   These files carry the marker byte 0xB2 (`readPose`): the lance arm of the flyers is not turned.
   Without them the port plays the battle motions.
