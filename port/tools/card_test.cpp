@@ -27,6 +27,7 @@ extern "C" void fe9_save_to_host(unsigned char* data, unsigned int offset, unsig
 #include <windows.h>
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -40,6 +41,7 @@ extern "C" {
 uintptr_t fe9_win = 0;
 uint32_t fe9_img_lo32 = 0, fe9_img_len = 0;
 uintptr_t fe9_img_hi = 0;
+uintptr_t fe9_text_lo = 0, fe9_text_hi = 0;   /* Windows, Linux (FE9_LOWWIN) */
 uint32_t fe9_c32_slow(const void*) { abort(); }
 }
 
@@ -129,7 +131,7 @@ static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static std::vector<uint8_t> readFile(const fs::path& p) {
     std::vector<uint8_t> v;
-    FILE* f = fopen(p.c_str(), "rb");
+    FILE* f = fopen(p.string().c_str(), "rb");
     if (!f) return v;
     fseek(f, 0, SEEK_END);
     v.resize((size_t)ftell(f));
@@ -142,7 +144,11 @@ static void freshCard(const fs::path& dir) {
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
+#ifdef _WIN32
+    _putenv_s("FE9_CARD_DIR", dir.string().c_str());
+#else
     setenv("FE9_CARD_DIR", dir.c_str(), 1);
+#endif
 }
 static int mountA() {
     static uint8_t work[0xA000];
@@ -321,10 +327,38 @@ static void synthetic(const fs::path& dir) {
     EQ(CARDUnmount(0), 0);
 }
 
+/* Up to 0.4.0 the port wrote the system record (+0x70, 0x48 bytes) of a freed slot in host order. The
+   card layer puts such a record right when the slot is written again; `f` = the file's bytes after that.
+   Written out here on its own, not with save_fmt.cpp. Returns the number of slots repaired. */
+static int repairOldRecords(std::vector<uint8_t>& f) {
+    auto crc = [](const uint8_t* p, size_t n) {
+        uint32_t c = 0xFFFFFFFFu;
+        while (n--) {
+            c ^= *p++;
+            for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+        }
+        return ~c;
+    };
+    static const int field[][2] = {{0, 4}, {4, 4}, {8, 8}, {16, 2}, {0x30, 4}, {0x34, 4}, {0x38, 4}, {0x3C, 4}};
+    int n = 0;
+    for (size_t s = 64; s + 0xB8 <= f.size(); s += 0x2000) {
+        uint8_t *b = &f[s], *r = b + 0x70;
+        if (be32(b + 0x40) != 0x4645384A || be32(b + 0x44) != 0x20050201 || memcmp(r, "FSYS", 4)) continue;
+        uint32_t size = be32(b + 0x4C);
+        bool ok = size >= 0xB8 && s + size <= f.size() && crc(r, size - 0x70) == be32(b + 0x50);
+        for (auto& x : field) std::reverse(r + x[0], r + x[0] + x[1]);
+        if (ok) {
+            uint32_t c = crc(r, size - 0x70);
+            for (int k = 0; k < 4; k++) b[0x50 + k] = (uint8_t)(c >> (24 - 8 * k));
+        }
+        n++;
+    }
+    return n;
+}
 static void loadSave(const fs::path& work, const fs::path& save, int n) {
-    printf("-- part 2: %s\n", save.filename().c_str());
+    printf("-- part 2: %s\n", save.filename().string().c_str());
     auto file = readFile(save);
-    if (file.size() < 64) { fprintf(stderr, "FAIL: cannot read %s\n", save.c_str()); gFail++; return; }
+    if (file.size() < 64) { fprintf(stderr, "FAIL: cannot read %s\n", save.string().c_str()); gFail++; return; }
     const uint8_t* h = file.data();
     uint16_t len = be16(h + 56);
     printf("   header: game %.4s maker %.2s name \"%.32s\" banner %u time 0x%08x icon @0x%x fmt 0x%04x speed 0x%04x"
@@ -394,13 +428,16 @@ static void loadSave(const fs::path& work, const fs::path& save, int n) {
     std::vector<uint8_t> data2(data.size());
     EQ(async(CARDReadAsync(&fi, data2.data(), (int32_t)data2.size(), 0, (void*)cb)), 0);
     CHECK(data2 == data);
-    /* write the same blocks back: data unchanged, header unchanged but for the time */
+    /* write the same blocks back: data unchanged but for old records, header unchanged but for the time */
+    auto want = file;
+    if (int k = fe9_save_is_game_file(h) ? repairOldRecords(want) : 0)
+        printf("   %d freed slot(s) of an older port version: system record put right on writing\n", k);
     EQ(async(CARDWriteAsync(&fi, data.data(), (int32_t)data.size(), 0, (void*)cb)), 0);
     EQ(CARDClose(&fi), 0);
     auto after = readFile(dir / save.filename());   /* imported files are updated in place */
     EQ(after.size(), file.size());
     if (after.size() == file.size()) {
-        CHECK(!memcmp(after.data() + 64, h + 64, data.size()));
+        CHECK(!memcmp(after.data() + 64, want.data() + 64, data.size()));
         CHECK(!memcmp(after.data(), h, 40));                       /* game, maker, banner, name */
         CHECK(!memcmp(after.data() + 44, h + 44, 10));             /* icon, formats, perm, copies */
         CHECK(!memcmp(after.data() + 56, h + 56, 8));              /* length, pad, comment */
