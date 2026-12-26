@@ -563,10 +563,9 @@ void hdRow() {
     const char* hd = fe9_setting("mods.hd_folder");
     const bool have = hd && *hd;
     fe9ui::heading("Mod folder (optional)");
-    fe9ui::hint("Put your mods in it, for example an HD texture pack (Dolphin format, tex1_ files): read right from "
-                "this folder, nothing is copied, no extra disk space.");
+    fe9ui::hint("For example an HD texture pack (Dolphin format, tex1_ files). Nothing is copied.");
     if (have) {
-        fe9ui::text(hd);
+        fe9ui::path(hd);
         HdPack p;   /* the stored folder can have changed since, or be from a version that did not check */
         if (!fe9_hdpack_status(hd, p)) fe9ui::hint("Checking the textures...");
         else if (p.ok()) fe9ui::hint(fe9_hdpack_text(p).c_str());
@@ -667,7 +666,7 @@ bool draw(bool setup, bool first = false) {
     fe9ui::gap(4);
     if (first && phase == 1)
         fe9ui::hint("Prefer the original look? Each of these can be turned off in the mod menu: press F1, or Select on "
-                    "your controller. An HD texture pack can be added there too.");
+                    "your controller.");
     if (phase == 1 || anyOk) fe9ui::hint(("Saved to " + (fs::path(fe9_user_dir()) / "mods").make_preferred().string()).c_str());
     fe9ui::beginFooter();
     static int readyFrames;
@@ -701,6 +700,7 @@ bool draw(bool setup, bool first = false) {
 }  // namespace
 
 /* setup.cpp: before the game starts */
+void fe9_modbuild_folder_row(void) { hdRow(); }
 bool fe9_modbuild_setup_page(void) {
     if (gPhase.load() == 0) start();   /* everything (gSteps[].want), at once and after Try Again */
     if (!draw(true, true)) return false;

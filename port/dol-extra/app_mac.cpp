@@ -502,7 +502,8 @@ const char* fe9_save_dir(void) {
 /* a folder chooser for the mod builder's HD texture folder (modbuild.cpp; blocks, call it off
    the game thread). Returns 1 and the path in out, 0 when cancelled. */
 int fe9_choose_folder(const char* prompt, char* out, int n) {
-    std::string p = choose(true, prompt);
+    const char* t = getenv("FE9_CHOOSE_FOLDER");   /* tests: no dialog */
+    std::string p = t && *t ? t : choose(true, prompt);
     if (p.empty() || n <= 0) return 0;
     snprintf(out, (size_t)n, "%s", p.c_str());
     return 1;
@@ -718,7 +719,8 @@ const char* fe9_app_setup(int argc, char** argv) {
 }
 
 int fe9_app_pick_disc(bool folder, std::string& root, std::string& err) {
-    std::string p = choose(folder);
+    const char* t = getenv("FE9_CHOOSE_DISC");   /* tests: no dialog */
+    std::string p = t && *t ? t : choose(folder);
     if (p.empty()) {
         err = fe9_choose_error();
         return err.empty() ? 0 : -1;

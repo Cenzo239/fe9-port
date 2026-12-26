@@ -1,6 +1,7 @@
 /* setup.cpp: the pages the app shows in its window before the game starts (docs/port/RELEASE.md,
  * "First start"):
- *   1. "Your game disc"       when no usable disc is stored (fe9_app_setup returned none)
+ *   1. "Set up your game"     when no usable disc is stored (fe9_app_setup returned none): the disc and, on
+ *      the first start, the mod folder (an HD texture pack; optional)
  *   2. the HD fonts, button icons and battle models are made at once, without a question, on the
  *      first start (settings.ini mods.setup unset; modbuild.cpp), or
  *      "A mod should be rebuilt"  after an update that changed what the builder makes
@@ -208,6 +209,15 @@ void text(const char* s) {
     ImGui::TextUnformatted(s);
     ImGui::PopTextWrapPos();
 }
+void path(const char* s) {
+    const float w = ImGui::GetContentRegionAvail().x;
+    std::string t = s;
+    for (const char* p = s; *p && ImGui::CalcTextSize(t.c_str()).x > w;) {
+        do p++; while ((*p & 0xC0) == 0x80);   /* whole UTF-8 characters */
+        t = std::string("...") + p;
+    }
+    ImGui::TextUnformatted(t.c_str());
+}
 void hint(const char* s) {
     ImGui::PushFont(gFonts[Small]);
     ImGui::PushStyleColor(ImGuiCol_Text, kGrey);
@@ -313,58 +323,56 @@ void pickDisc(bool folder) {
     }).detach();
 }
 
-std::string gDiscError;
+std::string gDiscError, gDisc;   /* gDisc: chosen and checked, stored with Start */
 const char* gRoot;
 bool modsPageDue();
 
-/* true = a usable disc was chosen (gRoot) */
+/* true = Start pressed with a usable disc (gRoot) */
 bool discPage() {
     if (gPick.load() == 2) {
         std::lock_guard<std::mutex> g(gPickLock);
         gPick = 0;
-        if (gPickRc > 0) {
-            gRoot = fe9_app_use_disc(gPickRoot);
-            return true;
-        }
+        if (gPickRc > 0) gDisc = gPickRoot, gDiscError.clear();
         if (gPickRc < 0) gDiscError = gPickErr;
     }
-    const bool busy = gPick.load() != 0;
-    fe9ui::beginPanel("Your game disc", true);
-    fe9ui::text("This port needs your own copy of Fire Emblem: Path of Radiance for the GameCube "
-                "(US release, GFEE01). You can use either of these:");
-    fe9ui::gap(8);
-    fe9ui::heading("A disc image");
-    fe9ui::hint("An .iso or .gcm file, or a compressed one: .ciso, .gcz, .rvz or .wia.");
-    fe9ui::gap(4);
-    fe9ui::heading("An extracted disc");
-    fe9ui::hint("The folder with files and sys in it, as Dolphin makes it with Extract Entire Disc.");
-    fe9ui::gap(8);
-    fe9ui::text("Your disc is only read. Nothing on it is changed, and the game remembers where it is.");
-    if (modsPageDue()) {
-        fe9ui::gap(4);
-        fe9ui::text("Then HD fonts, HD button icons and detailed battle models for the map are made from it. "
-                    "This takes only seconds, and the game starts by itself.");
-    }
-    if (!gDiscError.empty()) {
-        fe9ui::gap(8);
-        fe9ui::error(gDiscError.c_str());
+    const bool busy = gPick.load() != 0 || fe9_modbuild_choosing();   /* one dialog at a time */
+    fe9ui::beginPanel("Set up your game", true);
+    fe9ui::heading("Your game disc");
+    fe9ui::hint("Your own copy of Fire Emblem: Path of Radiance for the GameCube (US release, GFEE01): a disc image (.iso, "
+                ".gcm, .ciso, .gcz, .rvz or .wia) or the folder of an extracted disc. It is only read, never changed.");
+    if (!gDisc.empty()) fe9ui::path(gDisc.c_str());
+    ImGui::BeginDisabled(busy);
+    bool image = fe9ui::button("Choose Disc Image...", gDisc.empty() ? fe9ui::Primary : fe9ui::Secondary);
+    ImGui::SameLine();
+    const bool folder = fe9ui::button("Choose Extracted Folder...", fe9ui::Secondary);
+    ImGui::EndDisabled();
+    if (!gDiscError.empty()) fe9ui::error(gDiscError.c_str());
+    if (modsPageDue()) {   /* the first start; later in the mod menu */
+        fe9ui::gap(14);
+        ImGui::BeginDisabled(gPick.load() != 0);
+        fe9_modbuild_folder_row();
+        ImGui::EndDisabled();
     }
     fe9ui::beginFooter();
-    ImGui::BeginDisabled(busy);
-    bool image = fe9ui::footerButton("Choose Disc Image...", fe9ui::Primary);
-    bool folder = fe9ui::footerButton("Choose Extracted Folder...", fe9ui::Secondary);
+    ImGui::BeginDisabled(busy || gDisc.empty());
+    const bool go = fe9ui::footerButton("Start", fe9ui::Primary);
     ImGui::EndDisabled();
     if (fe9ui::footerLeft("Quit")) {
         fe9_update_clean_exit();
         fflush(nullptr);
         _exit(0);
     }
+    bool done = false;
     if (!busy) {
-        image |= fe9ui::autoPress("disc");
+        image |= gDisc.empty() && fe9ui::autoPress("disc");
         if (image || folder) pickDisc(folder && !image);
+        else if (!gDisc.empty() && (go || fe9ui::autoPress("start"))) {
+            gRoot = fe9_app_use_disc(gDisc);
+            done = true;
+        }
     }
     fe9ui::endPanel();
-    return false;
+    return done;
 }
 
 bool (*gPage)(void);

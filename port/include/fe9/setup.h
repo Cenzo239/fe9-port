@@ -17,6 +17,8 @@ bool fe9_modbuild_setup_page(void);      /* draws the page; true = go on with th
 bool fe9_modbuild_outdated(void);        /* built mods that this version makes better */
 bool fe9_modbuild_outdated_page(void);   /* as fe9_modbuild_setup_page */
 extern "C" void fe9_modbuild_stop(void); /* the window was closed: stop a running build (weak default: os_dol.cpp) */
+void fe9_modbuild_folder_row(void);      /* the mod folder: heading, path, buttons, what is wrong with it */
+extern "C" int fe9_modbuild_choosing(void);   /* its dialog is open, or the check runs */
 std::string fe9_modbuild_font(void);     /* a font file of the package or "" */
 
 namespace fe9ui {
@@ -44,6 +46,7 @@ void beginFooter(void);
 void endPanel(void);
 
 void text(const char* s);       /* wrapped */
+void path(const char* s);       /* one line; a long one loses its beginning */
 void hint(const char* s);       /* small, grey, wrapped */
 void heading(const char* s);
 void error(const char* s);      /* boxed */
@@ -57,7 +60,8 @@ bool footerLeft(const char* label);
 
 /* test hook (no mouse needed): FE9_MODBUILD_AUTO=word[,word...] presses the button `what` once it
    has been shown for FE9_MODBUILD_AUTO_DELAY frames (default 300), so that a screenshot can be
-   taken first. Words: disc, hd, build, skip and retry (first start), cancel, go, again, open, outdated, later */
+   taken first. FE9_CHOOSE_DISC / FE9_CHOOSE_FOLDER: the path a file dialog would return.
+   Words: disc, start, hd, build, skip and retry (first start), cancel, go, again, open, outdated, later */
 bool autoPress(const char* what);
 }
 
