@@ -47,6 +47,7 @@
 #include "fe9/endian.h"
 #include "fe9/host.h"
 #include "fe9/mods.h"
+#include "fe9/replacefile.h"
 
 extern "C" {
 const char* fe9_card_dir(void);          /* card_dol.cpp */
@@ -221,8 +222,7 @@ bool fe9_file_write(const std::string& path, const std::vector<uint8_t>& d) {
     bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
     ok = fflush(f) == 0 && ok;
     ok = fclose(f) == 0 && ok;
-    if (ok) fs::rename(t, p, ec);
-    if (!ok || ec) {
+    if (!ok || !fe9::replaceFile(t.string().c_str(), p.string().c_str())) {
         fs::remove(t, ec);
         return false;
     }

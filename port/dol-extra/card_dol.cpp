@@ -51,6 +51,25 @@
 #include <vector>
 
 #include "fe9/host.h"
+#include "fe9/replacefile.h"
+
+/* Windows refuses the move while another program (virus scanner, sync program) has one of the two
+   files open; it holds them only for a moment, so the move is tried again for up to a second. */
+bool fe9::replaceFile(const char* from, const char* to) {
+#ifdef _WIN32   /* rename() does not replace an existing file there */
+    for (int k = 0;; k++) {
+        if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        DWORD e = GetLastError();
+        if (k == 20 || (e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED && e != ERROR_LOCK_VIOLATION)) {
+            fprintf(stderr, "fe9: cannot replace %s (error %lu)\n", to, (unsigned long)e);
+            return false;
+        }
+        Sleep(50);
+    }
+#else
+    return rename(from, to) == 0;
+#endif
+}
 
 /* save_fmt.cpp: PoR save slot headers, card (big-endian) <-> game buffer (host order) */
 extern "C" int fe9_save_is_game_file(const uint8_t* dir);
@@ -357,11 +376,7 @@ int32_t writeGci(Ent& e) {
               fwrite(e.data.data(), 1, e.data.size(), f) == e.data.size();
     ok = (fflush(f) == 0) && ok;
     ok = (fclose(f) == 0) && ok;
-#ifdef _WIN32   /* rename() does not replace an existing file there */
-    if (!ok || !MoveFileExA(tmp.c_str(), e.path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-#else
-    if (!ok || rename(tmp.c_str(), e.path.c_str()) != 0) {
-#endif
+    if (!ok || !fe9::replaceFile(tmp.c_str(), e.path.c_str())) {
         fprintf(stderr, "fe9: CARD: write of %s failed\n", e.path.c_str());
         remove(tmp.c_str());
         return IOERROR;
@@ -385,7 +400,10 @@ int32_t loadDir() {
     int n = 0;
     for (auto& p : gciFiles(gCard.dir)) {
         FILE* f = fopen(p.string().c_str(), "rb");
-        if (!f) continue;
+        if (!f) {
+            fprintf(stderr, "fe9: CARD: %s cannot be opened; skipped\n", p.string().c_str());
+            continue;
+        }
         Ent e;
         clearEnt(e);
         bool ok = fread(e.d, 1, D_SIZE, f) == D_SIZE;

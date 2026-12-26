@@ -1036,12 +1036,13 @@ void fn_8007C408(void)
         entry = lbl_80367478 + offset;
 #if TARGET_PC
         {   /* the 0x20-byte face records {ptr id, ptr, ptr file, s16 x6, u16, u16 sheet index,
-               u8 x4} to host order once (the data stays loaded) */
+               u8 x2, s16 y offset in the item windows} to host order once (the data stays loaded) */
             s32 k;
             if (fe9_conv) {
                 for (k = 0xC; k < 0x1C; k += 2) {
                     *(u16 *)(entry + k) = fe9_ld16(entry + k);
                 }
+                *(u16 *)(entry + 0x1E) = fe9_ld16(entry + 0x1E);
             }
         }
 #endif

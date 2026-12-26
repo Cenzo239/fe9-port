@@ -1476,10 +1476,11 @@ static void frameStats(bool final) {
 
 /* ---- frame boundary (VIFlush, os_dol.cpp) ---- */
 extern "C" void fe9_snd_output_stop(void);
+extern "C" void fe9_vi_wait(void);   /* os_dol.cpp */
 void fe9_gfx_frame(void) {
     if (!gActive) return;
     frameStats(false);
-    std::lock_guard lk{gGfx};
+    std::unique_lock lk{gGfx};
     if (gInFrame && shotFrame(gFrameNo)) {
         char name[512];
         snprintf(name, sizeof name, "%s/shot_%d.png", getenv("FE9_SHOT_DIR") ? getenv("FE9_SHOT_DIR") : ".", gFrameNo);
@@ -1501,6 +1502,17 @@ void fe9_gfx_frame(void) {
     }
     if (gInFrame) aurora_end_frame();
     gInFrame = aurora_begin_frame();
+    /* Minimised (or no surface): Aurora begins no frame and would keep every GX command until the
+       window is back; one frame then drew all of them, from memory freed long ago, and overflowed
+       its buffers (abort). The game waits here instead, one retrace at a time and without gGfx (the
+       main thread needs it for the event that ends this); sound, timers and quitting go on.
+       Only with a window: headless runs never wait. */
+    while (!gInFrame && aurora_get_window()) {
+        lk.unlock();
+        fe9_vi_wait();
+        lk.lock();
+        gInFrame = aurora_begin_frame();
+    }
     wideFrame();
     updateEfbScale();   /* fe9_sprite_uv_fix: the window / surface may have been resized */
     fe9_mods_frame(gFrameNo);   /* F2 / FE9_TEX_FLIP (mods.cpp) */

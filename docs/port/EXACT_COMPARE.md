@@ -123,3 +123,42 @@ Further, smaller fixes of this pass that could not be shown in the game yet are 
 
 The text of the fatal error report (the port has its own crash report), further items of the developer menus, and the
 integer prototypes of `GXInitTexObjLOD`, which have no effect.
+
+## Third pass: running port and original side by side
+
+This time both programs ran from the same state: the original's machine code in an interpreter on the port's memory
+(combat, sound, script commands), in an offline emulator (menus, saves, file data) or in Dolphin (enemy phases).
+Calls, results, memory and random numbers were compared. What was found:
+
+### Fixed
+
+| Where | Was | Systems |
+|---|---|---|
+| `lbl_80272EE4` .. `lbl_80278BA8` (13 templates of a test fight) | stored as words, read as bytes: no enemy saw the danger of a cell when it chose where to stand and whom to attack | all |
+| fn_80100284 | two pointer arrays in one declaration kept 8-byte pointers: enemy thieves never opened a chest | all |
+| `rebaseFault` (os_min.cpp) | a save changed weapon levels: bow EXP 128 or 129 without magic or staff levels gave thunder level 80. memcpy / memmove / memcmp now get rebased arguments | Mac |
+| `convert` (save_fmt.cpp) | the record of a cleared game in the slot of a deleted file stayed in host order: Extras gone after two deletes and a restart | all |
+| `fe9_gfx_frame` (gx_aurora.cpp) | minimised window: all GX commands piled up, the game ended when the window came back. It now waits | Mac |
+| fn_8007C408 (`facedata.bin`, +0x1E) | portraits of 48 face records missing in the item windows | all |
+| fn_801F3A88 | Illustrations: a greyed title that does not belong there after the Sound Room | all |
+| `lbl_8036A4E0` | unit list: the selection bar flew in from far right | all |
+| fn_8025A3A4, fn_80263608 | sound: too high DSP cost with surround, and a stall of the PC taken off the DSP's budget: voices dropped (stress runs only) | all |
+| `writeGci` and others | a save failed at once while another program held the file | Windows |
+| `skipAccess` (crashreport.cpp) | no Continue after a crash at an AVX instruction | Linux |
+| fn_800C5A48, fn_8007F844, `fe9_p32(0)` | precautions: temporary heap tail, ten rounds over nine entries, start without address randomisation | all / all / Mac |
+
+`fe9_musyx_check_voices` (musyx_fx.cpp) repairs a damaged list of playing voices and writes it to the log; the cause of
+issue 37 is still unknown.
+
+### The pace of map fights
+
+Fights on the map were 0.3 to 1.5 s shorter than in the original (measured in Dolphin) and scenes went on about 16 frames
+early: three files held copies of the unit motion scripts, and a process is found by the address of its script. fn_80183974
+("is a unit still moving") therefore always answered no. Fixed; a mod that lengthens a unit motion now lengthens the fight.
+
+### No fault found
+
+The enemy AI once the two faults above were fixed (28 saves, 118 enemy phases against Dolphin), effects, battle scenes
+and maps against Dolphin's pictures (263 effects on the chapter 2 map; weather and other battle stages are missing), the
+rules of combat, EXP, level-ups, staves and items (206,363 calls equal), all 794 sound effects and 104 songs (first
+25 s), and 224 script commands apart from the waits above.

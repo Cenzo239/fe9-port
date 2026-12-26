@@ -272,7 +272,15 @@ static bool rebaseFault(siginfo_t* si, void* ucv) {
        fn_800BA528's strncmp argument), and rewriting them changes the caller's 64-bit view of
        them after the return (P3_STUBS round 18). */
     if (!(pc - sImgLo < sImgHi - sImgLo)) {
+        /* never the data of the faulting store: memmove's `str x6, [x3], #8` faults with 8 bytes of
+           the copied block in x6, and {0x80xxxxxx, 0} there is not a pointer */
+        unsigned Rt = 32, Rt2 = 32;
+        if (!(in & 0x04000000u)) {
+            Rt = in & 31;
+            if ((in & 0x38000000u) == 0x28000000u) Rt2 = (in >> 10) & 31;   /* ldp / stp */
+        }
         for (int r = 0; r < 18; r++) {
+            if ((unsigned)r == Rt || (unsigned)r == Rt2) continue;
             uint64_t v = ts.__x[r];
             if ((uint32_t)(v >> 32) == (uint32_t)(ref >> 32) && (uint32_t)v - (uint32_t)ref + 0x1000000u < 0x2000000u &&
                 rebaseVal(v, &n))
@@ -356,6 +364,42 @@ static bool emulateHw(siginfo_t* si, void* ucv) {
     sHwAccesses++;
     return true;
 }
+#endif
+
+#if defined(__aarch64__) && defined(__APPLE__)
+#if !__has_feature(address_sanitizer)   /* ASan has its own memcpy */
+/* memcpy / memmove / memcmp of the whole executable: raw 32-bit game addresses are rebased BEFORE the
+   libc routine runs. libc holds 4 or 8 bytes of the copied / compared data in x4-x6 when it faults
+   (memmove 8..63 bytes, memcmp 4..15 bytes), and the register sweep of rebaseFault took {0x80xxxxxx, 0}
+   in there for a pointer: a bow level of 128 wrote 0x50 into the saved thunder level. The other routines
+   (str*, memset) hold only bytes or vectors at a fault. */
+static inline void* rebaseArg(const void* p) {
+    uint64_t n, v = (uint64_t)p;
+    if (__builtin_expect((uint32_t)(v >> 32) - 1u < 0xFFFFFFFEu, 1) || !fe9_win) return (void*)p;
+    return rebaseVal(v, &n) ? (void*)n : (void*)p;
+}
+extern "C" {
+/* the libc routine under its other public name (a call of memmove here would call itself) */
+void* fe9_libc_memmove(void*, const void*, size_t, size_t) __asm("___memmove_chk");
+__attribute__((used, noinline)) void* memmove(void* d, const void* s, size_t n) {
+    return fe9_libc_memmove(rebaseArg(d), rebaseArg(s), n, ~(size_t)0);
+}
+__attribute__((used, noinline)) void* memcpy(void* d, const void* s, size_t n) {
+    return fe9_libc_memmove(rebaseArg(d), rebaseArg(s), n, ~(size_t)0);
+}
+__attribute__((used, noinline)) int memcmp(const void* a, const void* b, size_t n) {
+    typedef uint64_t __attribute__((aligned(1), may_alias)) u64u;
+    const uint8_t *p = (const uint8_t*)rebaseArg(a), *q = (const uint8_t*)rebaseArg(b);
+    for (; n >= 8; n -= 8, p += 8, q += 8) {
+        uint64_t x = *(const u64u*)p, y = *(const u64u*)q;
+        if (x != y) return __builtin_bswap64(x) < __builtin_bswap64(y) ? -1 : 1;
+    }
+    for (; n; n--, p++, q++)
+        if (*p != *q) return (int)*p - (int)*q;
+    return 0;
+}
+}
+#endif
 #endif
 
 extern "C" void fe9_os_fault_poll(uintptr_t pc);   /* os_dol.cpp */
@@ -536,6 +580,7 @@ static void aliasImage(void) {
     sImgHi = hi;
     fe9_img_lo32 = l32;
     fe9_img_len = (uint32_t)(hi - lo);
+    if (!l32) { fe9_img_lo32 = 0x4000; fe9_img_len -= 0x4000; }   /* no randomisation (debugger): fe9_p32(0) stays NULL */
     fe9_img_hi = lo & ~0xFFFFFFFFull;
 }
 #endif

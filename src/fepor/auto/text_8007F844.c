@@ -191,6 +191,13 @@ void fn_8007F844(s32 arg0, f32 fx, f32 fy, f32 fz) {
         k18 = lbl_8036954C;
         pA = arrA.v;
         pB = arrB.v;
+#if TARGET_PC /* the loop makes ten rounds over nine entries: on the console the tenth is the stack word behind arrA (0) and arrA[0] */
+        f32 ringA[10], ringB[10];
+        for (i = 0; i < 9; i++) { ringA[i] = arrA.v[i]; ringB[i] = arrB.v[i]; }
+        ringA[9] = 0.0f; ringB[9] = arrA.v[0];
+        pA = ringA;
+        pB = ringB;
+#endif
         for (i = 0; i < 10; i++) {
             fn_8000A258();
             if (i == 0) {

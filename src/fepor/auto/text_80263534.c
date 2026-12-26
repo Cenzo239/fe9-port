@@ -1145,7 +1145,12 @@ void fn_80263608(s32 arg0)
     u32 zero;
 
     self = arg0;
+#if TARGET_PC /* the time since the interrupt comes off the DSP's budget: a few us on the console, here a stall of
+                 the PC would silence voices */
+    fn_8025A3A4(self, 0);
+#else
     fn_8025A3A4(self, fn_8026367C());
+#endif
 
     zero = 0;
     aux = lbl_80368A88;

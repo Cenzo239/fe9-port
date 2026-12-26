@@ -3550,7 +3550,8 @@ s32 fn_80100284(void *self, u8 mode, u32 arg2, s16 *out_x, s16 *out_y) {
     void *unit;
     s16 cost, alt;
     s32 best_x, best_y;
-    void *ctx[3], *ctx2[3];
+    void *ctx[3]; /* one array per line: host_tu.py makes 32-bit slots of them (LA_DECL) */
+    void *ctx2[3];
 
     map2 = lbl_802CA518;
     best_cost = 0x7FFF;
