@@ -70,8 +70,10 @@ uint32_t crc32(const uint8_t* p, uint32_t n) {   /* fn_800EC0A4: reflected CRC-3
 }
 /* the system record at 0x70 (lbl_80331FB8, 0x48 bytes), copied with native stores by the slot
    writer fn_801E3CA8 and read the same way (fn_801E2620, fn_801DF960): u32 'SYSF', u32 version,
-   u64 card serial, u16, 30 bytes, 4 x u32, 8 bytes */
-void swapSys(uint8_t* h) {
+   u64 card serial, u16, 30 bytes, 4 x u32, 8 bytes. A record already in the wanted order stays: up to
+   0.5.0 a deleted file's slot went to the card with this record in host order (see convert). */
+void swapSys(uint8_t* h, bool toHost) {
+    if ((toHost ? h32(h + 0x70) : rbe32(h + 0x70)) == 0x53595346 && (toHost ? h32(h + 0x74) : rbe32(h + 0x74)) == kVersion) return;
     auto rev = [](uint8_t* p, int n) {
         for (int i = 0; i < n / 2; i++) { uint8_t t = p[i]; p[i] = p[n - 1 - i]; p[n - 1 - i] = t; }
     };
@@ -115,13 +117,14 @@ void convert(uint8_t* data, uint32_t offset, uint32_t length, bool toHost) {
         bool whole = size >= 0xB8 && size <= 0x6000 && s + size <= offset + length;
         bool crcOk = whole && crc != 0x12345678u && crc32(h + 0x70, size - 0x70) == crc;
         swapWords(h);
-        if (whole) {
-            swapSys(h);
-            if (crcOk) {
-                uint32_t c = crc32(h + 0x70, size - 0x70);
-                if (!toHost) c = __builtin_bswap32(c);   /* the header is big-endian now */
-                memcpy(h + 0x50, &c, 4);
-            }
+        /* also when only the slot's first 0x2000 bytes are written: deleting a file (fn_801E11AC) frees a
+           slot that way, and the game takes the system record (game cleared, clear data) at its next
+           start from the newest slot, freed ones too (fn_801E2620) */
+        if (s + 0xB8 <= offset + length) swapSys(h, toHost);
+        if (crcOk) {
+            uint32_t c = crc32(h + 0x70, size - 0x70);
+            if (!toHost) c = __builtin_bswap32(c);   /* the header is big-endian now */
+            memcpy(h + 0x50, &c, 4);
         }
         if (trace())
             fprintf(stderr, "fe9-card: save slot at file offset 0x%05X: header -> %s (size 0x%X, CRC %08X)\n", s,
