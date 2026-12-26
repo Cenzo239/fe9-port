@@ -30,6 +30,7 @@
                                   or "confirm" (the page's "Import and Restart")
      FE9_SAVES_NO_RESTART=1       after an import print "fe9-saves: restart" and _exit(0) */
 #include "fe9/gamemenu.h"
+#include "fe9/replacefile.h"
 
 #include <imgui.h>
 
@@ -118,11 +119,7 @@ bool writeFileAtomic(const fs::path& p, const std::vector<uint8_t>& d) {
     bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
     ok = fflush(f) == 0 && ok;
     ok = fclose(f) == 0 && ok;
-#ifdef _WIN32
-    if (!ok || !MoveFileExA(tmp.c_str(), p.string().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-#else
-    if (!ok || rename(tmp.c_str(), p.string().c_str()) != 0) {
-#endif
+    if (!ok || !fe9::replaceFile(tmp.c_str(), p.string().c_str())) {
         remove(tmp.c_str());
         return false;
     }
