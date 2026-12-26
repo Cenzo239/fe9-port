@@ -632,10 +632,18 @@ def frames(log):
     return [int(m.group(1)) for m in re.finditer(r'VIFlush (\d+)', log)]
 
 
-def run_scenario(name, sc, accept, tag=''):
+def run_scenario(name, sc, accept, tag='', retry=False):
     d = os.path.join(OUT, name + tag)
+    failed = None
+    if retry:   # keep the log of the failed run as run.failed.log: a rare crash is hard to see twice
+        try:
+            failed = open(os.path.join(d, 'run.log'), 'rb').read()
+        except OSError:
+            pass
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, 'shots'))
+    if failed is not None:
+        open(os.path.join(d, 'run.failed.log'), 'wb').write(failed)
     card = os.path.join(d, 'card')
     os.makedirs(card)
     res = {'name': name + tag, 'fail': [], 'info': []}
@@ -813,7 +821,7 @@ def main():
         if not again:
             break
         with ThreadPoolExecutor(a.j) as ex:
-            redo = list(ex.map(lambda i: run_scenario(runs[i][0], SCEN[runs[i][0]], a.accept, runs[i][1]), again))
+            redo = list(ex.map(lambda i: run_scenario(runs[i][0], SCEN[runs[i][0]], a.accept, runs[i][1], True), again))
         for i, r in zip(again, redo):
             if not r['fail']:
                 r['flaky'] = '; '.join(results[i]['fail'])
