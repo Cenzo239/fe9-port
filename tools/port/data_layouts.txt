@@ -100,6 +100,21 @@ lbl_80273000  104*4,29*1
 lbl_8027B620  4,4*1,4,4*1
 lbl_8027B630  4,4*1,4,4*1
 lbl_8027B640  4,4*1,4,4*1
+# the same templates of the enemy AI (fn_800FD774: which enemies can hurt a cell): with swapped bytes
+# the list was always empty and no unit saw the danger of a cell
+lbl_80272EE4  4,4*1,4,4*1
+lbl_80272EF4  4,4*1,4,4*1
+lbl_80272F04  4,4*1,4,4*1
+lbl_80272F14  4,4*1,4,4*1
+lbl_80272F24  4,4*1,4,4*1
+lbl_80272F34  4,4*1,4,4*1
+lbl_80273210  4,4*1,4,4*1
+lbl_80273220  4,4*1,4,4*1
+lbl_80273B88  4,4*1,4,4*1
+lbl_80273B98  4,4*1,4,4*1
+lbl_80273BA8  4,4*1,4,4*1
+lbl_80278B98  4,4*1,4,4*1
+lbl_80278BA8  4,4*1,4,4*1
 #
 # GXColor constants (P4_DOLPHIN.md): MWCC keeps const GXColor initialisers in .sdata2 and copies
 # them with lwz / stw, so the dtk access hint made them host-order words and every reader of
@@ -188,7 +203,9 @@ lbl_8036B7A8  1
 lbl_8036B7AC  1
 lbl_8036B7B0  1
 lbl_8036B7B4  1
+lbl_8036BB50  1
 lbl_8036BB54  1
+lbl_8036BBD0  1
 lbl_8036BBD4  1
 lbl_8036B620  1
 lbl_8036B624  1
