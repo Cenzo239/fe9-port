@@ -85,7 +85,7 @@ FIGHT_MODEL = {**{m: "*" for m in ("arc1 sni1 fig1 brm1 swm1 thm1 asm1 reng mgm1
 KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
             "JID_BISHOP,PID_CEPHERAN_FAKE", "JID_BISHOP,PID_CEPHERAN",   # Sephiran (round 6)
             "JID_FALCONKNIGHT/F,PID_SIGRUN")
-SIZE_FIX = {"kni1": 1.05, "pal1": 1.14, "amr1": 1.15, "gen1": 1.15, "bet1": 1.40, "bet2": 1.52}
+SIZE_FIX = {"kni1": 1.05, "pal1": 1.14, "amr1": 1.07, "gen1": 1.15, "bet1": 1.40, "bet2": 1.52}
 # one person's size on top of the model's (Z lines; gallery round 5, Enzo: Brom and Muarim
 # smaller than their map models; amr2 / gen2 are Brom's own, bet1 is shared with enemy tigers)
 # a model's weapon size (W lines; round 5: Alondite down to the ground)
@@ -95,8 +95,8 @@ WEAPON_SIZE = {"geb1": 1.6, "asnd": 2.0, "asn2": 2.0,   # round 6: Gurgurant big
 # Titania and the paladins are at their own size again (Enzo 2026-12-25, smaller than 1.3)
 WEAPON_SIZE_T = {}
 SHIELD_BORROW = {"som1": {"soldier": "soldier2"}}
-PERSON_SIZE = [("amr2", "PID_CHAP", 1.15), ("gen2", "PID_CHAP", 1.15), ("bet1", "PID_MWARIM", 1.15)]
-# knights and generals are 1.15 times as big, their weapons are not (Enzo, 2026-12-26): the W factor takes the body's back
+PERSON_SIZE = [("amr2", "PID_CHAP", 1.12), ("gen2", "PID_CHAP", 1.15), ("bet1", "PID_MWARIM", 1.15)]
+# generals are 1.15 times as big, knights 1.07 (Brom 1.12), their weapons are not (Enzo, 2026-12-26): the W factor takes the body's back
 WEAPON_SIZE.update({m: round(1 / SIZE_FIX[m], 3) for m in ("amr1", "gen1")})
 WEAPON_SIZE.update({m: round(1 / z, 3) for m, _, z in PERSON_SIZE if m in ("amr2", "gen2")})
 SIZE = {"foot": 1.8, "horse": 1.15, "pegasus": 1.15, "wyvern": 1.0, "beast": 1.15, "bird": 1.15, "dragon": 1.0}
