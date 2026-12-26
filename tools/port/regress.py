@@ -74,7 +74,9 @@ LATE_ENEMY = LATE_TO_BASE + [
     ['b', 'wait 60', 'down*8', 'wait 20', 'a', 'wait 300', 'a', 'mark atfight', 'wait 800'] + \
     rep(['a', 'wait 40'], 40) + ['mark onmap', 'shot playerphase'] + rep(['b', 'wait 30'], 3) + \
     ['b', 'wait 60', 'down*3', 'wait 30', 'a', 'wait 60', 'up', 'wait 20', 'a', 'wait 60', 'a',
-     'mark endturn', 'wait 600', 'shot enemyphase', 'wait 300', 'mark ens', 'quit']
+     'mark endturn', 'wait 600', 'shot enemyphase', 'wait 300', 'mark ens',
+     # the whole enemy phase; then the cell of unit 34, the tiger that attacks
+     'phase 0 9000 b', 'peek 802b6902 2', 'mark enemyend', 'quit']
 BASE_SAVE = LATE_TO_BASE + [
     'down*4', 'wait 30', 'shot savemenu', 'a', 'wait 150', 'shot slots', 'a', 'wait 100', 'shot confirm', 'left', 'wait 20',
     'a', 'wait 400',
@@ -423,7 +425,10 @@ SCEN = {
         desc='late save (slot 4) -> base -> talk -> preparations -> map player phase -> End -> enemy phase',
         save=True, ctl=LATE_ENEMY, env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0'},
         timeout=600, stall_after=r'mark ens',
-        need=[r'mark atbase', r'mark atfight', r'mark onmap', r'mark endturn', r'EID_PHASEENEMY', r'mark ens']),
+        # the picture falls into the camera's way to the attacked unit: a few frames move everything
+        noref=('enemyphase',),
+        need=[r'mark atbase', r'mark atfight', r'mark onmap', r'mark endturn', r'EID_PHASEENEMY', r'mark ens',
+              r'peek 802b6902 1c2d', r'mark enemyend']),
     'base_save': dict(
         desc='late save -> base Save -> card file written; FE9_SAVE_SELFTEST on the written file',
         save=True, ctl=BASE_SAVE, env={'FE9_AUDIO': 'null', 'FE9_SPEED': '3', 'FE9_CARD_NO_BACKUP': '1', 'FE9_MOVIES': '0'},
@@ -738,7 +743,7 @@ def run_scenario(name, sc, accept, tag='', retry=False):
         if not os.path.exists(png):
             res['fail'].append('no screenshot %s' % k)
             continue
-        if sc.get('nocompare') or ASPECT != '4:3':
+        if sc.get('nocompare') or k in sc.get('noref', ()) or ASPECT != '4:3':
             continue
         if accept or not os.path.exists(ref):
             shutil.copy(png, ref)

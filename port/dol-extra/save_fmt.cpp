@@ -142,6 +142,7 @@ extern "C" int fe9_save_is_game_file(const uint8_t* dir) {
 extern "C" void fe9_save_to_host(uint8_t* data, uint32_t offset, uint32_t length) { convert(data, offset, length, true); }
 extern "C" void fe9_save_to_card(uint8_t* data, uint32_t offset, uint32_t length) { convert(data, offset, length, false); }
 
+#ifndef FE9_NO_SAVE_SELFTEST   // fe9_card_test: without the game there is nothing to run it on
 // ---------------------------------------------------------------------------------------------
 // FE9_SAVE_SELFTEST=FILE.gci: in fe9_host, once the game is up (armed with the audio test hooks
 // at the first sndPushGroup, posted as an interrupt on the game CPU), run the game's own slot
@@ -362,3 +363,4 @@ extern "C" void fe9_dump_units(void) {
     }
     fprintf(stderr, "fe9-units: %d units\n", n);
 }
+#endif

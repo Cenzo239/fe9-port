@@ -151,13 +151,7 @@ target_link_libraries(fe9_ax_test PRIVATE ${FE9_AUDIO_LIBS})
 # the game: cmake -S port -B build/port-card -G Ninja && ninja -C build/port-card fe9_card_test
 add_executable(fe9_card_test EXCLUDE_FROM_ALL tools/card_test.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp)
 target_include_directories(fe9_card_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_compile_options(fe9_card_test PRIVATE ${FE9_COMMON} -DTARGET_PC=1 -fno-rtti -Wall)
-# save_fmt.cpp's FE9_SAVE_SELFTEST calls game functions that only fe9_host has (never reached here)
-if(APPLE)
-  target_link_options(fe9_card_test PRIVATE -Wl,-undefined,dynamic_lookup)
-else()
-  target_link_options(fe9_card_test PRIVATE -Wl,--unresolved-symbols=ignore-all)
-endif()
+target_compile_options(fe9_card_test PRIVATE ${FE9_COMMON} -DTARGET_PC=1 -DFE9_NO_SAVE_SELFTEST=1 -fno-rtti -Wall)
 
 # fe9_disc_test checks dol-extra/disc_image.cpp without the game (tools/port/test_disc_formats.py):
 #   cmake -S port -B build/port-disc -G Ninja -DFE9_DISC_TEST=ON && ninja -C build/port-disc fe9_disc_test
