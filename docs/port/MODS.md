@@ -478,9 +478,9 @@ in his walk: the cape swings out behind like the map model's cape.
   - a key every second frame (laguz: every frame), the game goes straight between them.
   These files carry the marker byte 0xB2 (`readPose`): the lance arm of the flyers is not turned.
   Without them the port plays the battle motions.
-  19 persons fight with the motions of the battle scene instead (`B` lines in units.txt, `FIGHT_OWN`
-  in the builder; Enzo's choice after films of all 46 with both, 2026-12-26). It goes by person, so
-  Zihark and Stefan do and Mia does not; everybody else, enemies too, keeps the map's.
+  17 persons fight with the motions of the battle scene instead (`B` lines in units.txt, `FIGHT_OWN`
+  in the builder; Enzo's choice after films of all 46 with both, 2026-12-26). It goes by person;
+  everybody else, enemies too, keeps the map's.
 * Arrow: the battle models have none, the port draws xwp/arrow in the right hand
   (`map.battle_models_arrow`, on). The motion says from when to when: events 0x0E and 2 in the
   battle scene's attacks, 0x17 and 0 in the map's. On the string it points at the bow's grip, and

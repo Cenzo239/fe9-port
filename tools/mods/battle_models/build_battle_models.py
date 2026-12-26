@@ -71,7 +71,7 @@ PICK = {"reng": "mbb", "swm1": "mbb", "smm1": "mbb", ("smm1", "PID_SOANVALCKE"):
 # persons who fight on the map with the battle scene's motions (Enzo's choice, 2026-12-26, after films
 # of all 46 with both); everybody else, enemies too, fights with the map's motions
 FIGHT_OWN = ["PID_" + p for p in (
-    "IKE SOTHE LOFA SENERIO MIST KILROY CHINON GATRIE VOKE CHAP NEPENEE ZIHARK TOPUCK ELAICE SOANVALCKE NASIR ENA CALILL ULYSSES").split()]
+    "IKE SOTHE LOFA SENERIO MIST KILROY CHINON GATRIE VOKE CHAP NEPENEE TOPUCK ELAICE NASIR ENA CALILL ULYSSES").split()]
 # per model size corrections after comparing with the map models (gallery.py web, Enzo's review
 # 2026-12-18): measured front height battle / map model -> factor that brings it to about 1
 KEEP_MAP = ("AID_PEGASU2_SIG", "AID_BIRDCR_NR", "AID_DRAGON_2AS3", "JID_BIRD_C",   # Sigrun, Nealuchi, Rajaion, enemy ravens
