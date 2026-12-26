@@ -21,7 +21,7 @@ stdout and `build/regress/report.txt`; logs: `build/regress/<scenario>/run.log`,
 | save_unitlist | ... -> preparation unit list, page 1 | marks, screenshot |
 | save_awardexp | ... -> unit list page 2 (stats; the old name is kept) | marks, screenshot |
 | save_outfit | Enzo's save -> file menu -> confirm with A -> base map view (old name kept) | marks, screenshot |
-| late_enemy | late save (file menu slot 4) -> base -> pre-chapter talk -> preparations -> Fight -> map player phase -> End -> enemy phase (`FE9_PAD_CTL` program, `FE9_SPEED=3`; boot -> base state-tied, the talk by A taps) | marks atbase / atfight / onmap / endturn / ens / enemyend, EID_PHASEENEMY; after the enemy phase the attacking tiger (unit 34) stands on 28,45; screenshot player phase (the one of the enemy phase is not compared: it is taken while the camera moves) |
+| late_enemy | late save (file menu slot 4) -> base -> pre-chapter talk -> preparations -> Fight -> map player phase -> End -> enemy phase (`FE9_PAD_CTL` program, `FE9_SPEED=3`; boot -> base state-tied, the talk by A taps) | marks atbase / atfight / onmap / endturn / ens / enemyend, EID_PHASEENEMY; the map opening ends with `mapidle`, not a fixed number of A presses (those reached Ike's item menu and took Ragnell off, depending on their number); after the enemy phase the attacking tiger (unit 34) stands on 28,45; screenshot player phase (the one of the enemy phase is not compared: it is taken while the camera moves) |
 | chap05_prep, chap12_base, chap19_base, chap21_base, chap26_base, chap28_base | a chapter save made at run time (below): C05 straight into preparations; the others base -> pre-chapter talk -> preparations -> Fight -> map opening -> player phase -> End -> (end-of-turn event talk, C21) -> enemy phase (C26 with map battles) | marks atbase / atprep / onmap / endturn / ens, EID_PHASEENEMY; screenshots written, not compared (map battles vary). C19 / C21 / C28 were XFAIL (fixed on port: c7c1ed25, dabf62b2, 35e84479, 207664c9); a scenario with `xfail` is reported XFAIL while it fails and XPASS when it passes |
 | base_save | late save -> base -> Save to the same slot | marks, the card file changed, then a second run with `FE9_SAVE_SELFTEST=<written file>` must print `selftest OK` (game CRC check + converter round trip) |
 | newgame_ui | new game -> chapter 1 talk (Ike's name plate) -> player phase -> Ike moves -> Items | C01.cmb, EID_PHASEPLAYER, marks; screenshots plate / items, plus two screen regions compared at a fifth of full size (`crops`: the name plate, the item menu's weapon triangle), which the 64x48 thumbnails cannot see |
@@ -136,3 +136,13 @@ Sources of the scenarios: the agents' scratch scripts (`port-dev-scripts/bin`: `
 `load.sh`, `ng.sh`, `pp.sh`, `stubs_bt.sh`; the late-game `FE9_PAD_CTL` preludes of P3_LATE.md).
 Frame numbers of the screenshots follow those scripts; when a fix changes timing (more frames
 before a screen appears), move the frame in `SCEN` (tools/port/regress.py) and `--accept`.
+
+## The battle models must not change the game (tools/port/mods_compare.py)
+
+    FE9_MODS_DIR=<folder with battle-models> python3 tools/port/mods_compare.py -j 3
+
+Loads 15 natural suspend saves with the mod off and on (same random seed), ends the turn twice and compares
+every unit record (place, HP, items with the equip bit, status, experience) and the game's random numbers at
+the start and after each enemy phase. About 7 minutes. The random word at 0x80367158 is left out: rain, snow
+and sparks draw it per frame, it varies between two runs without mods too.
+Run it after every change to port/dol-extra/battlemodels.cpp or the battle model builder.

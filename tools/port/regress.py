@@ -71,8 +71,9 @@ def rep(cmds, n):
 
 LATE_ENEMY = LATE_TO_BASE + [
     'up', 'wait 20', 'a', 'wait 60', 'a', 'wait 300'] + rep(['a', 'wait 40'], 220) + \
-    ['b', 'wait 60', 'down*8', 'wait 20', 'a', 'wait 300', 'a', 'mark atfight', 'wait 800'] + \
-    rep(['a', 'wait 40'], 40) + ['mark onmap', 'shot playerphase'] + rep(['b', 'wait 30'], 3) + \
+    ['b', 'wait 60', 'down*8', 'wait 20', 'a', 'wait 300', 'a', 'mark atfight', 'wait 800',
+     # not blind A presses: the last ones reached Ike's item menu and took Ragnell off or not by their number
+     'mapidle 60 15000 b', 'mark onmap', 'shot playerphase'] + rep(['b', 'wait 30'], 3) + \
     ['b', 'wait 60', 'down*3', 'wait 30', 'a', 'wait 60', 'up', 'wait 20', 'a', 'wait 60', 'a',
      'mark endturn', 'wait 600', 'shot enemyphase', 'wait 300', 'mark ens',
      # the whole enemy phase; then the cell of unit 34, the tiger that attacks
