@@ -198,6 +198,7 @@ def retarget(ga, src_names, dst_names, ratio):
                         v = max(-0x80000, min(0x7FFFF, int(round(v * ratio))))
                         struct.pack_into(">I", ga, o, (w & 0xFFF00000) | (v & 0xFFFFF))
         kept.append(struct.pack(">IIII", index[name], tf, first, n))
+    kept.sort()   # in this skeleton's order, see battle_retarget.write_ga
     for i, k in enumerate(kept):
         ga[toff + 16 * i:toff + 16 * i + 16] = k
     struct.pack_into(">I", ga, 0x1C, len(kept))

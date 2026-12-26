@@ -2787,13 +2787,12 @@ def retarget_folder(files, folder, bscene, base, min_joints=12, laguz=None, body
             # a hand held from the battle idle (not mapped) is turned by the aim now
             rt.held = {i: t for i, t in held.items() if not rt.aim or i != rt.aim[1]}
             rt.aim_held = held.get(rt.aim[1]) if rt.aim else None
-            rt.beat, rt.sort_tracks = None, False
+            rt.beat = None
             if name.split("_")[0].rstrip("2") in WING_BEAT.get(model, ()) or \
                     fight and "wait" in WING_BEAT.get(model, ()) and not name.startswith("dead"):
                 rt.beat = lambda tr, _, a=anim: wing_beat(rt, bscene, base, a, tr)
             elif not fight and CAPE_SWAY.get(model, ("",))[0] == name:
                 anim = Repeated(anim, CAPE_SWAY[model][1])
-                rt.sort_tracks = True
                 rt.beat = lambda tr, per, a=anim: cape_sway(rt, bscene, files, CAPE_FROM[model], a)
             elif model in HAND_PROP:
                 rt.beat = lambda tr, per: hand_prop(rt, bscene, base, model, tr, per)

@@ -433,8 +433,12 @@ through the big skirt triangles (Enzo). Her braid (bandana1..5 from the head) is
 about its root, each frame, until it lies 0.3 above those flaps (it went through them).
 Ranger Ike's stand (`bm_reng/lord/wait_sw.ga`): the cape borrowed from the Hero sways as in the
 Hero's battle idle (`CAPE_SWAY`, three rounds of the stand) and stays over the shoulder pad
-(`CAPE_TURN`). Its tracks are in the skeleton's order: the game blends two motions joint by
-joint, with tracks out of order the pose jumps at the end of the blend.
+(`CAPE_TURN`).
+
+Order of the tracks: every motion we write has its tracks in the skeleton's order, like all files
+of the disc (`write_ga`, `retarget`). The game blends two motions joint by joint and expects
+that; out of order the pose goes astray during the blend and jumps at its end (Jill's arms,
+Ashnard's cape after a walk).
 
 The mount's own caparison (chains named *cape* on the horse: Titania's blue one, the paladin
 horses') is held in the battle idle too, while the map's walk swings the horse's legs: the

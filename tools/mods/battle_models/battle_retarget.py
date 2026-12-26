@@ -1107,6 +1107,9 @@ unwrap = gmodel._FAST.get("unwrap", unwrap)
 # ---------------------------------------------------------------- .ga writer (s16 keys)
 def write_ga(src, tracks, start, end, frames=None):
     """src: original GAnim (header values, event blocks); tracks: [(node, flags, {ch: [v per frame]})]"""
+    # the game blends two motions joint by joint and expects both in the skeleton's order: out of
+    # order the pose went astray during the blend and jumped at its end (Enzo 2026-12-26)
+    tracks = sorted(tracks, key=lambda t: t[0])
     frames = frames or list(range(start, end + 1))
     tbuf, cbuf, kbuf = bytearray(), bytearray(), bytearray()
     ncurve = nkey = 0
@@ -1223,9 +1226,6 @@ def retarget_anim(rt, anim, ik=False, step=1):
         if i in beat:
             continue
         tracks.append((i, t["flags"], {ch: [v] * n for ch, v in t["values"].items()}))
-    if getattr(rt, "sort_tracks", False):
-        # the game blends two motions joint by joint and expects both in the skeleton's order
-        tracks.sort(key=lambda t: t[0])
     return write_ga(anim, tracks, start, end, frames)
 
 
